@@ -57,4 +57,4 @@ ships in 2.18.0, together with that fix.
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 474 checks · 0 fail; acceptance 560/561.
