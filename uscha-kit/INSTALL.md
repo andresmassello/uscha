@@ -121,7 +121,7 @@ npx --yes @andresmassello/uscha@latest install --target both
 npx --yes @andresmassello/uscha@latest doctor --target both
 ```
 
-`doctor` exits 1 for any unhealthy target in either text or `--json` mode. It checks installed skill presence, manifest/marketplace or hook registration, marker, and version; it does not measure file-content integrity.
+`doctor` exits 1 for any unhealthy target in either text or `--json` mode. It checks installed skill presence, manifest/marketplace or hook registration, marker, and version. For the Claude target it also EXECUTES each registered hook command the way Claude Code does (through `bash -c`, Git Bash on Windows; `sh -c` elsewhere) with a harmless PreToolUse payload: a hook that is registered but exits non-zero is reported as not healthy, naming the hook and its first stderr line, and with no Git Bash found on Windows the hook run is `unmeasured` and the guard reads `advisory`, never `enforced`. It does not measure file-content integrity.
 
 `install` (after its transaction commits) and `doctor` (as an advisory section) also report the
 extras (ADR-052, kit 2.7.0): how the dev loop's QA tools resolve on the target machine and whether

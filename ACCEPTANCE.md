@@ -2365,3 +2365,24 @@ exactly that.
 - [ ] AC-SL-22 - under `review_tiers` with two tiers, in either integration order, a quick-tier slice never
   credits a standard-tier tool with its file: `phase --require pr-ready` exits non-zero naming
   `judgment-day` and the file.
+
+## Hooks run through the host shell (2.17.1) - closes on green `AC-HK-nn` smoke assertions
+
+The gap: on Windows `install` wrote the hook command with backslashes, Claude Code runs command hooks
+through bash, which stripped them (`C:PythonPython313python.exe: command not found`, exit 127, a
+non-blocking error), so both PreToolUse guards never ran while `doctor` reported OK: it checked that a
+hook was registered, never that it ran. Measured by T182 under isolated temp HOMEs, executing the
+commands through the host shell (Git Bash on Windows, `sh` elsewhere).
+
+- [ ] AC-HK-01 - the hook command formatter is bash-safe: a Windows-style interpreter and hook path,
+  with or without spaces, come out with forward slashes and POSIX quoting (no backslash; one word per
+  path under POSIX parsing), and the POSIX form is unchanged.
+- [ ] AC-HK-02 - the formatted command runs under the host shell with exit 0 for a script in a directory
+  with a space; on Windows the previous `list2cmdline` form is shown failing there.
+- [ ] AC-HK-03 - `doctor --target claude` executes each registered hook: a healthy install reads
+  `hook_runs` and `pr_hook_runs` true (exit 0, guards `enforced`); a registered command that exits 127 is
+  not healthy (exit 1, guards `advisory`, the text names the hook and its exit code).
+- [ ] AC-HK-04 - `install` over the old backslash entries replaces them: one entry per hook, no
+  backslash on Windows, a foreign hook kept, and `doctor` then exits 0.
+- [ ] AC-HK-05 - with no host shell found, the installer's `doctor` reads the hook run as `unmeasured`: the target is not
+  healthy and both guards read `advisory`, never `enforced` without a real run.

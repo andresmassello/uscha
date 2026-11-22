@@ -14,7 +14,7 @@ import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 KIT_ROOT = Path(__file__).resolve().parent
 PLUGIN_NAME = "uscha"
@@ -207,9 +207,82 @@ def prepared_marketplace(path):
     return result
 
 
+def format_hook_command(parts, windows):
+    # Claude Code runs a command hook through bash on EVERY platform, Git Bash on Windows. The
+    # old Windows form (subprocess.list2cmdline) kept backslashes, which bash strips:
+    # `C:\Python\python.exe` became `C:Pythonpython.exe`, exit 127, and the guard never ran.
+    # Forward slashes plus POSIX quoting survive bash, and a path with spaces stays one word.
+    if windows:
+        parts = [PureWindowsPath(part).as_posix() for part in parts]
+    return " ".join(shlex.quote(part) for part in parts)
+
+
 def hook_command(hook):
-    parts = [sys.executable, str(hook)]
-    return subprocess.list2cmdline(parts) if os.name == "nt" else " ".join(shlex.quote(part) for part in parts)
+    return format_hook_command([sys.executable, str(hook)], os.name == "nt")
+
+
+def find_git_bash():
+    """Locate the bash that hosts run hooks through on Windows (Git Bash). Never the WSL launcher
+    in System32, which would run the command in another filesystem."""
+    candidates = [os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")]
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+        if os.environ.get(var):
+            candidates.append(str(Path(os.environ[var]) / "Git" / "bin" / "bash.exe"))
+    if os.environ.get("LOCALAPPDATA"):
+        candidates.append(str(Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Git" / "bin" / "bash.exe"))
+    git = shutil.which("git")
+    if git:
+        candidates.append(str(Path(git).resolve().parent.parent / "bin" / "bash.exe"))
+    found = shutil.which("bash")
+    if found and not {"system32", "windowsapps"} & set(found.lower().replace("\\", "/").split("/")):
+        candidates.append(found)
+    return next((c for c in candidates if c and Path(c).is_file()), None)
+
+
+def hook_shell_argv(command):
+    """argv that runs `command` the way the host does, or None when no such shell is found."""
+    if os.name == "nt":
+        bash = find_git_bash()
+        return [bash, "-c", command] if bash else None
+    # absolute when present: the installer must not depend on PATH to find the host's shell
+    return ["/bin/sh" if Path("/bin/sh").is_file() else "sh", "-c", command]
+
+
+def registered_commands(settings, name=HOOK_NAME):
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
+    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
+    found = []
+    for group in groups if isinstance(groups, list) else []:
+        items = group.get("hooks", []) if isinstance(group, dict) and group.get("matcher") == "*" else []
+        for item in items if isinstance(items, list) else []:
+            cmd = item.get("command") if isinstance(item, dict) and item.get("type") == "command" else None
+            if isinstance(cmd, str) and ("/" + name in cmd or "\\" + name in cmd):
+                found.append(cmd)
+    return found
+
+
+def hook_runs(settings, name, cwd):
+    """Execute each registered command for `name` as the host would, with a PreToolUse payload the
+    guards allow. Returns (True | False | "unmeasured", detail). Never True without a real run."""
+    commands = registered_commands(settings, name)
+    if not commands:
+        return False, "not registered"
+    payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read",
+                          "tool_input": {"file_path": str(Path(cwd) / "uscha-doctor-probe.txt")}})
+    for command in commands:
+        argv = hook_shell_argv(command)
+        if argv is None:
+            return "unmeasured", "no Git Bash found to run the hook the way the host does"
+        try:
+            proc = subprocess.run(argv, input=payload, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True, encoding="utf-8", errors="replace", timeout=20,
+                                  cwd=str(cwd) if Path(cwd).is_dir() else None)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, "%s did not run: %s" % (name, exc)
+        if proc.returncode != 0:
+            first = next((ln for ln in proc.stderr.splitlines() if ln.strip()), "")
+            return False, "%s exited %d%s" % (name, proc.returncode, ": " + first.strip() if first else "")
+    return True, ""
 
 
 def hook_registered(settings, command, name=HOOK_NAME):
@@ -565,6 +638,7 @@ def marker_ok(path, target):
 
 
 def target_status(home, target):
+    run_details = {}
     if target == "codex":
         root = home / "plugins" / PLUGIN_NAME
         skills_root, marker_path = root / "skills", root / "uscha-install.json"
@@ -605,18 +679,33 @@ def target_status(home, target):
             settings_data = load_json(settings_path, "Claude settings.json")
             settings_ok = hook_registered(settings_data, hook_command(hook))
             pr_ok = hook_registered(settings_data, hook_command(pr_hook), PR_HOOK_NAME)
+            # 2.17.1: registered is not running. Execute each registered command as the host does.
+            # Only a hook that is registered AND present on disk is run: a missing file or a missing
+            # registration is already named by its own check, and is not reported twice.
+            run_ok = hook_runs(settings_data, HOOK_NAME, home) if settings_ok and hook.is_file() else None
+            pr_run_ok = hook_runs(settings_data, PR_HOOK_NAME, home) if pr_ok and pr_hook.is_file() else None
         except InstallError:
             settings_ok = pr_ok = False
+            run_ok = pr_run_ok = None
         checks = {"skills_present": skills_present, "hook_file": hook.is_file(), "hook_registered": settings_ok,
                   "pr_hook_file": pr_hook.is_file(), "pr_hook_registered": pr_ok}
-        # INV-GOLDEN-01 is MECHANICAL on Claude only when the PreToolUse hook is registered.
-        guard = "enforced" if settings_ok else "advisory"
-        # ADR-058: the PR gate is mechanical only when its hook file AND registration are present.
-        pr_guard = "enforced" if pr_ok and pr_hook.is_file() else "advisory"
+        for key, outcome in (("hook_runs", run_ok), ("pr_hook_runs", pr_run_ok)):
+            if outcome is not None:
+                checks[key] = outcome[0]
+                if outcome[1]:
+                    run_details[key] = outcome[1]
+        run_ok = run_ok[0] if run_ok else None
+        pr_run_ok = pr_run_ok[0] if pr_run_ok else None
+        checks["hook_run_detail"] = run_details
+        # INV-GOLDEN-01 is MECHANICAL on Claude only when the PreToolUse hook is registered AND runs.
+        guard = "enforced" if settings_ok and run_ok is True else "advisory"
+        # ADR-058: the PR gate is mechanical only when its hook file, registration AND a real run are present.
+        pr_guard = "enforced" if pr_ok and pr_hook.is_file() and pr_run_ok is True else "advisory"
     marker_valid, installed_version = marker_ok(marker_path, target)
     checks["marker"] = marker_valid
     checks["source_version_match"] = installed_version == source_version()
-    healthy = len(skills_present) == len(SKILLS) and all(value is True for key, value in checks.items() if key != "skills_present")
+    healthy = len(skills_present) == len(SKILLS) and all(
+        value is True for key, value in checks.items() if key not in ("skills_present", "hook_run_detail"))
     return {"healthy": healthy, "installed": healthy, "install_root": str(root), "installed_version": installed_version,
             "source_version": source_version(), "version_match": installed_version == source_version(), "checks": checks,
             "golden_guard": guard,   # per-target INV-GOLDEN-01: enforced (mechanical) | advisory
@@ -1475,9 +1564,10 @@ def warn_reason(status):
         parts.append("installed %s %s kit %s" % (installed, {True: "<", False: ">", None: "!="}[order], source))
     missing = ["skill " + skill for skill in SKILLS if skill not in present]
     missing += [key for key, value in checks.items()
-                if key not in ("skills_present", "marker", "source_version_match") and value is not True]
+                if key not in ("skills_present", "marker", "source_version_match", "hook_run_detail") and value is not True]
     if missing:
         parts.append("missing: " + ", ".join(missing))
+    parts.extend(dict.fromkeys(checks.get("hook_run_detail", {}).values()))
     return "; ".join(parts) or "install marker unreadable or mismatched"
 
 
