@@ -53,4 +53,4 @@ shell, shows the previous form failing there, and makes `doctor` do the same.
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 473 checks · 0 fail; acceptance 553/553.

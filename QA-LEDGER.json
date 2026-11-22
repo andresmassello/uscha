@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-11-18T04:32:06+00:00",
+  "updated_at": "2026-11-22T20:49:16+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 77,
+  "step_counter": 78,
   "repos": {
     "uscha": {
       "type": "python",
@@ -3260,6 +3260,66 @@
             "commit": "3fb00edefcbeeabe841e128bee28e4c6a86277e2",
             "dirty": true
           }
+        },
+        {
+          "at": "2026-11-22T20:49:14+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 553,
+            "executed": 553,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+            "passed": 553,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1795380554795074200,
+                "mtime": "2026-11-22T20:49:14.795074+00:00",
+                "sha256": "441a2268d49a431fb312d6f6b72ddcf76ca9e17f147f0a6a0f0b42b153842849",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-14"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/install-uscha.py",
+                "mtime_ns": 1795378190249518200,
+                "mtime": "2026-11-22T20:09:50.249518+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-14"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 44194,
+            "test_loc": 15507,
+            "prod_files": 23,
+            "test_files": 184
+          },
+          "origin": {
+            "commit": "fce560441fafc5bc7574280cca7f5c329c93f86a",
+            "dirty": true
+          }
         }
       ],
       "iterations": [
@@ -4134,6 +4194,15 @@
       "phase": "post",
       "via": "test-run",
       "run": "TR-13"
+    },
+    {
+      "n": 78,
+      "at": "2026-11-22T20:49:15+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-14"
     }
   ],
   "escalations": [],
@@ -4141,7 +4210,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "b25b26373b73a39450c2201d5a9d97e596dd3ee0195c29cf2643f8e237ddc553"
+    "sha256": "5c602e11f6d9155bd5291b1822f8f6c08fa13e10bde6e3c4ba93cc471f09ec61"
   },
   "readiness_history": [
     {
@@ -4768,18 +4837,24 @@
         "count": 0,
         "reports": []
       }
+    },
+    {
+      "at": "2026-11-22T20:49:16+00:00",
+      "score": 74.6,
+      "cap_applied": null,
+      "stale_discarded": {
+        "count": 0,
+        "reports": []
+      }
     }
   ],
   "measured": {
-    "at": "2026-11-18T04:32:06+00:00",
+    "at": "2026-11-22T20:49:16+00:00",
     "score": 74.6,
     "band": "IN PROGRESS",
-    "acceptance_done": 538,
-    "acceptance_total": 539,
-    "next": {
-      "id": "AC-DF-1",
-      "text": "the root `QA-LEDGER.json` was recorded after the last engine change, decided by ancestry: the commit that last touched `qa_ledger.py` is the ledger's commit or an ancestor of it = GREEN; the ledger's commit is an ancestor of the engine's (HEAD is the code commit X, the evidence lands in X+1) = UNMEASURED; diverged histories = RED; shallow clone or no git = UNMEASURED. No clock is consulted."
-    },
+    "acceptance_done": 544,
+    "acceptance_total": 544,
+    "next": null,
     "repos": {
       "uscha": {
         "phase": "pr-ready",
@@ -5264,6 +5339,36 @@
           "path": "reports/junit/uscha-acceptance.xml",
           "kind": "junit",
           "sha256": "d4f9f3f147df384efc30d98ebb1260df61203c71de4412b6088df208ce41b79a",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ]
+    },
+    {
+      "id": "TR-14",
+      "repo": "uscha",
+      "started_at": "2026-11-22T20:32:08+00:00",
+      "ended_at": "2026-11-22T20:49:14+00:00",
+      "wall_ms": 1026163,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "fce560441fafc5bc7574280cca7f5c329c93f86a",
+      "dirty": false,
+      "tree": {
+        "commit": "fce560441fafc5bc7574280cca7f5c329c93f86a",
+        "src_dirty": {}
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "441a2268d49a431fb312d6f6b72ddcf76ca9e17f147f0a6a0f0b42b153842849",
           "sha256_eol": "lf"
         }
       ],
