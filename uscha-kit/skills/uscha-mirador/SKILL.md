@@ -18,7 +18,7 @@ Paints the REAL state of the project at a glance. It does not narrate or estimat
 wires the JSON the engine emits into the template. Read-only.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.17.1 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.18.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
@@ -47,6 +47,12 @@ Run:  <the exact command or skill to invoke>
 including any `Flow:` line in this file. If nothing is actionable, say that plainly rather
 than inventing a step. Keep the CONTENT in the conversation's language and the labels
 (`Next`, `Run`) verbatim — the smoke suite checks for them.
+
+**Project language (ADR-064).** Read `language` from `uscha.config.json`. Reply in `language.conversation`;
+an explicit request in the session wins over language.conversation, and with no setting, mirror the operator.
+New method documents (SPEC, ADRs, ACCEPTANCE, CONSTITUTION, RUBRIC, HANDOFF, CONTEXT, RISKS, the sysdoc deck)
+follow `language.artifacts`, forward only -- never translate an existing one unasked; language.artifacts covers
+only the method documents, never code, comments or commits. Engine output and every token it parses stay English.
 <!-- uscha:orientation-block:end -->
 
 ## Contract

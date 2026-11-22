@@ -2366,7 +2366,7 @@ exactly that.
   credits a standard-tier tool with its file: `phase --require pr-ready` exits non-zero naming
   `judgment-day` and the file.
 
-## Hooks run through the host shell (2.17.1) - closes on green `AC-HK-nn` smoke assertions
+## Hooks run through the host shell (2.17.1, AC-HK-06 in 2.18.0) - closes on green `AC-HK-nn` smoke assertions
 
 The gap: on Windows `install` wrote the hook command with backslashes, Claude Code runs command hooks
 through bash, which stripped them (`C:PythonPython313python.exe: command not found`, exit 127, a
@@ -2386,3 +2386,34 @@ commands through the host shell (Git Bash on Windows, `sh` elsewhere).
   backslash on Windows, a foreign hook kept, and `doctor` then exits 0.
 - [ ] AC-HK-05 - with no host shell found, the installer's `doctor` reads the hook run as `unmeasured`: the target is not
   healthy and both guards read `advisory`, never `enforced` without a real run.
+- [ ] AC-HK-06 - `install --home <relative path that does not exist yet>`, run from another directory, registers
+  hook commands whose hook path is ABSOLUTE (Python 3.8 on Windows left it relative), and `doctor` run from that
+  directory reads `hook_runs` and `pr_hook_runs` true. Red only on Windows/py3.8; the absolute-path check runs everywhere.
+
+## Project language (ADR-064, 2.18.0) - closes on green `AC-LG-nn` smoke assertions
+
+The gap: nothing in `uscha.config.json` says what a project speaks, so two operators of one project
+hear two languages and the method's documents come out in whatever language the session happened to be
+in. ADR-064 adds `language.conversation` and `language.artifacts` (validated live, shape only), the
+`init` flags, a `doctor` line, and an instruction in the generated orientation block. The setting is an
+instruction for the agent, not a fact gate: the engine stores and validates it and cannot see which
+language anything was written in. Measured by T183; AC-LG-02 compares with the v2.17.1 engine (UNMEASURED
+without the tag in git).
+
+- [ ] AC-LG-01 - an invalid value in either setting (wrong shape such as `"spanish"`, `"e"` or `"es_ES!"`,
+  empty, non-string, an unknown key, a non-object `language`) makes every command that loads the config
+  exit 2, naming `uscha.config.json` and the key; well-formed tags such as `eu`, `pt-BR` and `zh-Hans` are accepted.
+- [ ] AC-LG-02 - with no `language` key every command's output is byte-identical to 2.17.1 (`doctor`
+  gains exactly the one language line of AC-LG-04).
+- [ ] AC-LG-03 - `init --language X` writes both settings; `--conversation-language` and
+  `--artifacts-language` write one each and override `--language`; `init` without a flag writes no
+  `language` key.
+- [ ] AC-LG-04 - `doctor` prints both settings with their origin (`live-config` / `default`, default value
+  `en`) on one line, and its exit code is the same with and without the block.
+- [ ] AC-LG-05 - the block is read live: setting it after `init` needs no re-init, `doctor` reflects it and
+  the ledger is unchanged.
+- [ ] AC-LG-06 - with `language` set to non-English values the output of `readiness`, `phase` and a
+  refusal (stdout, stderr, exit code) is byte-identical to the output without it.
+- [ ] AC-LG-07 - the generated orientation block (both templates and every rendered region) states the
+  precedence (explicit request > setting > mirror the operator) and the scope (only the method's
+  documents), and the README calls the setting an instruction, not a fact gate.

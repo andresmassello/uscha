@@ -59,8 +59,16 @@ def now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def abs_path(value):
+    """An absolute, resolved Path for a user-supplied path that may not exist yet. On Windows with
+    Python < 3.10 `Path.resolve()` returns a missing path RELATIVE (CPython bug), and a relative
+    hook path written to settings.json is dead once the host runs it from another directory;
+    `os.path.abspath` is absolute on every version."""
+    return Path(os.path.abspath(os.path.expanduser(str(value)))).resolve()
+
+
 def home_path(args):
-    return Path(args.home).expanduser().resolve() if args.home else Path.home().resolve()
+    return abs_path(args.home) if args.home else Path.home().resolve()
 
 
 def selected_targets(value):
@@ -1111,7 +1119,7 @@ def _existing_review_tiers(repo):
     return rt if isinstance(rt, dict) else None
 
 
-def project_config_bytes(repo):
+def project_config_bytes(repo, language=None):
     """The project's uscha.config.json, GENERATED rather than copied (kit 2.0.0).
 
     Copying the kit's reference config turned every kit default into an explicit project
@@ -1167,6 +1175,8 @@ def project_config_bytes(repo):
               # full tool list. Declaring the block is what switches the review pace on.
               "review_tiers": _existing_review_tiers(repo) or
               {"default": "standard", "quick": ["docs/**", "**/*.md"], "deep": []}}
+    if language:    # ADR-064: written only when a flag asked for it
+        config["language"] = language
     # byte-identical across runs on the same repo + kit, so a second `init` reports `unchanged`
     # instead of a conflict; LF explicitly, like every other artifact the kit writes.
     return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -1203,11 +1213,30 @@ def gitignore_bytes(repo_type):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+LANGUAGE_TAG_RX = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
+
+
+def init_language(args):
+    """ADR-064: --language writes both settings, the specific flags write one each and override it
+    for that one; no flag, no key. Shape-checked like the engine does."""
+    both = getattr(args, "language", None)
+    block = {}
+    for key, flag in (("conversation", "conversation_language"), ("artifacts", "artifacts_language")):
+        value = getattr(args, flag, None) or both
+        if value is not None:
+            if LANGUAGE_TAG_RX.fullmatch(value) is None:
+                raise InstallError("[install-uscha] invalid language tag %r for language.%s "
+                                   "(use en, es, pt-BR...)" % (value, key))
+            block[key] = value
+    return block
+
+
 def cmd_init(args):
-    repo, operations, conflicts = Path(args.repo).expanduser().resolve(), [], []
+    repo, operations, conflicts = abs_path(args.repo), [], []
+    language = init_language(args)
     # (source path or None, payload bytes or None, target): the config is generated, the rest
     # are copied from templates/. Exactly one of the first two is set per entry.
-    sources = ([(None, project_config_bytes(repo), repo / "uscha.config.json")]
+    sources = ([(None, project_config_bytes(repo, language), repo / "uscha.config.json")]
                + [(KIT_ROOT / "templates" / name, None, repo / name)
                   # AGENTS.md (kit 1.50.2): the context file Codex/pi read (they do not read
                   # CLAUDE.md); shipped as a thin pointer to CLAUDE.md so there is ONE source.
@@ -1604,7 +1633,11 @@ def build_parser():
     doctor = sub.add_parser("doctor", help="check installed Uscha presence, registrations, and version drift")
     doctor.add_argument("--target", choices=list(TARGETS) + ["both", "all"], default="both"); doctor.add_argument("--home"); doctor.add_argument("--json", action="store_true"); doctor.set_defaults(func=cmd_doctor)
     init = sub.add_parser("init", help="prepare a repo with Uscha config/templates")
-    init.add_argument("--repo", default="."); init.add_argument("--force", action="store_true", help="replace differing init files deliberately"); init.add_argument("--dry-run", action="store_true"); init.add_argument("--json", action="store_true"); init.set_defaults(func=cmd_init)
+    init.add_argument("--repo", default="."); init.add_argument("--force", action="store_true", help="replace differing init files deliberately"); init.add_argument("--dry-run", action="store_true"); init.add_argument("--json", action="store_true")
+    init.add_argument("--language", help="language tag written to both language.conversation and language.artifacts (ADR-064)")
+    init.add_argument("--conversation-language", help="language.conversation only; overrides --language for that setting")
+    init.add_argument("--artifacts-language", help="language.artifacts only; overrides --language for that setting")
+    init.set_defaults(func=cmd_init)
     uninstall = sub.add_parser("uninstall", help="remove what this kit installed, and nothing else")
     uninstall.add_argument("--target", choices=list(TARGETS) + ["both", "all"], default="both")
     uninstall.add_argument("--home"); uninstall.add_argument("--dry-run", action="store_true")

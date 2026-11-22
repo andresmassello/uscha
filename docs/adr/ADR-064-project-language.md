@@ -77,7 +77,11 @@ Options considered:
    `--conversation-language X` and `--artifacts-language X` write one each (and override
    `--language` for that one). Without a flag `init` writes no key. `doctor` prints both settings
    with their origin (`live-config` / `default`), advisory: its exit code never changes because of
-   them.
+   them. **Amended after the RED cases (owner, 2026-11-22):** the line is printed ALWAYS, also for
+   a project that declares no block (`conversation=en (default), artifacts=en (default)`), so the
+   setting is discoverable. That one `doctor` line (and its count in the summary) is the only
+   output that differs from the previous kit without the block -- the exception ADR-062 made for
+   `doctor`'s `review_tiers` advisory.
 
 8. **It is an instruction, not a fact gate.** The generated orientation block (repo rule 11)
    tells the agent to read `language` from `uscha.config.json`, the precedence of decision 4 and
@@ -119,7 +123,8 @@ Options considered:
 - [ ] AC-LG-01 -- an invalid value in either setting (wrong shape, empty, non-string, unknown key,
   non-object `language`) makes every command that loads the config exit 2, naming the file and
   the key.
-- [ ] AC-LG-02 -- with no `language` key, every command's output is byte-identical to 2.17.x.
+- [ ] AC-LG-02 -- with no `language` key, every command's output is byte-identical to 2.17.x,
+  except the one `doctor` language line of AC-LG-04 (decision 7, amended).
 - [ ] AC-LG-03 -- `init --language X` writes both settings; `--conversation-language` and
   `--artifacts-language` write one each and override `--language`; `init` without a flag writes no
   `language` key.

@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.17.1 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.18.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -381,6 +381,35 @@ Known limits: convergence is judged at the slice tip and does not read the test-
 shared checkout (the integration suite is the gate for the sum); ancestry of an `after` slice is not
 checked across repos; a slice merged by fast-forward cannot be integrated (the engine looks for the
 merge commit); the carry needs a resolvable base branch.
+
+## Project language (ADR-064, 2.18.0) - what the agent says, and what the documents say
+
+Two optional settings in `uscha.config.json`, each a language tag (`en`, `es`, `pt-BR`, `zh-Hans`):
+
+```json
+"language": { "conversation": "es", "artifacts": "en" }
+```
+
+- `language.conversation` is the language the agent talks in. An explicit request in the session
+  ("reply in French") wins; with no setting the agent mirrors the operator, as before.
+- `language.artifacts` is the language of the method's documents (SPEC, ADRs, ACCEPTANCE,
+  CONSTITUTION, RUBRIC, HANDOFF, CONTEXT, RISKS, the sysdoc deck) -- forward only: existing
+  documents are never translated unless a human asks. Code, comments, commits and test names stay
+  English.
+- A missing key or setting means `en`. `uscha init --language X` writes both;
+  `--conversation-language X` / `--artifacts-language X` write one each; no flag writes no key.
+- The block is read live (no re-init, the ledger is kept). A value that is not a tag, or an unknown
+  key, makes every command exit 2 naming `uscha.config.json` and the key (the one in the current
+  directory, read before any subcommand -- `doctor` included). `doctor` always prints
+  `language: conversation=<tag> (<origin>), artifacts=<tag> (<origin>)`; a valid setting never changes
+  its exit code. Tags are checked for shape and not case-normalized: `EN` is accepted and shown as `EN`.
+- The engine's own output and every token it parses (AC ids, frontmatter keys, labels) stay English
+  in every project; the agent translates when it talks.
+
+**The language is an instruction, not a fact gate.** The generated orientation block tells the agent
+what to do; the engine validates the setting and shows it, but it cannot see which language the
+agent replied in or a document was written in. An agent that ignores it is caught by the human, not
+by the engine.
 
 ## Model-checked designs (ADR-061, 2.15.0) - did anyone check the design before the code?
 

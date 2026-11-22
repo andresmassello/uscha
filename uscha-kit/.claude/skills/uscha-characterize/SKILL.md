@@ -19,7 +19,7 @@ what the code DOES, mechanically, by running it — never what it should do.** Y
 the capture harness; you may NOT create, rename, or edit any `.approved` file.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.17.1 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.18.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -96,6 +96,12 @@ and say exactly what unblocks it.
 
 Keep the CONTENT in the conversation's language, but keep the labels (`CLOSED`, `Produced`,
 `Blocks`, `Next`, `Run`) verbatim — they are the method's vocabulary and the smoke checks them.
+
+**Project language (ADR-064).** Read `language` from `uscha.config.json`. Reply in `language.conversation`;
+an explicit request in the session wins over language.conversation, and with no setting, mirror the operator.
+New method documents (SPEC, ADRs, ACCEPTANCE, CONSTITUTION, RUBRIC, HANDOFF, CONTEXT, RISKS, the sysdoc deck)
+follow `language.artifacts`, forward only -- never translate an existing one unasked; language.artifacts covers
+only the method documents, never code, comments or commits. Engine output and every token it parses stay English.
 <!-- uscha:orientation-block:end -->
 
 ## Inputs

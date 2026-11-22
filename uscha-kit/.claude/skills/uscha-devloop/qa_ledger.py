@@ -2247,6 +2247,8 @@ def _validate_init_config(cfg):
 
     if "review_tiers" in cfg:
         _validate_review_tiers(cfg["review_tiers"])
+    if "language" in cfg:
+        _validate_language(cfg["language"])
 
     integration = cfg.get("integration", {})
     if not isinstance(integration, dict):
@@ -2458,7 +2460,8 @@ def cmd_init(args):
         "run_id": datetime.now().strftime("%Y%m%d-%H%M%S"),
         "started_at": _now(),
         "updated_at": _now(),
-        "config": cfg,
+        # ADR-064: `language` is validated above and read LIVE, never frozen into the ledger
+        "config": {k: v for k, v in cfg.items() if k != "language"},
         "step_counter": 0,
         "repos": {
             r["name"]: {"type": r["type"], "path": r["path"],
@@ -4459,6 +4462,54 @@ def _live_project_config(config, ledger_path):
         if os.path.isfile(cand) and os.path.realpath(cand) != ref:
             return cand
     return None
+
+
+# ADR-064 (2.18.0): project language. Two settings, `language.conversation` and `language.artifacts`,
+# each a language tag, read LIVE from uscha.config.json and never frozen into the ledger. The engine
+# checks the SHAPE and shows the setting in `doctor`; it cannot see which language an agent used, and
+# its own output and parsed tokens stay English whatever the setting. An instruction, not a fact gate.
+LANGUAGE_KEYS = ("conversation", "artifacts")
+_LANG_TAG_RX = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")
+
+
+def _validate_language(block):
+    if not isinstance(block, dict):
+        raise SystemExit("[qa_ledger] invalid config: language must be an object "
+                         "({\"conversation\": \"es\", \"artifacts\": \"en\"})")
+    for key in block:
+        if key not in LANGUAGE_KEYS:
+            raise SystemExit("[qa_ledger] invalid config: language has an unknown key %s "
+                             "(allowed: conversation, artifacts)" % ascii(key))
+    for key in LANGUAGE_KEYS:
+        if key in block:
+            tag = block[key]
+            if not isinstance(tag, str) or _LANG_TAG_RX.fullmatch(tag) is None:
+                raise SystemExit("[qa_ledger] invalid config: language.%s must be a language tag "
+                                 "such as en, es or pt-BR (got %s)" % (key, ascii(tag)))
+
+
+def _live_language(ledger_path):
+    """{setting: (tag, origin)} from the LIVE config; origin is live-config when that file declares
+    the setting, else default (en). Refuses, naming the file, when the block cannot be read as one."""
+    out = dict((k, ("en", "default")) for k in LANGUAGE_KEYS)
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
+    if live is None:
+        return out
+    try:
+        with open(live, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return out
+    if not isinstance(doc, dict) or "language" not in doc:
+        return out
+    try:
+        _validate_language(doc["language"])
+    except SystemExit as exc:
+        raise SystemExit("%s (in %s)" % (exc, live))
+    for key in LANGUAGE_KEYS:
+        if key in doc["language"]:
+            out[key] = (doc["language"][key], "live-config")
+    return out
 
 
 def _effective_qa_external(frozen_cfg, ledger_path, config=QA_LIVE_CONFIG):
@@ -17802,6 +17853,12 @@ def cmd_doctor(args):
              "would arrive as an explicit declaration outranking your risk_profile (ADR-001, "
              "as amended) - only needed to RUN the loop here")
 
+    # --- project language (ADR-064): always printed, advisory, exit code unchanged ----------
+    # (an invalid block never gets here: main() refuses it first, exit 2)
+    _lg = _live_language(args.ledger)
+    ok("language: conversation=%s (%s), artifacts=%s (%s)"
+       % (_lg["conversation"] + _lg["artifacts"]))
+
     # --- skills de QA del loop (externas al kit, se orquestan sin traerlas) --
     # sin ellas la fase 3 (QA loop) no corre; chequeables con o sin config. ADR-051: resolved
     # through the SAME six-source resolver `qa-tools-check` uses, so a plugin/builtin-assumed/
@@ -19553,6 +19610,11 @@ def main(argv=None):
         except Exception:
             pass
     args = build_parser().parse_args(argv)
+    try:
+        _live_language(getattr(args, "ledger", None))
+    except SystemExit as exc:                  # ADR-064: a bad language block refuses, exit 2
+        print(exc, file=sys.stderr)
+        sys.exit(2)
     try:
         args.func(args)
     except BrokenPipeError:
