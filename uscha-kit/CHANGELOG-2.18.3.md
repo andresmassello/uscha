@@ -115,4 +115,4 @@ regression rather than reproducing it.
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 477 checks · 0 fail; acceptance 582/583.

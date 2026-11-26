@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="576" failures="0" errors="0" skipped="1" timestamp="2026-11-26T17:11:03.430338Z">
+<testsuite name="uscha-acceptance" tests="583" failures="0" errors="0" skipped="1" timestamp="2026-11-26T18:45:54.703998Z">
   <testcase classname="uscha.acceptance" name="AC-01_twins_byte_identical">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1149,6 +1149,20 @@
   <testcase classname="uscha.acceptance" name="AC-PF-14_tree-reads">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-PF-15_tree-reads">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-16_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-17_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-18_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-19_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-20_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-21_bytecode-cache">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PF-22_bytecode-cache">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
     <skipped message="shallow clone or no git: ancestry unmeasurable"/>
