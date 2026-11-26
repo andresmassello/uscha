@@ -71,4 +71,4 @@ boundary case reads no scope at all).
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 476 checks · 0 fail; acceptance 575/576.
