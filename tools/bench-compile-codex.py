@@ -50,6 +50,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 ENGINE = os.path.join(REPO, "uscha-kit", ".claude", "skills", "uscha-devloop", "qa_ledger.py")
+# the engine body (2.18.3): qa_ledger.py is a shim, so a loader by path takes the impl beside it
+ENGINE_IMPL = os.path.join(os.path.dirname(ENGINE), "_qa_ledger_impl.py")
 DEFAULT_BENCH = os.path.join(REPO, "uscha-kit", "tests", "fixtures", "diamond-bench")
 DEFAULT_OUT = os.path.join(REPO, "tools", ".codex-arm")
 SLOTS = os.path.join(HERE, "codex-arm", "slots.json")
@@ -114,7 +116,7 @@ CANONICAL_CONTRACTS = {
 def _engine():
     sys.dont_write_bytecode = True
     import importlib.util
-    spec = importlib.util.spec_from_file_location("qa_ledger_xv", ENGINE)
+    spec = importlib.util.spec_from_file_location("qa_ledger_xv", ENGINE_IMPL)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

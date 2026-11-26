@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.18.2 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.18.3 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -34,7 +34,8 @@ uscha-kit/
    ├─ uscha-characterize/                # captures the golden by running the ORIGINAL code (stops at human approval)
    ├─ uscha-devloop/
    │  ├─ SKILL.md                  # orchestrator: plan → build → QA loop → PR
-   │  └─ qa_ledger.py              # measurement + ledger + gates (ingest/log-gate/golden-diff/gate-check/pit/simplicity/rebuild)
+   │  ├─ qa_ledger.py              # entry shim: imports the engine so its bytecode is cached (2.18.3)
+   │  └─ _qa_ledger_impl.py        # the engine: measurement + ledger + gates (ingest/log-gate/golden-diff/gate-check/pit/simplicity/rebuild)
    ├─ uscha-sysdoc/                     # (optional) two-view HTML deck from the ledger
    └─ uscha-rubric/                      # (optional) rubric grading — thin adapter; the core is agnostic
 ```

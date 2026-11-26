@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.18.2** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.18.3** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -278,7 +278,7 @@ measured by the same engine it ships.
 
 ```
 uscha-kit/              # canonical source of the kit
-  .claude/skills/       #   the 9 skills + qa_ledger.py (the engine)
+  .claude/skills/       #   the 9 skills + qa_ledger.py (the engine's entry; the body is _qa_ledger_impl.py)
   templates/            #   CLAUDE.md · CONSTITUTION.md · scripts · docs/adr
   tests/smoke-engine.sh #   the suite every engine change must pass
 docs/                   # published artifacts (ES/EN twins) + the paper

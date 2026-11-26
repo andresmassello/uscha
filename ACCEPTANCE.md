@@ -2477,3 +2477,38 @@ command, opened only for `phase`, `readiness` (without `--record`), `dashboard` 
   closed for `readiness --record`, `test-run`, `snapshot` and `review-start`; closed again when the
   command returns, exits 0 or exits 1 (a probe for each); dropped by `_save`; a failed git read and any argv outside the four state
   reads are never kept.
+
+## The engine is cached bytecode (2.18.3) - closes on green `AC-PF-nn` smoke assertions
+
+The gap: `qa_ledger.py` was a ~19.7k-line SCRIPT, and CPython never caches the bytecode of the script it
+is given (only of what it imports), so every call -- a hook, a statusline refresh, a `phase` -- compiled
+the whole engine first. The body now lives in `_qa_ledger_impl.py` and `qa_ledger.py` is a shim that
+imports it, so the compiled module is cached in `__pycache__/`. The gates below are deterministic (a file
+exists, a compile counter, bytes compared with the v2.18.2 engine); the milliseconds are narrated in the
+changelog, never gated. T186 runs in a sandbox that sets `PYTHONDONTWRITEBYTECODE=1`, as this machine does.
+
+- [ ] AC-PF-16 - the first call in a sandbox copy with no `__pycache__` writes
+  `__pycache__/_qa_ledger_impl.cpython-XY.pyc` next to the impl and compiles the impl source exactly once,
+  although the environment says `PYTHONDONTWRITEBYTECODE=1` (the shim turns the cache back on).
+- [ ] AC-PF-17 - the second call compiles the impl source zero times and leaves the pyc untouched (same
+  bytes, same `mtime_ns`).
+- [ ] AC-PF-18 - editing the impl source recompiles it exactly once, then the cache is warm again.
+- [ ] AC-PF-19 - `--help`, `phase`, `dashboard --json` (the `generated` second masked), `facts` and three
+  calls that fail (unknown repo, unknown subcommand, missing arguments) print byte-identical stdout, stderr
+  and exit code whether run through the shim or as the impl source executed as `__main__` with `argv[0]`
+  set to the `qa_ledger.py` path (permanent, version independent). While `uscha-kit/VERSION` is 2.18.3 the
+  same calls are also compared with the v2.18.2 engine (UNMEASURED without the tag in git); from the next
+  version on only the first comparison applies and the criterion stays measured.
+- [ ] AC-PF-20 - an engine directory that is not writable (injected through `os.access`, which binds on
+  Windows where `chmod` does not) caches under a stable per-user prefix
+  (`~/.cache/uscha/pycache`), not in the engine directory, and the second call compiles nothing; when no
+  location is writable the engine still runs, prints the same bytes and compiles on every call (an
+  injected failing write binds the importer too).
+- [ ] AC-PF-21 - `qa_ledger.py` is a shim of at most 34 lines; both skill trees carry identical bytes for
+  both files; the impl loads by path and has `build_parser`; `import qa_ledger` returns the impl, so an
+  attribute patched through it changes what `main` does.
+- [ ] AC-PF-22 - `doctor` run through a link install (a junction on Windows, a symlink elsewhere) under
+  `~/.claude/skills` classifies it as a global install and names the link path, as it did before the move:
+  the shim hands the impl its own entry path and `doctor` starts from it, not from the impl realpath.
+  While `uscha-kit/VERSION` is 2.18.3 the report also equals the v2.18.2 engine's through the same link
+  (link target masked). A host that cannot create a link reads UNMEASURED.

@@ -793,7 +793,7 @@ def _extras_engine():
     # the package (the bench arms import it the same way)
     sys.dont_write_bytecode = True
     import importlib.util
-    spec = importlib.util.spec_from_file_location("uscha_extras_engine", str(EXTRAS_ENGINE))
+    spec = importlib.util.spec_from_file_location("uscha_extras_engine", str(EXTRAS_ENGINE.with_name("_qa_ledger_impl.py")))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

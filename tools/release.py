@@ -63,6 +63,8 @@ sys.dont_write_bytecode = True
 
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ENGINE = os.path.join(REPO, "uscha-kit", ".claude", "skills", "uscha-devloop", "qa_ledger.py")
+# the engine body (2.18.3): qa_ledger.py is a shim, so a loader by path takes the impl beside it
+ENGINE_IMPL = os.path.join(os.path.dirname(ENGINE), "_qa_ledger_impl.py")
 STATE = os.path.join(REPO, ".uscha-release-state.json")
 GATED_LIST = os.path.join(REPO, "tools", "facts-gated-files.txt")
 GEN_BLOCKS = os.path.join(REPO, "tools", "gen-skill-blocks.py")
@@ -251,7 +253,7 @@ def src_relevant(paths):
     """The engine's own definition of "a change that invalidates a test run" (ADR-039),
     IMPORTED rather than re-typed. Two copies of that table would be two answers to one
     question, and the whole point of `_src_relevant` is that there is one."""
-    spec = importlib.util.spec_from_file_location("uscha_engine_for_release", ENGINE)
+    spec = importlib.util.spec_from_file_location("uscha_engine_for_release", ENGINE_IMPL)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module._src_relevant(paths)

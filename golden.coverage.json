@@ -1,9 +1,10 @@
 {
   "goldens": {
     "tests/golden/devloop-entry.approved.json": {
-      "captured_at": "2026-08-02T13:35:17+00:00",
-      "captured_at_commit": "d366720a9beaa1b809878aa9d0a32a1e7b3b49ec",
+      "captured_at": "2026-11-26T18:31:50+00:00",
+      "captured_at_commit": "7ff7a1651647a5a46f9e380036bf32fd5f09324b",
       "files": [
+        "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py",
         "uscha-kit/.claude/skills/uscha-devloop/qa_ledger.py"
       ],
       "harness": "tests/golden/harness-devloop-entry.py",

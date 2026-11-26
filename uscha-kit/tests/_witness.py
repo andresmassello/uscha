@@ -30,7 +30,9 @@ sys.dont_write_bytecode = True
 
 
 def _engine(ql):
-    spec = importlib.util.spec_from_file_location("qa_ledger_witness", ql)
+    # qa_ledger.py is a shim (2.18.3): the body to load by path is the impl beside it
+    spec = importlib.util.spec_from_file_location(
+        "qa_ledger_witness", os.path.join(os.path.dirname(ql), "_qa_ledger_impl.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
