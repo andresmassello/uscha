@@ -2665,9 +2665,58 @@ def _tree_stamp(repo_path, rtype):
     return {"commit": head.stdout.strip(), "src_dirty": dirty}
 
 
+_TREE_CACHE = {}
+_DIFF_CACHE = {}
+_SHA_RX = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
+
+
+def _diff_names(repo_path, a, b):
+    """`git diff --name-only <a> <b> -- .` as a completed process, or None. Two COMMITS never
+    change, so the answer is kept for the life of the process, keyed on the repo and the pair,
+    and only a successful one: a failure is retried, and a ref that is not a full commit id
+    (it can move) is never cached. Callers that ask the same range -- the review pair and the
+    run pair of one read -- share one process. Never use this for a working-tree diff."""
+    key = (os.path.abspath(repo_path), a, b)
+    if key in _DIFF_CACHE:
+        return _DIFF_CACHE[key]
+    d = _seal_git(repo_path, "-c", "core.quotepath=false", "diff", "--name-only", a, b, "--", ".")
+    if d is not None and _SHA_RX.match(a) and _SHA_RX.match(b):
+        _DIFF_CACHE[key] = d
+    return d
+
+
+def _commit_blobs(repo_path, commit):
+    """{path: blob-sha} of every file in `commit`, read by ONE `git ls-tree -r -z --full-tree`
+    and kept for the life of the process (a commit's tree never changes), or None when git
+    cannot list it -- the caller then asks per path, as before. `--full-tree` makes the names
+    root-relative, like `<commit>:<path>`; a submodule is listed with its commit sha, which is
+    what `rev-parse` answers for it. Only a full commit sha is listed and cached: anything else
+    (a ref that moves, a value led by a dash) returns None and the caller asks per path."""
+    if not isinstance(commit, str) or not _SHA_RX.match(commit):
+        return None
+    key = (os.path.abspath(repo_path), commit)
+    if key not in _TREE_CACHE:
+        r = _seal_git(repo_path, "-c", "core.quotepath=false", "ls-tree", "-r", "-z",
+                      "--full-tree", commit)
+        blobs = None
+        if r is not None:
+            blobs = {}
+            for rec in r.stdout.split("\0"):
+                meta, tab, name = rec.partition("\t")
+                if tab:
+                    blobs[name] = meta.split()[2]
+        _TREE_CACHE[key] = blobs
+    return _TREE_CACHE[key]
+
+
 def _stamp_blob(repo_path, stamp, path):
     if path in stamp["src_dirty"]:
         return stamp["src_dirty"][path]
+    blobs = _commit_blobs(repo_path, stamp["commit"])
+    if blobs is not None:
+        # a complete listing: a file it does not name is absent at that commit, which is
+        # exactly when the per-path `rev-parse` below fails and answers "deleted"
+        return blobs.get(path, "deleted")
     r = _seal_git(repo_path, "rev-parse", "%s:%s" % (stamp["commit"], path))
     return r.stdout.strip() if r is not None and r.stdout.strip() else "deleted"
 
@@ -2681,8 +2730,7 @@ def _src_moved(repo_path, rtype, a, b):
         return None
     paths = set(a.get("src_dirty") or {}) | set(b.get("src_dirty") or {})
     if a.get("commit") != b.get("commit"):
-        d = _seal_git(repo_path, "-c", "core.quotepath=false", "diff", "--name-only",
-                      a["commit"], b["commit"], "--", ".")
+        d = _diff_names(repo_path, a["commit"], b["commit"])
         if d is None:
             return None
         paths |= set(_src_relevant(_git_path_list(d.stdout), rtype))
@@ -2873,7 +2921,15 @@ class _Witness(object):
         """`_review_moved` between two REVIEW stamps (ADR-056 R2'), memoised per pair."""
         key = json.dumps(["review", a, b], sort_keys=True)
         if key not in self._moved:
-            moved = _review_moved(self.path, self.rtype, a, b, _LAST_LEDGER_PATH)
+            if getattr(self, "_excl", None) is None:
+                # the report set and the ledger do not change during one read (every other
+                # cache on this object assumes it too), so the toplevel and the footprint
+                # are computed once
+                self._work = _repo_git_toplevel(self.path)
+                self._excl = (_review_exclusions(self.path, self.rtype, _LAST_LEDGER_PATH,
+                                                 self._work) if self._work else None)
+            moved = _review_moved(self.path, self.rtype, a, b, _LAST_LEDGER_PATH, self._excl,
+                                  self._work)
             if _PATH_IDS[0] and isinstance(moved, list):
                 # ADR-062: paths are relative to the repo's configured path, not the git root
                 moved = _strip_prefix(moved, _repo_prefix(self.path))
@@ -3290,19 +3346,21 @@ def _review_stamp(repo_path, rtype, ledger_path):
     return {"commit": head.stdout.strip(), "src_dirty": dirty, "scope": "review"}
 
 
-def _review_moved(repo_path, rtype, a, b, ledger_path):
+def _review_moved(repo_path, rtype, a, b, ledger_path, excluded=None, work=None):
     """Paths whose review content differs between two review stamps; [] = the same content,
-    None = cannot be answered (a missing stamp, an unreachable commit)."""
+    None = cannot be answered (a missing stamp, an unreachable commit). `excluded` is the
+    `_review_exclusions` set when the caller already holds it for this read (the Witness does,
+    once, instead of one tree walk per pair of reviews); `work` is the git toplevel likewise."""
     if not isinstance(a, dict) or not isinstance(b, dict):
         return None
-    work = _repo_git_toplevel(repo_path)
+    work = work or _repo_git_toplevel(repo_path)
     if not work:
         return None
-    excluded = _review_exclusions(repo_path, rtype, ledger_path, work)
+    if excluded is None:
+        excluded = _review_exclusions(repo_path, rtype, ledger_path, work)
     paths = set(a.get("src_dirty") or {}) | set(b.get("src_dirty") or {})
     if a.get("commit") != b.get("commit"):
-        d = _seal_git(repo_path, "-c", "core.quotepath=false", "diff", "--name-only",
-                      a["commit"], b["commit"], "--", ".")
+        d = _diff_names(repo_path, a["commit"], b["commit"])
         if d is None:
             return None
         paths |= {p for p in _git_path_list(d.stdout)

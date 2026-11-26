@@ -2417,3 +2417,34 @@ without the tag in git).
 - [ ] AC-LG-07 - the generated orientation block (both templates and every rendered region) states the
   precedence (explicit request > setting > mirror the operator) and the scope (only the method's
   documents), and the README calls the setting an instruction, not a fact gate.
+
+## Blob resolution costs one process per commit (2.18.1) - closes on green `AC-PF-nn` smoke assertions
+
+The gap: `phase`, `readiness` and the gates compare the source two reviews saw, and `_stamp_blob` asked
+git for every (pair of reviews, path) with its own `git rev-parse <commit>:<path>` process and no cache,
+while `_review_exclusions` walked the report set once per pair. A field project (Java/Maven, ~6.5k
+tracked files, 783 commits, 366 steps / 230 reviews) spent about an hour on one `phase`. Measured by
+T184 on a fixture of N reviews over M changed files, counting the `git` processes the engine launches.
+
+- [ ] AC-PF-01 - `phase` on a ledger of N reviews over M changed files launches at most one blob listing
+  (`git ls-tree`) per distinct commit and no `git rev-parse <commit>:<path>`: the count is bounded by
+  the commits, not by N x M (2.18.0: 168 launches on the fixture).
+- [ ] AC-PF-02 - `phase`, `readiness --json` and `converged` print byte-identical stdout, stderr and exit
+  code to the v2.18.0 engine on the same fixture, clean and dirty (an edited file, an untracked file with
+  a non-ASCII name, a tracked file deleted in the work tree), with a non-ASCII path, a path with a space,
+  a deleted file and a renamed file in the history. UNMEASURED without the tag in git.
+- [ ] AC-PF-03 - `_stamp_blob` returns exactly what `git rev-parse <commit>:<path>` returns (or
+  `deleted` when it fails) for every path of every commit of the fixture, a path that never existed, a
+  non-ASCII and a spaced name, and a submodule gitlink (mode 160000).
+- [ ] AC-PF-04 - when git cannot list a commit tree, the engine falls back to the per-path
+  `rev-parse` (fail closed): the same output, and the per-path launches reappear.
+- [ ] AC-PF-05 - the review footprint (`_review_exclusions`) is computed a bounded number of times per
+  read, not once per pair of reviews (2.18.0: 8 on the fixture).
+- [ ] AC-PF-06 - one pair of commits is diffed (`git diff --name-only`) once per process: the run
+  comparison and the review comparison of the same pair, and a repeated review comparison, share one
+  launch (2.18.0: one per ask). Only a successful answer between two full commit ids is kept; a
+  working-tree diff is never cached.
+- [ ] AC-PF-07 - the git toplevel is resolved a bounded number of times per read, not once per pair of
+  reviews (2.18.0: 8 on the fixture, now 2).
+- [ ] AC-PF-08 - the report inventory (every report file read and hashed) is computed a bounded number
+  of times per read, not once per pair of reviews (2.18.0: 8 on the fixture).
