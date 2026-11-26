@@ -203,6 +203,8 @@ def _save(path, data):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
     os.replace(tmp, path)
+    if _GIT_READS is not None:
+        _GIT_READS.clear()        # a write ends the read the scope was opened for
 
 
 def _repo_node(ledger, name):
@@ -2636,6 +2638,21 @@ def _tree_stamp(repo_path, rtype):
     status reports that `_src_relevant` keeps (ADR-039's machinery, one definition), hashed in
     ONE `git hash-object --stdin-paths` call. Two stamps hold the same source iff `_src_moved`
     finds no path with a different effective blob between them."""
+    key = ("tree-stamp", os.path.abspath(repo_path), rtype)
+    held = _GIT_READS.get(key) if _GIT_READS is not None else None
+    if held is not None:
+        return _stamp_copy(held)
+    stamp = _tree_stamp_read(repo_path, rtype)
+    if stamp is not None and _GIT_READS is not None:
+        _GIT_READS[key] = _stamp_copy(stamp)
+    return stamp
+
+
+def _stamp_copy(stamp):
+    return dict(stamp, src_dirty=dict(stamp["src_dirty"]))
+
+
+def _tree_stamp_read(repo_path, rtype):
     work = _repo_git_toplevel(repo_path)
     head = _seal_git(repo_path, "rev-parse", "HEAD")
     if not work or head is None or not head.stdout.strip():
@@ -3309,6 +3326,17 @@ def _review_stamp(repo_path, rtype, ledger_path):
     """The REVIEW content state of a repo (ADR-056 R2'): `{commit, src_dirty, scope: "review"}`
     over `_review_relevant` paths -- the same shape as ADR-055's `_tree_stamp`, a different
     filter. None without git or without a commit."""
+    key = ("review-stamp", os.path.abspath(repo_path), rtype, ledger_path)
+    held = _GIT_READS.get(key) if _GIT_READS is not None else None
+    if held is not None:
+        return _stamp_copy(held)
+    stamp = _review_stamp_read(repo_path, rtype, ledger_path)
+    if stamp is not None and _GIT_READS is not None:
+        _GIT_READS[key] = _stamp_copy(stamp)
+    return stamp
+
+
+def _review_stamp_read(repo_path, rtype, ledger_path):
     work = _repo_git_toplevel(repo_path)
     head = _seal_git(repo_path, "rev-parse", "HEAD")
     if not work or head is None or not head.stdout.strip():
@@ -13807,16 +13835,54 @@ SEAL_NO_GIT = "no git work tree — seal UNMEASURED"
 SEAL_NO_COMMIT = "git repo without commits — seal UNMEASURED"
 
 
+# 2.18.2: the working-tree reads of ONE read-only command. `phase`, `readiness`, `dashboard` and
+# `converged` ask git the same four questions many times over (the toplevel, HEAD, `status
+# --porcelain`, `diff --name-only <commit> HEAD`) -- once per witness, per gate and per helper --
+# and the tree does not move while they run. While a scope is open (`main` opens it for exactly
+# those commands, and closes it in a `finally`) a SUCCESSFUL answer is kept per (repo path, argv);
+# a failure is never kept and is asked again. It is scoped to that one command, not to the process:
+# every other command (anything that writes, that runs the test command, or that reads again after
+# a write) runs with no scope and asks git every time, as 2.18.1 did, and `_save` drops the scope
+# for good measure. Only the four argv shapes below are ever kept.
+_GIT_READS = None
+_GIT_STATE_ARGV = (("rev-parse", "--show-toplevel"), ("rev-parse", "HEAD"),
+                   ("-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", "."))
+_GIT_DIFF_HEAD = ("-c", "core.quotepath=false", "diff", "--name-only")
+
+
+def _git_read_key(repo_path, argv):
+    """The cache key for one of the four state reads, or None when `argv` is not one of them.
+    `diff --name-only <commit> HEAD -- .` is keyed on the resolved HEAD sha, so the HEAD
+    form is asked once per (repo path, commit) within the scope. It does NOT share a process
+    with `_diff_names`, which keeps its own per-process cache (`_DIFF_CACHE`)."""
+    if argv in _GIT_STATE_ARGV:
+        return (os.path.abspath(repo_path), argv)
+    if (len(argv) == 8 and argv[:4] == _GIT_DIFF_HEAD and argv[5:] == ("HEAD", "--", ".")
+            and _SHA_RX.match(argv[4] or "")):
+        head = _seal_git(repo_path, "rev-parse", "HEAD")
+        sha = head.stdout.strip() if head is not None else ""
+        if _SHA_RX.match(sha):
+            return (os.path.abspath(repo_path), _GIT_DIFF_HEAD + (argv[4], sha, "--", "."))
+    return None
+
+
 def _seal_git(repo_path, *argv):
     """One git read for the seal, or None. Same OSError posture as `_evidence_origin`:
     git absent, or a repo path that does not exist, is an ordinary state of the world and
     must degrade to UNMEASURED, never take down the command it only annotates."""
+    key = _git_read_key(repo_path, argv) if _GIT_READS is not None else None
+    if key is not None and key in _GIT_READS:
+        return _GIT_READS[key]
     try:
         r = subprocess.run(["git"] + list(argv), cwd=repo_path, capture_output=True,
                            text=True, encoding="utf-8", errors="replace")
     except OSError:
         return None
-    return r if r.returncode == 0 else None
+    if r.returncode != 0:
+        return None
+    if key is not None and _GIT_READS is not None:
+        _GIT_READS[key] = r
+    return r
 
 
 def _seal_rel(work_tree, path):
@@ -19673,6 +19739,10 @@ def main(argv=None):
     except SystemExit as exc:                  # ADR-064: a bad language block refuses, exit 2
         print(exc, file=sys.stderr)
         sys.exit(2)
+    global _GIT_READS
+    _GIT_READS = ({} if args.func in (cmd_phase, cmd_converged, cmd_dashboard)
+                  or (args.func is cmd_readiness and not getattr(args, "record", False))
+                  else None)
     try:
         args.func(args)
     except BrokenPipeError:
@@ -19682,6 +19752,8 @@ def main(argv=None):
         except Exception:
             pass
         os._exit(0)
+    finally:
+        _GIT_READS = None
 
 
 if __name__ == "__main__":

@@ -2448,3 +2448,32 @@ T184 on a fixture of N reviews over M changed files, counting the `git` processe
   reviews (2.18.0: 8 on the fixture, now 2).
 - [ ] AC-PF-08 - the report inventory (every report file read and hashed) is computed a bounded number
   of times per read, not once per pair of reviews (2.18.0: 8 on the fixture).
+
+## One tree read per command (2.18.2) - closes on green `AC-PF-nn` smoke assertions
+
+The gap: `phase`, `readiness` and `dashboard` asked git for the toplevel, HEAD, `status --porcelain` and
+the commit-to-HEAD diff once per witness, per gate and per helper, so the number of `git` processes grew
+with the gates a repo carries (10 / 28 / 46 on the two-repo fixture of T185, counted by wrapping
+`subprocess.run`). The tree does not move while a read-only command runs. The cache is scoped to ONE
+command, opened only for `phase`, `readiness` (without `--record`), `dashboard` and `converged`.
+
+- [ ] AC-PF-09 - `phase` on the two-repo fixture launches at most 6 `git` processes on a clean tree and 9
+  on a dirty one (2.18.1: 10 and 13).
+- [ ] AC-PF-10 - `readiness --json` launches at most 9 clean and 12 dirty (2.18.1: 28 and 28).
+- [ ] AC-PF-11 - `dashboard --json` launches at most 9 clean and 12 dirty, and no more than one more than
+  `readiness` does (2.18.1: 46 and 48).
+- [ ] AC-PF-12 - `git status` is launched at most once per repo and the toplevel / HEAD `rev-parse` at
+  most twice per repo, for `phase`, `readiness` and `dashboard`.
+- [ ] AC-PF-13 - `phase`, `readiness --json`, `dashboard --json` and `converged` print byte-identical
+  stdout, stderr and exit code to the v2.18.1 engine on a clean tree, a dirty one, and one with an
+  untracked non-ASCII file and a deleted tracked file (the dashboard's `generated` second is masked, the
+  only clock in the output). UNMEASURED without the tag in git.
+- [ ] AC-PF-14 - the scope does not survive a command: in one process, read, edit the source, run
+  `test-run`, read again -- a read after a write in a LATER command sees the new state (the later
+  `readiness` and `phase` equal what a fresh v2.18.1 process prints on the same tree and differ from the
+  earlier reads). It does not test freshness inside one command, where the tree is one snapshot by
+  design. UNMEASURED without the tag in git.
+- [ ] AC-PF-15 - the scope is one command: open for `phase`, `readiness`, `dashboard` and `converged`;
+  closed for `readiness --record`, `test-run`, `snapshot` and `review-start`; closed again when the
+  command returns, exits 0 or exits 1 (a probe for each); dropped by `_save`; a failed git read and any argv outside the four state
+  reads are never kept.
