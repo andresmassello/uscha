@@ -84,4 +84,4 @@ else ran on the machine during that partial run is not known.
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 475 checks · 0 fail; acceptance 568/569.
