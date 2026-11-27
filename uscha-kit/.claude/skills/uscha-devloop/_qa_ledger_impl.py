@@ -62,6 +62,8 @@ Usage (see `--help` on each subcommand):
 import argparse
 import ast
 import contextlib
+import copy
+import fnmatch
 import glob
 import hashlib
 import io
@@ -610,28 +612,30 @@ def _jacoco_result(files):
             "report_found": True, "reports": reports}
 
 
+def _glob_report_trees(repo_path, *parts):
+    """`glob(repo/**/<parts>, recursive=True)` in glob's own order, minus the trees `_REPORT_SKIP`
+    names (2.19.1: the same ones the JUnit report walk does not enter, as ant never did)."""
+    return [f for f in glob.glob(os.path.join(repo_path, "**", *parts), recursive=True)
+            if not _under_skipped(f, repo_path)]
+
+
 def maven_coverage(repo_path):
     """
     Prefer an aggregate report if present, else sum per-module reports.
     Returns dict {covered, missed, pct}.
     """
-    aggregate = glob.glob(os.path.join(repo_path, "**", "target", "site",
-                                       "jacoco-aggregate", "jacoco.xml"),
-                          recursive=True)
+    aggregate = _glob_report_trees(repo_path, "target", "site", "jacoco-aggregate", "jacoco.xml")
     if aggregate:
         files = aggregate
     else:
-        files = glob.glob(os.path.join(repo_path, "**", "target", "site",
-                                       "jacoco", "jacoco.xml"),
-                          recursive=True)
+        files = _glob_report_trees(repo_path, "target", "site", "jacoco", "jacoco.xml")
     return _jacoco_result(files)
 
 
 def flutter_coverage(repo_path):
     """Parse coverage/lcov.info — sum LF (found) / LH (hit).
     Shared by flutter AND node (jest/vitest --coverage emit the same lcov)."""
-    lcov = glob.glob(os.path.join(repo_path, "**", "coverage", "lcov.info"),
-                     recursive=True)
+    lcov = _glob_report_trees(repo_path, "coverage", "lcov.info")
     found = hit = 0
     for f in lcov:
         try:
@@ -722,11 +726,9 @@ def gradle_coverage(repo_path):
     """JaCoCo XML at Gradle paths (Kotlin/JVM + Java-on-Gradle):
     build/reports/jacoco/test/jacocoTestReport.xml. Same report format as maven —
     only the location differs."""
-    files = glob.glob(os.path.join(repo_path, "**", "build", "reports", "jacoco",
-                                   "test", "jacocoTestReport.xml"), recursive=True)
+    files = _glob_report_trees(repo_path, "build", "reports", "jacoco", "test", "jacocoTestReport.xml")
     if not files:
-        files = glob.glob(os.path.join(repo_path, "**", "build", "reports",
-                                       "jacoco", "jacoco.xml"), recursive=True)
+        files = _glob_report_trees(repo_path, "build", "reports", "jacoco", "jacoco.xml")
     return _jacoco_result(files)
 
 
@@ -739,6 +741,14 @@ def ant_coverage(repo_path):
 
 
 def coverage(repo_path, repo_type):
+    """The coverage reading of a repo. Kept per (repo path, type) while a read-only command's scope
+    is open (2.19.1: maven and gradle walk the whole tree for it, and `readiness` asks once per
+    gate and once more inside the report inventory); see `_scope_memo`."""
+    return _scope_memo(("coverage", os.path.abspath(repo_path), repo_type),
+                       lambda: _coverage_read(repo_path, repo_type), copy.deepcopy)
+
+
+def _coverage_read(repo_path, repo_type):
     if repo_type == "ant":
         return ant_coverage(repo_path)
     if repo_type == "maven":
@@ -926,7 +936,7 @@ def maven_test_count(repo_path):
     return _perclass_xml_count([
         os.path.join(repo_path, "**", "target", "surefire-reports", "TEST-*.xml"),
         os.path.join(repo_path, "**", "target", "failsafe-reports", "TEST-*.xml"),
-    ])
+    ], skip_root=repo_path)         # 2.19.1: the same trees `_junit_files_for` does not enter
 
 
 def ant_test_count(repo_path):
@@ -941,7 +951,7 @@ def ant_test_count(repo_path):
 def gradle_test_count(repo_path):
     return _perclass_xml_count([
         os.path.join(repo_path, "**", "build", "test-results", "**", "TEST-*.xml"),
-    ])
+    ], skip_root=repo_path)         # 2.19.1: the same trees `_junit_files_for` does not enter
 
 
 def flutter_test_count(repo_path):
@@ -992,20 +1002,143 @@ def _junit_report_files(repo_path):
     return []
 
 
+_NO_MEMO = [0]
+
+
+def _scope_memo(key, compute, clone):
+    """`compute()` once per command while a read-only command's scope (`_GIT_READS`) is open: a
+    walk of the report trees, or a hash of every report, over a tree that does not move under a
+    command that writes nothing. Handed out as `clone(value)`, so no caller can change what the
+    next one sees. Nothing is kept outside a scope (every other command computes every time, as
+    2.19.0 did) and nothing while `_NO_MEMO` is raised -- `test-run` observes the report set
+    before and after the command it runs, and that comparison reads the disk, never a memory.
+    `_save` empties the scope."""
+    if _GIT_READS is None or _NO_MEMO[0]:
+        return compute()
+    if key in _GIT_READS:
+        return clone(_GIT_READS[key])
+    value = compute()
+    _GIT_READS[key] = clone(value)
+    return value
+
+
+class _Listing(list):
+    """[(name, is_dir)]; `failed` is True when the directory could not be opened or the read broke
+    part-way (what was read is kept, as glob keeps it)."""
+    failed = False
+
+
+def _scan_entries(path):
+    """[(name, is_dir)] of every entry of `path`, read with ONE `os.scandir` -- what `glob`
+    reads once per directory per `**` it expands. Same posture as glob's own `_iterdir`: a
+    directory that cannot be opened lists as nothing, an entry whose type cannot be read is kept
+    as a name and is not a directory, and an error part-way through keeps what was read. Either
+    way `failed` is set, so a caller that must not trust the names can tell."""
+    out = _Listing()
+    try:
+        with os.scandir(path or os.curdir) as it:
+            for entry in it:
+                try:
+                    isdir = entry.is_dir()                    # follows symlinks, as glob does
+                except OSError:
+                    isdir = False
+                out.append((entry.name, isdir))
+    except OSError:
+        out.failed = True
+    return out
+
+
+def _glob_star_dirs(top, prune=()):
+    """The directories `glob.glob(top/**/..., recursive=True)` expands `**` to, as
+    (relative path, entries) pairs, each directory listed exactly once: `top` itself first
+    (relative path ''), then every sub-directory that does not start with '.', symlinked ones
+    included, joined the way glob joins them. A directory named in `prune` is not entered
+    (2.19.1: `_REPORT_SKIP`, the third-party and VCS trees whose reports are never this repo's);
+    `target` and `build` are walked, since reports live there."""
+    if top and not os.path.isdir(top):
+        return
+    stack = [("", top)]
+    while stack:
+        rel, path = stack.pop()
+        entries = _scan_entries(path)
+        yield rel, entries
+        for name, isdir in entries:
+            if isdir and not name.startswith(".") and name not in prune:
+                stack.append((os.path.join(rel, name) if rel else name, os.path.join(path, name)))
+
+
+def _glob_double_star_chain(repo_path, chains, pattern, second_star=False):
+    """ONE walk of the tree standing in for one `glob.glob(repo/**/<chain>/<pattern>,
+    recursive=True)` per chain (each chain is a tuple of literal components). `second_star`
+    stands for `<chain>/**/<pattern>` (gradle's test-results tree). Returns the set glob returns
+    minus the trees `_REPORT_SKIP` names (2.19.1: never entered, so a report below `node_modules`,
+    `vendor`, `.venv`... is not found, as for ant),
+    spelled the way glob spells it: the literal components exactly as the pattern writes them
+    (a case-insensitive file system answers `lexists` for another casing), the directories
+    below `**` as the file system names them. A repo path with glob magic in it is read by glob
+    itself, as before: there the old call treated it as a pattern, and so does this."""
+    out = set()
+    if glob.has_magic(repo_path):
+        for chain in chains:
+            tail = os.path.join(repo_path, "**", *chain, "**", pattern) if second_star \
+                else os.path.join(repo_path, "**", *chain, pattern)
+            out.update(f for f in glob.glob(tail, recursive=True) if not _under_skipped(f, repo_path))
+        return out
+    first = {c[0].lower() for c in chains}
+    repo_path = os.path.split(os.path.join(repo_path, "**"))[0]   # the root as glob spells it
+    for rel, entries in _glob_star_dirs(repo_path, _REPORT_SKIP):
+        here = os.path.join(repo_path, rel)
+        if entries.failed or (os.name == "nt" and any(not n.isascii() for n, _ in entries)):
+            # a listing that broke, or names NTFS may fold differently from str.lower(): ask lexists,
+            # as glob does
+            cands = first
+        else:
+            cands = {n.lower() for n, _ in entries if n.lower() in first}
+        if not cands:
+            continue
+        for chain in chains:
+            if chain[0].lower() not in cands:
+                continue
+            p = here
+            for comp in chain:
+                p = os.path.join(p, comp)
+                if not os.path.lexists(p):
+                    break
+            else:
+                if second_star:
+                    for rel2, ents in _glob_star_dirs(p, _REPORT_SKIP):
+                        sub = os.path.join(p, rel2)
+                        names = [n for n, _ in ents if not n.startswith(".")]
+                        out.update(os.path.join(sub, n) for n in fnmatch.filter(names, pattern))
+                else:
+                    names = [n for n, _ in _scan_entries(p) if not n.startswith(".")]
+                    out.update(os.path.join(p, n) for n in fnmatch.filter(names, pattern))
+    return out
+
+
 def _junit_files_for(repo_path, repo_type):
     """TODOS los reportes JUnit-family que el engine ya usa para contar tests
     del type dado — para leer nombres de testcase (trazabilidad AC-n).
-    flutter no emite JUnit (conteo aproximado): devuelve []."""
+    flutter no emite JUnit (conteo aproximado): devuelve [].
+
+    While a read-only command's scope is open (`_GIT_READS`) the answer is kept per (repo path,
+    type): the tree does not move under a command that writes nothing, and the walk it costs
+    (maven: ~1.6 s on a large tree) was paid once per gate (see `_scope_memo`)."""
+    return _scope_memo(("junit-files", os.path.abspath(repo_path), repo_type),
+                       lambda: _junit_files_walk(repo_path, repo_type), list)
+
+
+def _junit_files_walk(repo_path, repo_type):
     if repo_type == "ant":
         return _ant_reports(repo_path, "TEST-*.xml")
     if repo_type == "maven":
-        pats = [os.path.join(repo_path, "**", "target", "surefire-reports", "TEST-*.xml"),
-                os.path.join(repo_path, "**", "target", "failsafe-reports", "TEST-*.xml")]
-        return sorted({f for p in pats for f in glob.glob(p, recursive=True)})
+        # 2.19.1: one walk for surefire AND failsafe (was one `**` glob each)
+        return sorted(_glob_double_star_chain(
+            repo_path, (("target", "surefire-reports"), ("target", "failsafe-reports")),
+            "TEST-*.xml"))
     if repo_type == "gradle":
-        return sorted(set(glob.glob(os.path.join(
-            repo_path, "**", "build", "test-results", "**", "TEST-*.xml"),
-            recursive=True)))
+        return sorted(_glob_double_star_chain(
+            repo_path, (("build", "test-results"),), "TEST-*.xml", second_star=True))
     if repo_type == "flutter":
         return []
     files = _junit_report_files(repo_path)
@@ -3110,11 +3243,27 @@ def _file_stat(path):
     return int(st.st_ino or 0), int(st.st_mtime_ns)
 
 
-def _witness_inventory(repo_path, rtype):
+def _witness_inventory(repo_path, rtype, fresh=False):
     """{relpath: (kind, sha256, st_ino, mtime_ns)} of the report set a run can produce: the JUnit
     files the engine ingests plus the coverage reports `coverage()` reads. Paths use the form
     snapshots record (relative to the repo path, forward slashes). The stat is read BEFORE the bytes,
-    so a write between the two reads as a change, never as a match."""
+    so a write between the two reads as a change, never as a match.
+
+    Kept per (repo path, type) while a read-only command's scope is open (2.19.1: it walks the tree
+    and hashes every report, and every review comparison asked for it again). `fresh=True` reads the
+    disk and keeps nothing, whatever the scope: `test-run` compares the set before and after the
+    command it runs, and that comparison must observe the disk, never a remembered answer."""
+    if fresh:
+        _NO_MEMO[0] += 1
+        try:
+            return _witness_inventory_read(repo_path, rtype)
+        finally:
+            _NO_MEMO[0] -= 1
+    return _scope_memo(("witness-inventory", os.path.abspath(repo_path), rtype),
+                       lambda: _witness_inventory_read(repo_path, rtype), dict)
+
+
+def _witness_inventory_read(repo_path, rtype):
     inv = {}
     for f in _junit_files_for(repo_path, rtype):
         rel = os.path.relpath(f, repo_path).replace("\\", "/")
@@ -3632,7 +3781,15 @@ def _deferred_sha(repo_path, ledger_path=None):
 def _review_exclusions(repo_path, rtype, ledger_path, work):
     """Git-root-relative paths that are a REVIEW's own footprint, never review content: the
     ledger, every ISSUES-DEFERRED.md (compared on its own), and the report set the engine
-    ingests (test-run rewrites it between a review and the step that logs it)."""
+    ingests (test-run rewrites it between a review and the step that logs it).
+
+    Kept per (repo path, type, ledger, work tree) while a read-only command's scope is open
+    (2.19.1): the answer needs the report inventory, which walks the tree."""
+    return _scope_memo(("review-exclusions", os.path.abspath(repo_path), rtype, ledger_path, work),
+                       lambda: _review_exclusions_read(repo_path, rtype, ledger_path, work), set)
+
+
+def _review_exclusions_read(repo_path, rtype, ledger_path, work):
     out = set()
     cands = [ledger_path] if ledger_path else []
     if ledger_path:
@@ -4560,12 +4717,12 @@ def cmd_test_run(args):
     print("[qa_ledger] test-run %s: running (%s) %s  [cwd %s]"
           % (name, origin, _command_text(cmd), path))
     sys.stdout.flush()
-    before = _witness_inventory(path, rtype)
+    before = _witness_inventory(path, rtype, fresh=True)
     tree = _tree_stamp(path, rtype)
     org = _evidence_origin(path)
     started = _now()
     code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
-    after = _witness_inventory(path, rtype)
+    after = _witness_inventory(path, rtype, fresh=True)
     born, unchanged = [], []
     for rel, (kind, sha, ino, mtime_ns) in sorted(after.items()):
         if sha is None:

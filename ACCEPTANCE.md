@@ -2514,6 +2514,50 @@ changelog, never gated. T186 runs in a sandbox that sets `PYTHONDONTWRITEBYTECOD
   While `uscha-kit/VERSION` is 2.18.3 the report also equals the v2.18.2 engine's through the same link
   (link target masked). A host that cannot create a link reads UNMEASURED.
 
+## The report trees are walked once per command (2.19.1) - closes on green `AC-PF-nn` smoke assertions
+
+The gap: on a large maven or gradle project with big untracked trees (dependencies, build output) the
+report inventory cost seconds per call and was asked for several times per command. Maven read its JUnit
+reports with one recursive glob per pattern (surefire, failsafe: two walks of the whole tree), the coverage
+reports with one or two more, and every gate and every review comparison asked again. Measured by T189 as
+`os.scandir` calls (glob and `os.walk` both list through it), never as a clock, on a maven and a gradle
+project whose `app/` carries a 30-package dependency tree.
+
+- [ ] AC-PF-23 - the JUnit report selection returns exactly the set the 2.19.0 recursive globs returned
+  MINUS the trees `_REPORT_SKIP` names (`.git`, `node_modules`, `vendor`, `.venv`, `venv`, `__pycache__`,
+  `.gradle`, `.mvn`, `.tox`), for maven and gradle, over a tree with hidden directories, a file called
+  `target`, a directory called like a report, an upper-case extension, a nested `target`, non-ASCII
+  sibling names, reports below `node_modules`, `vendor` and `venv` (found by glob, never by the engine), a
+  test-results tree inside another and a symlinked module, and for every way to spell the root (absolute,
+  forward slashes, trailing separator, `/./`, relative, empty, a path with glob magic in it, a missing path,
+  a path that is a file), and when a directory cannot be opened or its read breaks part-way (injected
+  through `os.scandir`: glob still asks `lexists` for the literal components there).
+- [ ] AC-PF-24 - maven lists every directory once, not once per pattern: at most the directories a
+  recursive star walks plus the report directories read for their names (2.19.0: twice the directories);
+  gradle lists no more than it did.
+- [ ] AC-PF-25 - `phase`, `readiness --json`, `dashboard --json` and `converged` list at most three walks of
+  the project tree plus 60 directories on maven and on gradle (one for the JUnit reports, two for the
+  coverage globs), whatever the number of gates asking (2.19.0, fixture of T189: maven about 10 / 16 / 22 / 10
+  walks); and print the same bytes with the per-command memo switched off.
+- [ ] AC-PF-26 - the memo is per command, never per process: outside a read-only command's scope the report
+  inventory is computed on every call; inside it, the inventory, the coverage reading and the JUnit list are
+  computed once and handed out as copies; `_witness_inventory(fresh=True)` (what `test-run` calls before and
+  after the command it runs) reads the disk and keeps nothing even inside a scope; `_save` empties the scope;
+  and a command that follows a `test-run` in the same process reads the new reports.
+- [ ] AC-PF-27 - `phase`, `readiness --json`, `dashboard --json` and `converged` print byte-identical
+  stdout, stderr and exit code to the v2.19.0 engine on a maven and a gradle project, clean and dirty (the
+  dashboard `generated` second masked). UNMEASURED without the tag in git.
+- [ ] AC-PF-28 - the report walks do not enter the trees `_REPORT_SKIP` names: on the T189 tree the
+  listings stay under the directories outside them (maven: all directories minus the pruned ones plus the
+  report directories; gradle: its 2.19.0 count minus the pruned directories), and the other discovery paths
+  agree: `maven_test_count` and `gradle_test_count` skip them, and `coverage()` for maven, gradle and the
+  lcov readers (flutter, node) lists no report inside them while still listing one outside, and a repo root that itself sits under a
+  pruned name (absolute or relative) still counts the reports below it. Ant already
+  behaved so; the static-analysis report globs and a repo path with glob magic are not covered.
+- [ ] AC-PF-29 - the one documented difference from v2.19.0: on the T189 tree the 2.19.0 engine finds
+  reports below the pruned trees and 2.19.1 does not, and what 2.19.1 returns equals what 2.19.0 returned
+  outside them. UNMEASURED without the tag in git.
+
 ## Concurrent writers on the ledger (2.19.0) - closes on green `AC-LK-nn` smoke assertions
 
 The gap: a field project (Windows) lost evidence silently. `test-run` loaded the ledger, ran the declared
