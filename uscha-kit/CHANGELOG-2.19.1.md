@@ -106,4 +106,4 @@ was computed again on every call inside a scope); AC-PF-27 is a guard that is gr
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 480 checks · 0 fail; acceptance 608/609.
