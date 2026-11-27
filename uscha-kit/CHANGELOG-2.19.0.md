@@ -156,4 +156,4 @@ case was red and so were AC-BR-01, -02, -05, -06 and -07; AC-BR-03 and AC-BR-04 
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 479 checks · 0 fail; acceptance 601/602.
