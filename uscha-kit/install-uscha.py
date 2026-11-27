@@ -145,15 +145,12 @@ def source_skills():
 
 
 def plugin_manifest():
-    return {"name": PLUGIN_NAME, "version": source_version(),
-            "description": "Uscha spec-driven development methodology for coding agents.",
-            "author": {"name": "Andres Massello", "url": "https://github.com/andresmassello"},
-            "homepage": "https://uscha.dev", "repository": "https://github.com/andresmassello/uscha",
-            "license": "MIT", "keywords": ["spec-driven", "qa", "gates", "golden-testing", "readiness"],
-            "skills": "./skills/", "interface": {"displayName": "Uscha", "shortDescription": "Spec-driven development with fact gates and readiness.",
-            "longDescription": "Uscha installs discovery, ADR, characterization, devloop, rubric, sysdoc and Mirador skills plus qa_ledger.py.",
-            "developerName": "Andres Massello", "category": "Productivity", "capabilities": ["Write", "Interactive"],
-            "defaultPrompt": ["Run Uscha discovery for this feature.", "Use Uscha devloop to verify this change.", "Show the Uscha readiness for this repo."], "brandColor": "#7C3AED"}}
+    """The manifest that lands on disk is the SHIPPED `.codex-plugin/plugin.json`, read, not a second copy
+    that drifts (2.20.2: the copy's longDescription had lost the status skill). Declared override: `version`
+    comes from VERSION, the file the six version surfaces are checked against."""
+    data = json.loads((KIT_ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    data["version"] = source_version()
+    return data
 
 
 def marker(target, install_root, mode):

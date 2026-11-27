@@ -1,5 +1,7 @@
 # Bitácora de casos reales
 
+> Gemelo en inglés: [`casos-reales-EN.md`](casos-reales-EN.md)
+
 Momentos observados en sesiones reales de trabajo con LLM coding agents donde el método
 habría intervenido (o donde intervino). Cada entrada registra HECHOS del transcript —
 no impresiones — y mapea el mecanismo exacto de Uscha que aplica.

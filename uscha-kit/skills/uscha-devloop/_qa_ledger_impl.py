@@ -174,23 +174,37 @@ def _load(path, what="ledger", flag="--ledger"):
             raw = fh.read()
         # the same universal-newline text semantics a text-mode open gave (error text unchanged)
         data = json.load(io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8"))
-    except FileNotFoundError:
-        # what/flag name the file kind and the flag that points at it (1.86.1 re-judge: a
-        # hardcoded "ledger ... --ledger" misled the very first command of a fresh clone,
-        # init --config, and rebuild --baseline).
-        hint = " -- run the dev loop first, or pass --ledger" if what == "ledger" else f" -- pass {flag}"
-        raise SystemExit(f"[qa_ledger] {what} '{path}' not found here{hint}")
-    except json.JSONDecodeError as exc:
-        raise SystemExit(
-            f"[qa_ledger] {path} corrupto (JSON invalido: {exc}). Es un artefacto "
-            f"fuente-de-verdad del loop — restauralo desde git "
-            f"(`git checkout -- {path}`) o desde el ultimo backup; no lo edites a mano.")
+    except (FileNotFoundError, json.JSONDecodeError) as exc:
+        raise _read_refusal(path, what, flag, exc)
     if what == "ledger":
         global _LAST_LEDGER_PATH
         _LAST_LEDGER_PATH = path
         _BASE[_lk_key(path)] = hashlib.sha256(raw).hexdigest()   # ADR-065: what _save compares
         _PATH_IDS[0] = isinstance(data, dict) and _tiers_cfg_from(
             data.get("config") if isinstance(data.get("config"), dict) else None, path) is not None
+    _check_integrity(path, data)
+    return data
+
+
+def _read_refusal(path, what, flag, exc):
+    """The SystemExit `_load` raises for a file that is missing or is not JSON (None for any other
+    error: the caller re-raises it). Shared with `_live_doc_refusing`, so a config refused through
+    either door reads the same."""
+    if isinstance(exc, FileNotFoundError):
+        # what/flag name the file kind and the flag that points at it (1.86.1 re-judge: a
+        # hardcoded "ledger ... --ledger" misled the very first command of a fresh clone,
+        # init --config, and rebuild --baseline).
+        hint = " -- run the dev loop first, or pass --ledger" if what == "ledger" else f" -- pass {flag}"
+        return SystemExit(f"[qa_ledger] {what} '{path}' not found here{hint}")
+    if isinstance(exc, json.JSONDecodeError):
+        return SystemExit(
+            f"[qa_ledger] {path} corrupto (JSON invalido: {exc}). Es un artefacto "
+            f"fuente-de-verdad del loop — restauralo desde git "
+            f"(`git checkout -- {path}`) o desde el ultimo backup; no lo edites a mano.")
+    return None
+
+
+def _check_integrity(path, data):
     if isinstance(data, dict) and "integrity" in data:
         want = (data.get("integrity") or {}).get("sha256")
         got = _integrity_hash(data)
@@ -201,7 +215,6 @@ def _load(path, what="ledger", flag="--ledger"):
                 f"fuera de qa_ledger o quedo a medio escribir. Restauralo desde git; "
                 f"si la edicion externa fue deliberada y la aceptas, borra el campo "
                 f"'integrity' del JSON (acto humano explicito).")
-    return data
 
 
 # The ledger path the gates' witness resolves the LIVE config against (beside the ledger, the
@@ -1011,20 +1024,22 @@ def _junit_report_files(repo_path):
 _NO_MEMO = [0]
 
 
-def _scope_memo(key, compute, clone):
+def _scope_memo(key, compute, clone, keep_none=True):
     """`compute()` once per command while a read-only command's scope (`_GIT_READS`) is open: a
     walk of the report trees, or a hash of every report, over a tree that does not move under a
     command that writes nothing. Handed out as `clone(value)`, so no caller can change what the
     next one sees. Nothing is kept outside a scope (every other command computes every time, as
     2.19.0 did) and nothing while `_NO_MEMO` is raised -- `test-run` observes the report set
     before and after the command it runs, and that comparison reads the disk, never a memory.
-    `_save` empties the scope."""
+    `_save` empties the scope. `keep_none=False` keeps no None: "git cannot say" is asked again
+    (the tree and review stamps), where the default keeps every answer, None included."""
     if _GIT_READS is None or _NO_MEMO[0]:
         return compute()
     if key in _GIT_READS:
         return clone(_GIT_READS[key])
     value = compute()
-    _GIT_READS[key] = clone(value)
+    if value is not None or keep_none:
+        _GIT_READS[key] = clone(value)
     return value
 
 
@@ -2837,6 +2852,8 @@ def _add_repo_to_config_file(path, entry, frozen_names):
             json.dump(cfg, fh, indent=2, ensure_ascii=False)
             fh.write("\n")
         os.replace(tmp, path)
+        if _LIVE_DOCS is not None:
+            _LIVE_DOCS.clear()          # the one place the engine writes the config
     except OSError as exc:
         return "%s left untouched (not writable: %s)" % (path, exc)
     return "%s updated too (it is the source this ledger was frozen from)" % path
@@ -3103,7 +3120,7 @@ def _resolve_test_command(ledger, name, ledger_path=None):
 
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path) if ledger_path else None
     if live is not None:
-        found = pick(_load(live, what="config", flag="--config"), True)
+        found = pick(_live_doc_refusing(live), True)
         if found is not None:
             return found, "live-config"
     found = pick(ledger.get("config") or {}, False)
@@ -3121,14 +3138,8 @@ def _tree_stamp(repo_path, rtype):
     status reports that `_src_relevant` keeps (ADR-039's machinery, one definition), hashed in
     ONE `git hash-object --stdin-paths` call. Two stamps hold the same source iff `_src_moved`
     finds no path with a different effective blob between them."""
-    key = ("tree-stamp", os.path.abspath(repo_path), rtype)
-    held = _GIT_READS.get(key) if _GIT_READS is not None else None
-    if held is not None:
-        return _stamp_copy(held)
-    stamp = _tree_stamp_read(repo_path, rtype)
-    if stamp is not None and _GIT_READS is not None:
-        _GIT_READS[key] = _stamp_copy(stamp)
-    return stamp
+    return _scope_memo(("tree-stamp", os.path.abspath(repo_path), rtype),
+                       lambda: _tree_stamp_read(repo_path, rtype), _stamp_copy, keep_none=False)
 
 
 def _stamp_copy(stamp):
@@ -3856,14 +3867,9 @@ def _review_stamp(repo_path, rtype, ledger_path):
     """The REVIEW content state of a repo (ADR-056 R2'): `{commit, src_dirty, scope: "review"}`
     over `_review_relevant` paths -- the same shape as ADR-055's `_tree_stamp`, a different
     filter. None without git or without a commit."""
-    key = ("review-stamp", os.path.abspath(repo_path), rtype, ledger_path)
-    held = _GIT_READS.get(key) if _GIT_READS is not None else None
-    if held is not None:
-        return _stamp_copy(held)
-    stamp = _review_stamp_read(repo_path, rtype, ledger_path)
-    if stamp is not None and _GIT_READS is not None:
-        _GIT_READS[key] = _stamp_copy(stamp)
-    return stamp
+    return _scope_memo(("review-stamp", os.path.abspath(repo_path), rtype, ledger_path),
+                       lambda: _review_stamp_read(repo_path, rtype, ledger_path), _stamp_copy,
+                       keep_none=False)
 
 
 def _review_stamp_read(repo_path, rtype, ledger_path):
@@ -3947,9 +3953,6 @@ _ID_PATH_RX = re.compile(r"^([A-Za-z0-9_.@+/-]+):([A-Za-z0-9_.:-]+)$")
 _GLOB_CACHE = {}
 
 
-_TIERS_LIVE = {}
-
-
 def _tiers_cfg_from(frozen_cfg, ledger_path):
     """The effective `review_tiers` block, or None (the project never opted in). Like
     qa_tools_external (ADR-051) a LIVE declaration in uscha.config.json wins over the ledger's
@@ -3959,24 +3962,25 @@ def _tiers_cfg_from(frozen_cfg, ledger_path):
     what the human wrote."""
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is not None:
-        key = os.path.realpath(live)
-        if key not in _TIERS_LIVE:
+        # the validated live block is memoized with the document, for this command only (`_LIVE_DOCS`)
+        key = ("review-tiers", os.path.realpath(live))
+        if _LIVE_DOCS is None or key not in _LIVE_DOCS:
             rt, declared = None, False
-            try:
-                with open(live, encoding="utf-8") as fh:
-                    doc = json.load(fh)
+            doc, err = _live_doc(live)
+            if err is None:
                 declared = isinstance(doc, dict) and "review_tiers" in doc
                 rt = doc["review_tiers"] if declared else None
-            except (OSError, ValueError):
-                pass
             if declared:
                 try:
                     _validate_review_tiers(rt)
                 except SystemExit as exc:
                     raise SystemExit("%s (in %s)" % (exc, live))
-            _TIERS_LIVE[key] = rt if declared else None
-        if isinstance(_TIERS_LIVE[key], dict):
-            return _TIERS_LIVE[key]
+            if _LIVE_DOCS is not None:
+                _LIVE_DOCS[key] = rt if declared else None
+        else:
+            rt, declared = _LIVE_DOCS[key], True
+        if isinstance(rt, dict) and declared:
+            return rt
     rt = (frozen_cfg or {}).get("review_tiers")
     if not isinstance(rt, dict):
         return None
@@ -4763,6 +4767,9 @@ def cmd_test_run(args):
         "platform": sys.platform, "commit": org.get("commit"), "dirty": org.get("dirty"),
         "tree": tree, "exit_code": code, "status": status,
         "reports": born, "unchanged": unchanged,
+        # 2.20.2: what a wall_ms is comparable against -- the suite's parallelism switch as the run saw it
+        # (USCHA_JOBS, or "default") and the machine's cores. Older records carry neither.
+        "env_jobs": os.environ.get("USCHA_JOBS") or "default", "cores": os.cpu_count(),
     }
     if status in ("FAILED", "TIMEOUT") and tail:
         rec_body["output_tail"] = tail
@@ -5098,6 +5105,42 @@ def resolve_qa_tool(name, declared_external=(), project_root=".", home=None):
 
 QA_LIVE_CONFIG = "uscha.config.json"
 
+# 2.20.2: the project config is READ in one place. `_LIVE_DOCS` is the per-command memo -- a dict
+# while `_main_run` executes a command, None outside it, so nothing survives a command in-process
+# (the old process-lifetime `_TIERS_LIVE` served a stale answer to a second command that ran after
+# the file was edited). Memoizing by file is safe without an invalidation hook because the engine
+# writes the config in exactly one place (`init --add-repo`), which clears it.
+_LIVE_DOCS = None
+
+
+def _live_doc(path):
+    """(doc, error): the JSON document at `path`, read ONCE per command and decoded as utf-8-sig, so
+    a file saved with a BOM (Notepad, PowerShell 5.1) reads the same as one without. `error` is the
+    OSError / ValueError the read raised (doc is then None); each consumer keeps its own posture
+    -- refuse through `_live_doc_refusing`, or swallow as 'not declared'. A copy is handed out."""
+    key = os.path.realpath(path)
+    held = _LIVE_DOCS.get(key) if _LIVE_DOCS is not None else None
+    if held is None:
+        try:
+            with open(path, "rb") as fh:
+                raw = fh.read()
+            # the same universal-newline text semantics a text-mode open gives (error text unchanged)
+            held = (json.load(io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig")), None)
+        except (OSError, ValueError) as exc:
+            held = (None, exc)
+        if _LIVE_DOCS is not None:
+            _LIVE_DOCS[key] = held
+    return copy.deepcopy(held[0]), held[1]
+
+
+def _live_doc_refusing(path, what="config", flag="--config"):
+    """The refusing posture: `_load`'s messages and integrity check over the memoized read."""
+    doc, exc = _live_doc(path)
+    if exc is not None:
+        raise _read_refusal(path, what, flag, exc) or exc
+    _check_integrity(path, doc)
+    return doc
+
 
 def _live_project_config(config, ledger_path):
     """The LIVE project config to read, or None: `config` in the cwd, then beside the ledger --
@@ -5146,10 +5189,8 @@ def _live_language(ledger_path):
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is None:
         return out
-    try:
-        with open(live, encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, ValueError):
+    doc, err = _live_doc(live)
+    if err is not None:
         return out
     if not isinstance(doc, dict) or "language" not in doc:
         return out
@@ -5187,7 +5228,7 @@ def _effective_qa_external(frozen_cfg, ledger_path, config=QA_LIVE_CONFIG):
     copy would answer from something other than what the human wrote."""
     live = _live_project_config(config, ledger_path)
     if live is not None:
-        cfg = _load(live, what="config", flag="--config")
+        cfg = _live_doc_refusing(live)
         try:
             resolved, live_origin = _resolved_defaults(cfg)
         except SystemExit as exc:
@@ -7266,11 +7307,8 @@ def _mk_blocks(ledger_path=None):
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     lb = fb = None
     if live is not None:
-        try:
-            with open(live, encoding="utf-8") as fh:
-                lb = block(json.load(fh))
-        except (OSError, ValueError):
-            lb = None
+        doc, err = _live_doc(live)
+        lb = block(doc) if err is None else None
     if ledger_path and os.path.isfile(ledger_path):
         try:
             with open(ledger_path, encoding="utf-8") as fh:
@@ -9954,10 +9992,8 @@ def cmd_fidelity(args):
     # nothing about it (1.69.0 fresh review, resolved 1.98.0).
     cfg_path, cfg_found = _config_beside_ledger(args.config, args.ledger)
     if cfg_found:
-        try:
-            with open(cfg_path, encoding="utf-8-sig") as fh:
-                cfg = json.load(fh)
-        except (OSError, ValueError) as exc:
+        cfg, exc = _live_doc(cfg_path)
+        if exc is not None:
             # a config that cannot be parsed cannot declare gates -- swallowing the error
             # would DISABLE the INV-ADVISORY-01 refusal on a syntax slip (fresh-review
             # HIGH, reproduced). Malformation is exit 2, never a silent degrade.
@@ -10160,14 +10196,6 @@ _IR_INV_REF = re.compile(r"\bINV-[A-Za-z0-9-]+\b")
 _IR_SUPERSEDE = re.compile(r"(?i)supersed\w*\s+(ADR-0*\d+)")
 _IR_BANNER = ("GENERATED by qa_ledger.py ir-extract (ADR-015). Rendered view of "
               + IR_FILE + " -- hand edits are overwritten on regeneration.")
-
-
-def _ir_node_id(ntype, text, source):
-    """Content-address the ID-less (ADR-015 option B): nodes with a native human id keep it;
-    only nodes with nothing human to anchor to get NODE-sha256(type+text+source)[:12]."""
-    norm = re.sub(r"\s+", " ", (text or "").strip().lower())
-    return "NODE-" + hashlib.sha256(
-        (ntype + "\n" + norm + "\n" + source).encode("utf-8")).hexdigest()[:12]
 
 
 def _ir_read_lines(path):
@@ -10462,14 +10490,6 @@ _COMPILE_DEGENERATE_FANOUT = 0.8
 
 def _compile_seal(c):
     return _integrity_hash({k: c.get(k) for k in COMPILE_SEALED})
-
-
-def _sha256_file(path):
-    try:
-        with open(path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
-    except OSError:
-        return None
 
 
 # kit 1.93.1: the hash of a TEXT evidence file, EOL-NORMALIZED (CRLF -> LF before hashing).
@@ -11772,6 +11792,41 @@ def _rt_case_tags(case):
     return {_rt_ac_key(t) for t in out}
 
 
+# Windows STATUS_DLL_INIT_FAILED (0xC0000142), as an unsigned and as a signed exit code: the
+# refusal of a loaded machine to start a process (see `_judged_env`), not a verdict of the program.
+_RT_DLL_INIT_EXITS = (3221225794, -1073741502)
+
+
+def _rt_infra_fault(result):
+    """Is this oracle run an INFRASTRUCTURE fault: the child could not start, timed out, or died
+    with STATUS_DLL_INIT_FAILED? Read off the result dict `_run_oracle_case` already returns, so
+    `bootstrap-oracle` (which reports a timeout as a failed case) keeps its own verdicts."""
+    err = result.get("error") or ""
+    return (result.get("got") in _RT_DLL_INIT_EXITS or err == "timeout"
+            or err.startswith("could not run impl"))
+
+
+def _rt_run_case(impl, case):
+    """One oracle case for the round trip: an infra fault is retried ONCE (bounded), because a
+    machine that refused one process may accept the next. Returns (result, still_a_fault).
+
+    A case that TIMES OUT on both runs is not a fault: a program that hangs twice is a program
+    that hangs, which is a behaviour verdict (the committed bench has one -- scheduler/c-haiku
+    never returns on a zero-duration job -- and every pinned number already counts it as a miss).
+    A timeout cannot be told from a loaded machine by looking at it once, so it is retried; it
+    cannot be told after looking twice either, and the miss is the reading that does not move a
+    healthy run. Failing to START (OSError) or STATUS_DLL_INIT_FAILED has no such ambiguity and
+    stays a fault however many times it repeats."""
+    r = _run_oracle_case(impl, case)
+    if not _rt_infra_fault(r):
+        return r, False
+    first_timeout = r.get("error") == "timeout"
+    r = _run_oracle_case(impl, case)
+    if first_timeout and r.get("error") == "timeout":
+        return r, False
+    return r, _rt_infra_fault(r)
+
+
 def _rt_read_source(cd, unit):
     try:
         with open(os.path.join(cd, unit.replace("/", os.sep)), encoding="utf-8",
@@ -11827,6 +11882,7 @@ def _rt_compilation(entry_dir, cd, ir_graph, cases):
     ir_ac_keys = {_rt_ac_key(n) for n in node_ids if str(n).upper().startswith("AC")}
     behaviour_measured = any(_rt_ac_key(k) in ir_ac_keys for k in tagged)
     behaviour_ids = set()
+    infra_faults = 0
     entry_unit = _entry_unit(c.get("source") or [])
     impl = os.path.join(cd, entry_unit.replace("/", os.sep)) if entry_unit else None
     if behaviour_measured and impl and os.path.isfile(impl):
@@ -11834,19 +11890,31 @@ def _rt_compilation(entry_dir, cd, ir_graph, cases):
         # three times, and running a judged program more often than the oracle asked is both
         # slower and a different experiment
         verdicts = {}
+        faulted = set()
         for cid, idxs in tagged.items():
             for i in idxs:
                 if i not in verdicts:
-                    verdicts[i] = bool(_run_oracle_case(impl, cases[i]).get("ok"))
+                    r, fault = _rt_run_case(impl, cases[i])
+                    verdicts[i] = bool(r.get("ok"))
+                    if fault:
+                        faulted.add(i)
             if any(verdicts[i] for i in idxs):
                 behaviour_ids.add(cid)
+        # a case the machine could not run is not a case the program failed (doctrine: a fact
+        # that could not be measured is UNMEASURED): with ANY such case left after the retry the
+        # whole compilation's behaviour footing is withdrawn -- a partial count would be a low
+        # number that looks like a measurement -- and the faults are counted next to it
+        if faulted:
+            infra_faults = len(faulted)
+            behaviour_ids = set()
+    behaviour_known = behaviour_measured and not infra_faults
     per_node = []
     anchored = 0
     for nid in node_ids:
         a_s = nid in static_ids
         a_m = nid in manifest_ids
         a_b = ((_rt_ac_key(nid) in behaviour_ids)
-               if (behaviour_measured and nid.startswith("AC-")) else None)
+               if (behaviour_known and nid.startswith("AC-")) else None)
         anchored_any = a_s or a_m or bool(a_b)
         # the MEASURED footing excludes the manifest: the manifest is what the compiler
         # CLAIMED (and the prompt handed it the ids), so counting it as recovered would be
@@ -11860,17 +11928,20 @@ def _rt_compilation(entry_dir, cd, ir_graph, cases):
     anch_ids = {n["id"] for n in per_node if n["anchored"]}
     edges_recovered = sum(1 for e in edges if e.get("from") in anch_ids and e.get("to") in anch_ids)
     claimed = sum(1 for n in per_node if n["claimed"])
-    return {"dir": os.path.basename(cd), "units": len(units),
+    out = {"dir": os.path.basename(cd), "units": len(units),
             "ir_nodes": len(node_ids), "anchored": anchored, "claimed": claimed,
             "recoverability": round(anchored / len(node_ids), 3) if node_ids else None,
             "claimed_share": round(claimed / len(node_ids), 3) if node_ids else None,
             "static_anchored": sum(1 for n in per_node if n["static"]),
             "manifest_anchored": sum(1 for n in per_node if n["manifest"]),
-            "behaviour": ("UNMEASURED" if not behaviour_measured
+            "behaviour": ("UNMEASURED" if not behaviour_known
                           else sum(1 for n in per_node if n["behaviour"])),
             "edges": len(edges), "edges_recovered": edges_recovered,
             "unanchored": [n["id"] for n in per_node if not n["anchored"]],
             "nodes": per_node}
+    if infra_faults:                 # only when non-zero: a healthy run's JSON is unchanged
+        out["behaviour_infra_faults"] = infra_faults
+    return out
 
 
 def _rt_entry(entry_dir, name):
@@ -11956,7 +12027,12 @@ def _render_rt_md(recs, agg):
     lines += ["", "**Aggregate:** %d entries measured · mean recoverability %s · entries with edges %d "
               "· behaviour dimension measured in %d/%d entries." % (
                   agg["measured"], "%.3f" % agg["mean_recoverability"] if agg["mean_recoverability"] is not None else "n/a",
-                  agg["with_edges"], agg["behaviour_measured"], agg["measured"]),
+                  agg["with_edges"], agg["behaviour_measured"], agg["measured"])
+              + ((" **%d oracle case(s) could not be run (could not start, timed out, or "
+                  "STATUS_DLL_INIT_FAILED) after one retry: the compilations they belong to read "
+                  "behaviour UNMEASURED and their recoverability rests on static footing alone -- "
+                  "this aggregate is not comparable with a healthy run.**"
+                  % agg["behaviour_infra_faults"]) if agg.get("behaviour_infra_faults") else ""),
               "", "*The manifest dimension is what the compiler CLAIMED (validated for shape, "
               "not truth) and is excluded from recoverability; the static dimension is what the "
               "artifact literally names; the behaviour dimension is what the withheld oracle can "
@@ -11982,6 +12058,9 @@ def cmd_bench_roundtrip(args):
            "with_edges": sum(1 for r in measured if (r["edges"] or 0) > 0),
            "behaviour_measured": sum(1 for r in measured
                                      if any(c["behaviour"] != "UNMEASURED" for c in r["compilations"]))}
+    faults = sum(c.get("behaviour_infra_faults", 0) for r in recs for c in r["compilations"])
+    if faults:       # only when non-zero; the means below then rest on static footing for those compilations
+        agg["behaviour_infra_faults"] = faults
     md = _render_rt_md(recs, agg)
     if args.out:
         with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
@@ -11993,6 +12072,10 @@ def cmd_bench_roundtrip(args):
               "behaviour measured in %d" % (agg["entries"], agg["measured"],
                                             "%.3f" % agg["mean_recoverability"] if agg["mean_recoverability"] is not None else "n/a",
                                             agg["with_edges"], agg["behaviour_measured"]))
+        if agg.get("behaviour_infra_faults"):
+            print("  UNMEASURED: %d oracle case(s) could not be run after one retry -- the "
+                  "affected compilations read behaviour UNMEASURED, not a miss"
+                  % agg["behaviour_infra_faults"])
         for r in recs:
             if r["recoverability_mean"] is not None:
                 print("  %-17s nodes %2d edges %d  recover %.3f  edges-rec %.2f" % (
@@ -12204,20 +12287,16 @@ def _struct_distance(a, b):
     return (dloc + dast + (1.0 - jac)) / 3.0
 
 
-def _oracle_hash(arm_dir):
-    # the arm's withheld oracle, hashed by exact bytes -- an arm whose oracle differs by one
-    # byte is a different experiment (cmd_lang_compare refuses the pair). Same rule, and now the
-    # same code, as a manifest unit: `_sha256_file`.
-    return _sha256_file(os.path.join(arm_dir, "oracle", "ORACLE.json"))
-
-
 def cmd_lang_compare(args):
     """Compare a FREE-prose arm and a CONTROLLED (EARS+STE) arm of the same canonical package
     (ADR-019). The two arms MUST share one withheld oracle -- a differing oracle is a mechanical
     refusal, because the whole comparison rests on the arms targeting the same behaviour. Emits
     the per-arm metrics, the delta, and a COMPUTED verdict (REDUCED / IMPROVED / MIXED / NO EFFECT / WORSE); a null
     is a first-class result. Consults no model."""
-    hf, hc = _oracle_hash(args.free), _oracle_hash(args.controlled)
+    # the arm's withheld oracle, hashed by exact bytes: an arm whose oracle differs by one byte is a
+    # different experiment, and the pair is refused
+    hf, hc = (_sha256_file(os.path.join(arm, "oracle", "ORACLE.json"))
+              for arm in (args.free, args.controlled))
     if hf is None or hc is None:
         print("[qa_ledger] lang-compare: an arm has no oracle/ORACLE.json", file=sys.stderr)
         sys.exit(2)
@@ -18293,46 +18372,47 @@ def _rubric_template_path():
     return p if os.path.isfile(p) else "the uscha-rubric skill's templates/RUBRIC.md"
 
 
-def _lock_ignore_advice(ledger_path):
-    """ADR-065: (title, detail) when the ledger's write lock EXISTS beside the ledger (so a 2.19.0 engine
-    wrote here), the directory is a git work tree, and git says the lock is not ignored; else None. An
-    existing .gitignore is never edited (ADR-049) -- the project is told, once, and decides."""
+def _ignore_advice(path, is_dir, probe, title, detail):
+    """(title, detail) when `path` EXISTS (a file or a directory, per is_dir), its directory is a git work
+    tree, and git says `probe` (relative to that directory) is not ignored; else None. An existing
+    .gitignore is never edited (ADR-049) -- the project is told, once, and decides. The one probe behind the
+    lock advice (ADR-065) and the profiler-log advice (ADR-067)."""
     try:
-        lock = os.path.realpath(ledger_path) + ".lock"
-        if not os.path.isfile(lock):
+        if not (os.path.isdir(path) if is_dir else os.path.isfile(path)):
             return None
-        r = subprocess.run(["git", "check-ignore", "-q", "--", os.path.basename(lock)],
-                           cwd=os.path.dirname(lock), stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
+        r = subprocess.run(["git", "check-ignore", "-q", "--", probe], cwd=os.path.dirname(path),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         return None
     if r.returncode != 1:             # 0 ignored, 128 not a repo / git failed: nothing to advise
         return None
-    return (".gitignore does not ignore %s (ADR-065)" % os.path.basename(lock),
-            "the ledger's write lock, its tmp and its recovery files are never evidence: add "
-            "QA-LEDGER*.json.lock, QA-LEDGER*.json.*.tmp and QA-LEDGER*.json.recovery-* to .gitignore "
-            "(`init` writes them only when it creates the file; the engine already keeps them out of "
-            "every tree measurement)")
+    return (title, detail)
+
+
+def _lock_ignore_advice(ledger_path):
+    """ADR-065: the ledger's write lock EXISTS beside the ledger (so a 2.19.0 engine wrote here) and is not
+    ignored."""
+    lock = os.path.realpath(ledger_path) + ".lock"
+    return _ignore_advice(
+        lock, False, os.path.basename(lock),
+        ".gitignore does not ignore %s (ADR-065)" % os.path.basename(lock),
+        "the ledger's write lock, its tmp and its recovery files are never evidence: add "
+        "QA-LEDGER*.json.lock, QA-LEDGER*.json.*.tmp and QA-LEDGER*.json.recovery-* to .gitignore "
+        "(`init` writes them only when it creates the file; the engine already keeps them out of "
+        "every tree measurement)")
 
 
 def _profile_ignore_advice(ledger_path):
-    """ADR-067: (title, detail) when `.uscha/` EXISTS beside the ledger, the directory is a git work tree and
-    git says the LOG is not ignored -- it is tracked, or the directory predates its own `.gitignore` (the
-    engine writes `.uscha/.gitignore` on the next profiled call); else None. Same shape as the lock advice."""
-    try:
-        ud = os.path.join(os.path.dirname(os.path.realpath(ledger_path)), ".uscha")
-        if not os.path.isdir(ud):
-            return None
-        r = subprocess.run(["git", "check-ignore", "-q", "--", ".uscha/profile.jsonl"], cwd=os.path.dirname(ud),
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        return None
-    if r.returncode != 1:
-        return None
-    return (".gitignore does not ignore .uscha/ (ADR-067)",
-            "the profiler's log is local state, never evidence: it is tracked (`git rm --cached -r .uscha`) or "
-            "`.uscha/.gitignore` is missing (the next profiled call writes it; or add .uscha/ to your .gitignore; "
-            "`install-uscha init` lists it in a .gitignore it creates; USCHA_PROFILE=0 turns the profiler off)")
+    """ADR-067: `.uscha/` EXISTS beside the ledger and git says the LOG is not ignored -- it is tracked, or
+    the directory predates its own `.gitignore` (the engine writes `.uscha/.gitignore` on the next profiled
+    call)."""
+    ud = os.path.join(os.path.dirname(os.path.realpath(ledger_path)), ".uscha")
+    return _ignore_advice(
+        ud, True, ".uscha/profile.jsonl",
+        ".gitignore does not ignore .uscha/ (ADR-067)",
+        "the profiler's log is local state, never evidence: it is tracked (`git rm --cached -r .uscha`) or "
+        "`.uscha/.gitignore` is missing (the next profiled call writes it; or add .uscha/ to your .gitignore; "
+        "`install-uscha init` lists it in a .gitignore it creates; USCHA_PROFILE=0 turns the profiler off)")
 
 
 def cmd_doctor(args):
@@ -18504,7 +18584,8 @@ def cmd_doctor(args):
         qa_external = qa_ext_info["value"]
     if os.path.isfile(cfg_path):
         try:
-            cfg = _load(cfg_path)
+            # what="ledger" keeps the wording this call has always had (it was `_load(cfg_path)`)
+            cfg = _live_doc_refusing(cfg_path, what="ledger", flag="--ledger")
             defaults = cfg.get("defaults", {})
             repos = cfg.get("repos", [])
             tiers_absent = (isinstance(cfg, dict) and "review_tiers" not in cfg
@@ -18774,13 +18855,9 @@ def _slices_declared(ledger, ledger_path):
     unreadable file is 'not declared' here -- the commands that need the block read it loudly."""
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is not None:
-        try:
-            with open(live, encoding="utf-8") as fh:
-                doc = json.load(fh)
-            if isinstance(doc, dict) and SLICES_KEY in doc:
-                return True
-        except (OSError, ValueError):
-            pass
+        doc, err = _live_doc(live)
+        if err is None and isinstance(doc, dict) and SLICES_KEY in doc:
+            return True
     cfg = ledger.get("config") if isinstance(ledger, dict) else None
     return isinstance(cfg, dict) and SLICES_KEY in cfg
 
@@ -18793,10 +18870,8 @@ def _slices_cfg(ledger, ledger_path):
     block, where = None, None
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is not None:
-        try:
-            with open(live, encoding="utf-8") as fh:
-                doc = json.load(fh)
-        except (OSError, ValueError):
+        doc, err = _live_doc(live)
+        if err is not None:
             raise _SliceRefusal("%s cannot be read as JSON, so `slices` cannot be read" % live)
         if isinstance(doc, dict) and SLICES_KEY in doc:
             block, where = doc[SLICES_KEY], live
@@ -21022,9 +21097,11 @@ def cmd_profile(args):
     d, led = os.path.dirname(led_path), os.path.basename(led_path)
     thr = args.wait_threshold
     if thr is None:
+        doc, err = _live_doc(os.path.join(d, "uscha.config.json"))
         try:
-            with open(os.path.join(d, "uscha.config.json"), encoding="utf-8") as fh:
-                v = ((json.load(fh).get("defaults") or {}).get("profile") or {}).get("wait_threshold_min")
+            if err is not None:
+                raise err
+            v = ((doc.get("defaults") or {}).get("profile") or {}).get("wait_threshold_min")
             thr = v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
         except (OSError, ValueError, AttributeError):
             thr = None
@@ -21101,12 +21178,14 @@ def _main_run(argv=None):
             pass
     args = build_parser().parse_args(argv)
     _PROF_ARGS[0] = args
+    global _GIT_READS, _LIVE_DOCS
+    _LIVE_DOCS = {}                            # 2.20.2: the config is read once per command
     try:
         _live_language(getattr(args, "ledger", None))
     except SystemExit as exc:                  # ADR-064: a bad language block refuses, exit 2
+        _LIVE_DOCS = None
         print(exc, file=sys.stderr)
         sys.exit(2)
-    global _GIT_READS
     _GIT_READS = ({} if args.func in _read_scope_funcs()
                   or (args.func is cmd_readiness and not getattr(args, "record", False))
                   else None)
@@ -21134,6 +21213,7 @@ def _main_run(argv=None):
         os._exit(0)
     finally:
         _GIT_READS = None
+        _LIVE_DOCS = None
         _CMD[0] = None
 
 

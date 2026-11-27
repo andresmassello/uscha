@@ -32,7 +32,9 @@ written by the run itself, never by hand.
 - [x] AC-04 — The engine stays model-agnostic: `qa_ledger.py` never reads tokens, model names,
   or vendor telemetry. Any model-reported number enters through an adapter, never the engine.
 
-- [x] AC-05 — Every published ES document under `docs/` has its `-EN` twin. The twins travel
+- [x] AC-05 — Every published ES document directly under `docs/` (top-level `*.html` and `*.md`;
+  subfolders such as `docs/adr/` are not covered) has its `-EN` twin (`X.ext` ↔ `X-EN.ext`). The one
+  exemption is `docs/CROSS-PLATFORM.md`, written in English with no ES original. The twins travel
   together, or one of them silently rots.
 
 - [x] AC-06 — The smoke suite finishes with zero failures. It is the gate every engine change
@@ -543,6 +545,28 @@ criteria already shipped under that prefix; renamed at planning time (ADR-013).
   difference between the two ids being the verdict of the case; and a tag written `ac_cs_1`
   matches the IR node `AC-CS-01`, because the comparison is made on ADR-036's normal form on
   both sides and the zero padding is not part of the identity.
+- [ ] AC-RT-05 - an oracle child the machine could not run is an infrastructure fault, not a behaviour
+  miss (2.20.2): in the round trip a case whose child could not start (`OSError`), timed out
+  (`_BOOTSTRAP_CASE_TIMEOUT`) or exited with STATUS_DLL_INIT_FAILED (3221225794 / -1073741502) is run
+  ONCE more. With every child failing its first run, in all three ways, `crud-store` reads exactly as on a
+  healthy run (same JSON), and no child is run more than twice.
+- [ ] AC-RT-06 - when a start failure or STATUS_DLL_INIT_FAILED persists after the retry, the compilation's
+  `behaviour` is the word `UNMEASURED` (never a lower count), its per-node `behaviour` is `null`,
+  `behaviour_infra_faults` counts the cases the machine could not run, and the aggregate carries the total in
+  `behaviour_infra_faults`; the field exists ONLY when non-zero, so a healthy run's JSON has no such key. A
+  case that times out on BOTH runs is a program that hangs and stays a behaviour miss (the committed bench
+  has one, `scheduler/c-haiku`, and the pinned means count it): no fault is counted for it, and the entry
+  reads as the v2.20.1 engine reads it.
+- [ ] AC-RT-07 - `bootstrap-oracle` is unchanged: with every child timing out, `_run_oracle_case` still
+  returns a failed case with `error: "timeout"`, the verdict is `oracle_green: false` and the exit code is
+  1, and the report and exit code equal the v2.20.1 engine's. UNMEASURED without the tag in git.
+- [ ] AC-RT-08 - the AC-RT-03 decision (`tests/_harness.rt03_decide`) reads UNMEASURED (not red, not green)
+  when this interpreter's aggregate or the Python 3.8 rerun carries a `behaviour_infra_faults`, whether or
+  not the means moved; a healthy aggregate reads green; moved means with zero faults still read RED and
+  name the entry. AC-RT-02 and AC-RT-04, which depend on the same measurement, read UNMEASURED on the same
+  condition.
+- [ ] AC-RT-09 - on the committed bench, a healthy `bench-roundtrip --json` is byte-identical to the
+  v2.20.1 engine's. UNMEASURED without the tag in git.
 
 ## Out of scope for measurement here
 
@@ -2736,3 +2760,65 @@ never timed (T192).
   when it fails with EINVAL or EACCES: three injected failures of either errno end in the rewritten file; a
   permanent failure raises the same OSError after `_WRITE_RETRIES + 1` attempts and under two seconds of waiting;
   any other errno is raised at the first attempt; a failing read is reported as before and never retried.
+
+- [ ] AC-SM-01 - no top-level function or class is defined twice in either twin of the engine (`ast`, not a
+  grep): the v2.20.1 engine defined `_sha256_file` twice, byte-identical, and the second silently won; the
+  detector flags it there and finds nothing in the current engine. UNMEASURED (the RED half) without the tag
+  in git.
+- [ ] AC-SM-02 - the engine carries no dead content-address helper for the IR and no `NODE-` id scheme, nothing
+  in the repo calls one, and ADR-015 carries a dated amendment under option B saying the scheme was never wired
+  and what ships instead (native ids, file names, `CUR-` hashes, `untyped[]`).
+- [ ] AC-SM-03 - the lock advice (ADR-065) and the profiler-log advice (ADR-067) share one `_ignore_advice`
+  probe and print exactly what the v2.20.1 engine printed when the file is ignored, when it is not, and when
+  the directory is not a git repo. UNMEASURED (the byte comparison) without the tag in git.
+- [ ] AC-SM-04 - the Codex manifest `install-uscha.py` writes equals the shipped `.codex-plugin/plugin.json`
+  except for `version`, which comes from `VERSION`, and its `longDescription` names the status skill.
+- [ ] AC-SM-05 - the project config is read by one reader (`_live_doc`, utf-8-sig): the same `uscha.config.json`
+  saved with a UTF-8 BOM gives the same answer as without one in every consumer -- language, `review_tiers`,
+  the test command, `qa_tools_external`, `slices` (declared and read), `model_check`, `fidelity` and the config
+  lines of `doctor`. The v2.20.1 engine refused it in `test-run` / `qa-tools-check` and read it as language en,
+  no `review_tiers`, no `slices`. UNMEASURED (the RED half) without the tag in git.
+- [ ] AC-SM-06 - a malformed config keeps each consumer's v2.20.1 posture and message, byte for byte: the test
+  command and `qa_tools_external` refuse with `_load`'s message, `slices` refuses naming the file, `fidelity`
+  exits 2 "unreadable", language / `review_tiers` / `slices` declared / `model_check` swallow it as not
+  declared. UNMEASURED (the byte comparison) without the tag in git.
+- [ ] AC-SM-07 - a command opens the config once: `doctor` opens `uscha.config.json` one time (six on v2.20.1)
+  and `qa-tools-check` at most one, counted with a spy on `open` inside one process.
+- [ ] AC-SM-08 - nothing about the config survives a command in-process: after an edit between two `main()`
+  calls the second sees the new language and the new `review_tiers`; the v2.20.1 process-lifetime
+  `_TIERS_LIVE` kept the old block.
+- [ ] AC-SM-20 - `tools/ledger-pace.py` (the instrument ADR-062 names) reports, on a hand-built fixture ledger
+  (two work sessions eight hours apart, three test runs, three QA iterations, one production finding, a
+  telemetry file with a torn line), the numbers worked out by hand: events by kind, each session's events, QA
+  rounds, test runs, span and test wall, the per-tool yield, test median / p90 / total, escapes and telemetry
+  totals, and the six section headings. UNMEASURED from an extracted kit (the tool lives at the repo root).
+- [ ] AC-SM-21 - the checks of AC-SM-20 are RED on a temp copy of the tool with `qa_yield` removed, with a
+  counter changed (`rounds += 2`) and with the session gap widened: each probe fails them, so a damaged
+  instrument cannot read as measured.
+- [ ] AC-SM-22 - `ledger-pace.py` is read-only: a plain run leaves the ledger bytes and its folder as they were,
+  and a ledger with no timestamped event prints that there is nothing to measure and exits 0.
+- [ ] AC-SM-23 - the two bench arms (`bench-compile-claude.py`, `bench-compile-codex.py`) import the code they
+  used to carry twice from `tools/_bench_common.py` (hashing, UTF-8/LF IO, `render_prompt`, `output_schema`,
+  `ir_node_ids`, `oracle_strings`, `leaks`, `_read_text`) and define none of it again (`ast`); a temp arm that
+  redefines `leaks` is flagged. UNMEASURED from an extracted kit.
+- [ ] AC-SM-24 - the two arms load by path (importlib, as the suite does) from a working directory that is not
+  `tools/`, hold the SAME `render_prompt` and `leaks` objects, and render one prompt sha256 for the same
+  entry: the vendor-neutral prompt is one function, so it cannot drift between vendors.
+- [ ] AC-SM-09 - every `test_runs` record also stores the suite's jobs mode and the core count: `env_jobs` (the
+  `USCHA_JOBS` the run saw, or `default`) and `cores` (`os.cpu_count()`), so a `wall_ms` is comparable with
+  another run on the same machine. Additive: a ledger whose records predate the fields loads, `readiness` and
+  `phase` run over it, and a new `test-run` lands on top without rewriting the old records. The v2.20.1
+  engine stored neither (UNMEASURED without the tag in git).
+- [ ] AC-SM-10 - the tree stamp and the review stamp go through the per-command read memo (`_scope_memo`,
+  `keep_none=False`) instead of a hand-rolled copy: kept and cloned while a read scope is open, a None answer
+  asked again, nothing kept outside a scope, and nothing kept while `_NO_MEMO` is raised (the v2.20.1 stamps
+  ignored it). The git processes and listings of `readiness`, `dashboard`, `phase`, `check-terminado` and
+  `pr-gate` over one fixture equal the v2.20.1 engine's. UNMEASURED (the comparison) without the tag in git.
+- [ ] AC-SM-11 - `_oracle_hash`, a one-line alias of `_sha256_file`, is defined and named nowhere in either
+  engine twin, the twins stay byte-identical, and `lang-compare` still refuses arms whose oracles differ and
+  an arm with no oracle (exit 2, same messages).
+- [ ] AC-SM-12 - repo rule 9 in `CLAUDE.md` is a short paragraph that points at the docstring of
+  `tools/release.py` for I1-I8 instead of re-narrating them, keeps the two facts the script cannot enforce
+  (never amend X after the record; the tag waits for the 6-cell CI run), and that docstring carries each of
+  I1-I8, the branch-3 / tag-6 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
+  at the `test_runs` fields (AC-SM-09) instead of a frozen number. UNMEASURED outside this repo.

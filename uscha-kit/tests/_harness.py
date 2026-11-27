@@ -32,6 +32,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import time
 
 
@@ -246,3 +247,118 @@ def dogfood_verdict(root, engine_rel, ledger_rel):
     if backward is None:
         return None
     return "skip" if backward else "fail"
+
+
+def rt_infra_faults(*docs):
+    """Oracle cases the round trip could not RUN (could not start, timed out, STATUS_DLL_INIT_FAILED
+    after one retry), summed over `bench-roundtrip --json` documents. 0 for a healthy run: the
+    field is emitted only when non-zero, so an absent field is zero faults."""
+    n = 0
+    for d in docs:
+        n += int(((d or {}).get("aggregate") or {}).get("behaviour_infra_faults") or 0)
+    return n
+
+
+def rt03_decide(recs, agg, d38, uv38_present, want_mean):
+    """The AC-RT-03 DECISION (2.20.2), shared by the T136 block and the T193 block that drives its
+    outcomes: returns (verdict, why). `verdict` is True / False, or None = UNMEASURED when the
+    measured aggregate (this interpreter's or the py3.8 rerun's) carries an infrastructure fault:
+    a pinned number that moved because the machine refused a process is not a finding about the
+    code, and a fact that could not be measured is never a false red. With zero faults a moved
+    mean is RED exactly as before."""
+    per_entry_ok = all(r.get("recoverability_mean") == want_mean.get(r["archetype"]) for r in recs)
+    agg_ok = (0.81 <= (agg.get("mean_recoverability") or 0) <= 0.82 and agg.get("with_edges") == 1
+              and agg.get("behaviour_measured") == 12 and agg.get("measured") == 12)
+    beh_measured_ok = bool(recs) and all(
+        isinstance(c.get("behaviour"), int) for r in recs for c in r.get("compilations", []))
+    uv38_ok = True
+    if uv38_present:
+        a38 = (d38 or {}).get("aggregate") or {}
+        m38 = {r["archetype"]: r.get("recoverability_mean") for r in (d38 or {}).get("raw") or []}
+        uv38_ok = (m38 == {r["archetype"]: r.get("recoverability_mean") for r in recs}
+                   and a38.get("measured") == agg.get("measured")
+                   and a38.get("with_edges") == agg.get("with_edges")
+                   and a38.get("behaviour_measured") == agg.get("behaviour_measured")
+                   # integer THOUSANDTHS, the unit the engine rounds to: abs(a - b) <= 0.001 is
+                   # itself a float trap (0.828 - 0.827 is 0.0010000000000000009)
+                   and abs(int(round((a38.get("mean_recoverability") or 0) * 1000))
+                           - int(round((agg.get("mean_recoverability") or 0) * 1000))) <= 1
+                   and 0.81 <= (a38.get("mean_recoverability") or 0) <= 0.82)
+    ok = bool(per_entry_ok and agg_ok and beh_measured_ok and uv38_ok)
+    faults = rt_infra_faults({"aggregate": agg}, d38 if uv38_present else None)
+    if faults:
+        return None, ["UNMEASURED: %d oracle case(s) could not be run (could not start, timed out "
+                      "or STATUS_DLL_INIT_FAILED) after one retry -- infrastructure, not a "
+                      "measurement" % faults]
+    why = [n for n, v in (("per-entry-means", per_entry_ok), ("aggregate", agg_ok),
+                          ("behaviour-is-a-count", beh_measured_ok), ("py38-agrees", uv38_ok))
+           if not v]
+    if not ok:
+        why.append("agg=%s" % json.dumps(agg, sort_keys=True))
+    if not per_entry_ok:
+        why.append("means moved: %s" % "; ".join(
+            "%s got %s want %s" % (r["archetype"], r.get("recoverability_mean"),
+                                   want_mean.get(r["archetype"]))
+            for r in recs if r.get("recoverability_mean") != want_mean.get(r["archetype"])))
+    if not uv38_ok:
+        why.append("py38=%s (%s)" % (json.dumps((d38 or {}).get("aggregate"), sort_keys=True),
+                                     json.dumps(d38["_failed"]) if (d38 or {}).get("_failed")
+                                     else "parsed"))
+    return ok, why
+
+
+# --- runner helpers shared by the smoke blocks (2.20.2) ---------------------------------
+# Each is the body of a helper that was copied AST-identically into several heredocs; the
+# block-local names (engine path, env dict, cwd) arrive as arguments and a block binds them
+# late with a one-line lambda, so the call sites stay untouched. The cluster names are
+# the old per-block names: run_in = sh(d, *argv) with stderr merged, run_engine = eng/run,
+# run_q = q(d, *argv, **kw), run_py = run(args, cwd=None).
+
+def _sp(argv, cwd=None, env=None, merge=False, utf8=True, **extra):
+    kw = dict(cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merge else subprocess.PIPE, text=True)
+    if utf8:
+        kw.update(encoding='utf-8', errors='replace')
+    if env is not None:
+        kw['env'] = env
+    kw.update(extra)
+    return subprocess.run(argv, **kw)
+
+
+def run_in(d, *argv, env=None):
+    return _sp(list(argv), cwd=d, env=env, merge=True)
+
+
+def run_in_utf8(d, *a):
+    return _sp(list(a), cwd=d)
+
+
+def run_in_text(cwd, *a):
+    return _sp(list(a), cwd=cwd, utf8=False)
+
+
+def run_engine(eng, cwd, *a):
+    return _sp([sys.executable, eng] + list(a), cwd=cwd)
+
+
+def run_engine_text(eng, cwd, *a):
+    return _sp([sys.executable, eng] + list(a), cwd=cwd, utf8=False)
+
+
+def run_py(args, cwd=None):
+    return _sp([sys.executable] + list(args), cwd=cwd)
+
+
+def run_q(d, *argv, eng, env, merge=False):
+    return _sp([sys.executable, eng] + list(argv), cwd=d, env=env, merge=merge)
+
+
+def run_q_prof(d, *argv, eng, env, prof=None):
+    env = dict(env)
+    if prof is False:
+        env['USCHA_PROFILE'] = '0'
+    return _sp([sys.executable, eng] + list(argv), cwd=d, env=env, timeout=240, stdin=subprocess.DEVNULL)
+
+
+def read_ledger(d):
+    with io.open(os.path.join(d, 'QA-LEDGER.json'), encoding='utf-8') as fh:
+        return json.load(fh)

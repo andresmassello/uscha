@@ -88,4 +88,4 @@ approves it.
 ---
 
 *See also: the [paper](paper/uscha-paper.pdf) for the formal treatment, and
-[casos-reales.md](casos-reales.md) for the method applied.*
+[casos-reales-EN.md](casos-reales-EN.md) for the method applied.*

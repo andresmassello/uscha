@@ -124,3 +124,17 @@ compiled artifacts **do**. The compilations are byte-identical to the ones that 
 the reverse organs are the same. An absence that was named is allowed to be closed, and the
 release says which of the two numbers moved and why — the alternative, quietly publishing 0.828
 as though the reverse half had improved, is the narrated fix this ADR exists to refuse.
+
+**Amended 2.20.2 — a case the machine could not run is not a case the program failed.** The behaviour
+footing runs each tagged withheld-oracle case as a child process. A child that could not start, timed out
+or died with STATUS_DLL_INIT_FAILED (exit 3221225794) used to count as a miss, so a loaded machine could
+turn the pinned mean 0.815 into 0.498 and the suite read it as a regression of the code. The round trip
+(and only the round trip — `bootstrap-oracle` keeps its verdicts and exit codes) now runs such a case once
+more; if it still cannot be started or dies the same way, that compilation's `behaviour` is `UNMEASURED` and its recoverability rests
+on static footing alone, and `behaviour_infra_faults` counts the cases (per compilation and in the
+aggregate, emitted only when non-zero). AC-RT-02..04 read UNMEASURED when the measured aggregate carries a
+fault, and a genuine change of means with no fault is still red (AC-RT-05..09). A case that times
+out on BOTH runs is not a fault: a program that hangs twice is a program that hangs (the committed bench has
+one, `scheduler/c-haiku`, and every pinned mean counts it as a miss). Limit: a timeout that repeats on a
+machine that stays loaded for both runs therefore still reads as a miss; only a first timeout that the retry
+clears is absorbed.

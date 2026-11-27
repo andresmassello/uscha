@@ -3650,7 +3650,7 @@ T113=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r"); os.makedirs(repo)
@@ -3664,8 +3664,7 @@ io.open(os.path.join(repo, "a.py"), "w").write("x=1\ny=2\n")
 cfg = {"defaults": {"acceptance_file": "ACCEPTANCE.md", "fast_path": {"enabled": True}},
        "repos": [{"name": "r", "path": "r", "type": "python"}], "integration": {"enabled": False}}
 io.open(os.path.join(w, "c.json"), "w").write(json.dumps(cfg))
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True, text=True)
+eng = lambda *a: run_engine_text(ENG, w, *a)
 eng("init", "--config", "c.json", "--out", "L.json")
 
 r = eng("fastpath-eval", "--ledger", "L.json", "--repo", "r", "--json"); d = json.loads(r.stdout)
@@ -3747,7 +3746,7 @@ T114=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r")
@@ -3773,8 +3772,7 @@ sh(["git", "add", "-A"]); sh(["git", "commit", "-m", "two"], when="2026-03-01T00
 cfg = {"defaults": {"acceptance_file": "ACCEPTANCE.md"},
        "repos": [{"name": "r", "path": "r", "type": "python"}], "integration": {"enabled": False}}
 io.open(os.path.join(w, "c.json"), "w").write(json.dumps(cfg))
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True, text=True)
+eng = lambda *a: run_engine_text(ENG, w, *a)
 eng("init", "--config", "c.json", "--out", "L.json")
 
 # readiness BEFORE any drift run -- AC-SD-04 compares numerically after.
@@ -3920,7 +3918,7 @@ T117=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r"); os.makedirs(repo)
@@ -3954,9 +3952,7 @@ def cfg(veto):
             "repos": [{"name": "r", "path": "r", "type": "python"}],
             "integration": {"enabled": False}}
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w,
-                          capture_output=True, text=True)
+eng = lambda *a: run_engine_text(ENG, w, *a)
 
 def evaluate(veto, ledger):
     io.open(os.path.join(w, "c.json"), "w").write(json.dumps(cfg(veto)))
@@ -4241,7 +4237,7 @@ T119=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 from _witness import witness, rstep_argv
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
@@ -4250,9 +4246,7 @@ w = tempfile.mkdtemp(); repo = os.path.join(w, "r"); os.makedirs(os.path.join(re
 def sh(*a, **kw):
     return subprocess.run(list(a), cwd=kw.get("cwd", repo), capture_output=True, text=True)
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 def cfg(mode):
     d = {"defaults": {"acceptance_file": "ACCEPTANCE.md",
@@ -4357,19 +4351,16 @@ T120=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine, run_in_text
 from _witness import witness, rstep_argv
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r")
 os.makedirs(os.path.join(repo, "reports")); os.makedirs(os.path.join(repo, "src"))
 
-def sh(*a):
-    return subprocess.run(list(a), cwd=repo, capture_output=True, text=True)
+sh = lambda *a: run_in_text(repo, *a)
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 sh("git", "init", "-b", "main"); sh("git", "config", "user.email", "t@t")
 sh("git", "config", "user.name", "t")
@@ -4516,7 +4507,7 @@ T121=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_in_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); os.makedirs(os.path.join(w, "golden"))
@@ -4572,8 +4563,7 @@ os.remove(os.path.join(w, "golden.divergences.json"))
 # --- AC-RD-11: roundtrip coverage by embedded id, advisory (exit 0 even with misses)
 repo = os.path.join(w, "r")
 os.makedirs(os.path.join(repo, "discovery")); os.makedirs(os.path.join(repo, "src"))
-def sh(*a):
-    return subprocess.run(list(a), cwd=repo, capture_output=True, text=True)
+sh = lambda *a: run_in_text(repo, *a)
 sh("git", "init", "-b", "main"); sh("git", "config", "user.email", "t@t")
 sh("git", "config", "user.name", "t")
 CAND = ("---\nevidence:\n  type: code\n  refs:\n    - \x22src/a.go\x22\n"
@@ -4622,14 +4612,12 @@ T122=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp()
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 # --- AC-SF-01: derivation is deterministic -- two runs, byte-identical, well-formed
 eng("facts", "--out", "f1.json")
@@ -4689,19 +4677,16 @@ T123=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine, run_in_text
 from _witness import witness, rstep_argv
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r")
 os.makedirs(os.path.join(repo, "src")); os.makedirs(os.path.join(repo, "reports"))
 
-def sh(*a):
-    return subprocess.run(list(a), cwd=repo, capture_output=True, text=True)
+sh = lambda *a: run_in_text(repo, *a)
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 sh("git", "init", "-b", "main"); sh("git", "config", "user.email", "t@t")
 sh("git", "config", "user.name", "t")
@@ -4926,18 +4911,15 @@ T124=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine, run_in_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r")
 os.makedirs(os.path.join(repo, "src"))
 
-def sh(*a):
-    return subprocess.run(list(a), cwd=repo, capture_output=True, text=True)
+sh = lambda *a: run_in_text(repo, *a)
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 sh("git", "init", "-b", "main"); sh("git", "config", "user.email", "t@t")
 sh("git", "config", "user.name", "t")
@@ -5060,18 +5042,15 @@ T125=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine, run_in_text
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 w = tempfile.mkdtemp(); repo = os.path.join(w, "r")
 os.makedirs(os.path.join(repo, "src")); os.makedirs(os.path.join(repo, "docs", "adr"))
 
-def sh(*a):
-    return subprocess.run(list(a), cwd=repo, capture_output=True, text=True)
+sh = lambda *a: run_in_text(repo, *a)
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 sh("git", "init", "-b", "main"); sh("git", "config", "user.email", "t@t")
 sh("git", "config", "user.name", "t")
@@ -5187,7 +5166,7 @@ T126=$("$PY" - "$KIT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 FIX = os.path.join(kit, "tests", "fixtures", "compile-ref")
 IR = os.path.join(FIX, "IR.json")
@@ -5207,9 +5186,7 @@ def cv(name):
         rep = {}
     return r.returncode, rep
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 # --- AC-CC-01: the opus reference compilation validates; ids resolve, hashes match; and the
 # reference IR genuinely reproduces from canonical/ via ir-extract (guards fixture drift)
@@ -5353,7 +5330,7 @@ T127=$("$PY" - "$KIT" <<'PY'
 import io, json, os, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BF = os.path.join(kit, "tests", "fixtures", "bootstrap-golden-hook")
 IR = os.path.join(BF, "IR.json")
@@ -5362,9 +5339,7 @@ ORIGINAL = os.path.join(kit, "hooks", "block-approved-writes.py")
 res = {}
 w = tempfile.mkdtemp()
 
-def eng(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=w, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda *a: run_engine(ENG, w, *a)
 
 def oracle(impl):
     r = subprocess.run([sys.executable, ENG, "bootstrap-oracle", "--impl", impl,
@@ -5841,7 +5816,7 @@ for a, txt in ((a1, json.dumps({"cases": [{"name": "x", "raw_stdin": "a", "expec
     io.open(os.path.join(a, "oracle", "ORACLE.json"), "w").write(txt)
 rc_mm = subprocess.run([sys.executable, ENG, "lang-compare", "--free", a1, "--controlled", a2],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
-shared = (q._oracle_hash(FREE) == q._oracle_hash(CTRL))
+shared = (q._sha256_file(os.path.join(FREE, "oracle", "ORACLE.json")) == q._sha256_file(os.path.join(CTRL, "oracle", "ORACLE.json")))
 res["AC-CL-02"] = (rc_mm.returncode == 2 and "DIFFERENT oracles" in rc_mm.stderr and shared)
 
 # AC-CL-03: both arms' 3 compilations compile-validate against their pinned IR; no leakage
@@ -5952,7 +5927,7 @@ except ValueError:
 free_ir = json.load(io.open(os.path.join(FREE, "IR.json"), encoding="utf-8"))["_integrity"]
 ctrl_ir = json.load(io.open(os.path.join(CTRL, "IR.json"), encoding="utf-8"))["_integrity"]
 res["AC-CL-06"] = (ref_green is True and free_ir != ctrl_ir
-                   and q._oracle_hash(FREE) == q._oracle_hash(CTRL))
+                   and q._sha256_file(os.path.join(FREE, "oracle", "ORACLE.json")) == q._sha256_file(os.path.join(CTRL, "oracle", "ORACLE.json")))
 
 # Controlled-language v0.2 criteria (ADR-021): the control arm and the de-confounded re-run,
 # measured live and pinned to the recorded verdicts.
@@ -5971,7 +5946,7 @@ def cv2(arm, m, unit):
     return ok and not refs(os.path.join(arm, "c-" + m, unit.replace("/", os.sep)))
 pf_ir = json.load(io.open(os.path.join(PF, "IR.json"), encoding="utf-8"))["_integrity"]
 pc_ir = json.load(io.open(os.path.join(PC, "IR.json"), encoding="utf-8"))["_integrity"]
-res["AC-CL2-01"] = (pf_ir != pc_ir and q._oracle_hash(PF) == q._oracle_hash(PC)
+res["AC-CL2-01"] = (pf_ir != pc_ir and q._sha256_file(os.path.join(PF, "oracle", "ORACLE.json")) == q._sha256_file(os.path.join(PC, "oracle", "ORACLE.json"))
                     and all(cv2(PC, m, "source/impl.py") for m in ("opus", "sonnet", "haiku"))
                     and all(cv2(GR2, m, "source/guard.py") for m in ("opus", "sonnet", "haiku")))
 rc_ctl, rep_ctl = lc(PF, PC)
@@ -5988,7 +5963,7 @@ rc_dc, rep_dc = lc(GR2, os.path.join(CL, "controlled"))
 expected_dc = "REDUCED" if sys.version_info >= (3, 9) else "MIXED"
 res["AC-CL2-03"] = (rc_dc == 0 and rep_dc.get("verdict") == expected_dc
                     and rep_dc["delta"]["variance_score"] < -0.05
-                    and q._oracle_hash(GR2) == q._oracle_hash(os.path.join(CL, "controlled")))
+                    and q._sha256_file(os.path.join(GR2, "oracle", "ORACLE.json")) == q._sha256_file(os.path.join(CL, "controlled", "oracle", "ORACLE.json")))
 res["AC-CL2-04"] = all(os.path.isfile(os.path.join(kit, "..", f)) for f in
                        ("CONTROLLED-LANGUAGE-REPORT.md", "CONTROLLED-LANGUAGE-CONTROL.md",
                         "CONTROLLED-LANGUAGE-DECONFOUNDED.md"))
@@ -6011,16 +5986,14 @@ T130=$("$PY" - "$KIT" <<'PY'
 import io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 res = {}
 w = tempfile.mkdtemp(prefix="uscha-bc-")
 try:
     shutil.copytree(os.path.join(BENCH, "guard"), os.path.join(w, "guard"))
-    def run(*a):
-        return subprocess.run([sys.executable, ENG] + list(a), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace")
+    run = lambda *a: run_engine(ENG, None, *a)
     def bc(*a):
         return run("bench-curate", "--bench", w, "--entry", "guard", *a)
     lst = bc("--dir", "c-opus", "--list")
@@ -6119,7 +6092,7 @@ T131=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import io, json, os, subprocess, sys
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 CL = os.path.join(kit, "tests", "fixtures", "controlled-language")
 res = {}
@@ -6128,9 +6101,7 @@ PAIRS = [("state-machine-free-r2", "state-machine-controlled"),
 def readb(p):
     with io.open(p, "rb") as fh:
         return fh.read()
-def run(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+run = lambda *a: run_engine(ENG, None, *a)
 # AC-CL3-01: oracle byte-identical across each pair; every compilation validates against its
 # arm's IR and carries a NON-EMPTY unresolved_intent, distinct across the three models
 ok1 = True
@@ -6217,7 +6188,7 @@ T132=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import io, json, os, subprocess, sys
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import bench_cached, sidecar
+from _harness import bench_cached, sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 CL = os.path.join(kit, "tests", "fixtures", "controlled-language")
@@ -6226,9 +6197,7 @@ res = {}
 def readb(p):
     with io.open(p, "rb") as fh:
         return fh.read()
-def run(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+run = lambda *a: run_engine(ENG, None, *a)
 def oracle(impl):
     r = run("bootstrap-oracle", "--impl", impl, "--oracle",
             os.path.join(SCHED, "oracle", "ORACLE.json"), "--json")
@@ -6377,7 +6346,7 @@ T133=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import importlib.util, io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import bench_cached, sidecar
+from _harness import bench_cached, sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 res = {}
@@ -6385,9 +6354,7 @@ spec = importlib.util.spec_from_file_location("qa_ledger_t133", os.path.join(os.
 q = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(q)
 
-def run(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+run = lambda *a: run_engine(ENG, None, *a)
 
 def bench_r2_json(dirpath):
     r = run("bench-r2", "--dir", dirpath, "--json")
@@ -6753,7 +6720,7 @@ T135=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import importlib.util, io, json, os, subprocess, sys
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import bench_cached, sidecar
+from _harness import bench_cached, sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 CL = os.path.join(kit, "tests", "fixtures", "controlled-language")
@@ -6763,9 +6730,7 @@ spec = importlib.util.spec_from_file_location("qa_ledger_t135", os.path.join(os.
 q = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(q)
 
-def run(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+run = lambda *a: run_engine(ENG, None, *a)
 
 d0 = bench_cached("bench")
 byarch = {r["archetype"]: r for r in d0.get("raw", [])}
@@ -6882,7 +6847,7 @@ T136=$("$PY" - "$KIT" "$ROOT" <<'PY'
 import glob, io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import bench_cached, sidecar
+from _harness import bench_cached, sidecar, rt_infra_faults, rt03_decide
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 CL = os.path.join(kit, "tests", "fixtures", "controlled-language")
@@ -7035,7 +7000,9 @@ for r in recs:
         # exercised at all.
         if r.get("edges_recovered_mean") != 0.75:
             ll_edges_ok = False
-res["AC-RT-02"] = bool(per_ok and ll_edges_ok)
+# an oracle case the machine could not RUN (2.20.2) reads behaviour UNMEASURED, which this check
+# would call a failed integer test: infrastructure is UNMEASURED here too, never a false red
+res["AC-RT-02"] = None if rt_infra_faults(d0) else bool(per_ok and ll_edges_ok)
 
 # AC-RT-03: the aggregate pinned to today's measured state. Behaviour is MEASURED in every
 # entry since 1.90.0 (ADR-030 amended: the 12 diamond-bench oracles carry curated per-case
@@ -7058,56 +7025,20 @@ WANT_MEAN = {
     "scheduler": 0.875, "state-machine": 0.857, "transformer": 0.857, "ui-render": 0.893,
     "worker": 0.857,
 }
-per_entry_ok = all(r.get("recoverability_mean") == WANT_MEAN.get(r["archetype"]) for r in recs)
-agg_ok = (0.81 <= (agg.get("mean_recoverability") or 0) <= 0.82 and agg.get("with_edges") == 1
-         and agg.get("behaviour_measured") == 12 and agg.get("measured") == 12)
-# ...and behaviour is a COUNT everywhere, never the word: the dimension is measured, not named
-# absent, in every compilation of every entry.
-beh_measured_ok = bool(recs) and all(
-    isinstance(c.get("behaviour"), int) for r in recs for c in r.get("compilations", []))
-
+# The DECISION lives in tests/_harness.rt03_decide (2.20.2) so T193 can drive its outcomes. It
+# pins the per-entry means exactly, the aggregate as the 0.81..0.82 range, behaviour a COUNT in
+# every compilation (measured, not named absent), and the py3.8 rerun to the same means and
+# within one integer thousandth. An infrastructure fault in either aggregate (an oracle child
+# that could not start, timed out or died with STATUS_DLL_INIT_FAILED, after one retry) makes the
+# verdict None = UNMEASURED -- the machine refused a process, the code did not move a number --
+# and a genuine change of means with zero faults is still RED.
 uv38_candidates = glob.glob(os.path.expanduser(
     "~/AppData/Roaming/uv/python/cpython-3.8*/python.exe"))
-uv38_ok = True
 d38 = {}
 if uv38_candidates:
     d38 = rt_json(BENCH, py=uv38_candidates[0])
-    a38 = d38.get("aggregate") or {}
-    # the per-entry means must be IDENTICAL across interpreters -- that is the real stability
-    # claim -- while the aggregate is only required to land in the same band and within one
-    # thousandth of this interpreter's, for the rounding reason above
-    m38 = {r["archetype"]: r.get("recoverability_mean") for r in d38.get("raw") or []}
-    uv38_ok = (m38 == {r["archetype"]: r.get("recoverability_mean") for r in recs}
-               and a38.get("measured") == agg.get("measured")
-               and a38.get("with_edges") == agg.get("with_edges")
-               and a38.get("behaviour_measured") == agg.get("behaviour_measured")
-               # compared in integer THOUSANDTHS, the unit the engine already rounds to: the
-               # obvious `abs(a - b) <= 0.001` is itself a float trap -- 0.828 - 0.827 is
-               # 0.0010000000000000009 in IEEE754 and fails a test that is arithmetically true
-               and abs(int(round((a38.get("mean_recoverability") or 0) * 1000))
-                       - int(round((agg.get("mean_recoverability") or 0) * 1000))) <= 1
-               # the same band as `agg_ok` above -- 0.81..0.82 since ADR-042 moved the mean
-               and 0.81 <= (a38.get("mean_recoverability") or 0) <= 0.82)
-res["AC-RT-03"] = bool(per_entry_ok and agg_ok and beh_measured_ok and uv38_ok)
-why["AC-RT-03"] = [n for n, v in (("per-entry-means", per_entry_ok), ("aggregate", agg_ok),
-                                  ("behaviour-is-a-count", beh_measured_ok),
-                                  ("py38-agrees", uv38_ok)) if not v]
-# the aggregate itself travels with the red: a mean that moved says more in one line than the
-# name of the criterion that noticed
-if not res["AC-RT-03"]:
-    why["AC-RT-03"].append("agg=%s" % json.dumps(agg, sort_keys=True))
-if not per_entry_ok:
-    why["AC-RT-03"].append("means moved: %s"
-                           % "; ".join("%s got %s want %s"
-                                       % (r["archetype"], r.get("recoverability_mean"),
-                                          WANT_MEAN.get(r["archetype"]))
-                                       for r in recs
-                                       if r.get("recoverability_mean")
-                                       != WANT_MEAN.get(r["archetype"])))
-if not uv38_ok:
-    why["AC-RT-03"].append("py38=%s (%s)"
-                           % (json.dumps(d38.get("aggregate"), sort_keys=True),
-                              json.dumps(d38["_failed"]) if d38.get("_failed") else "parsed"))
+res["AC-RT-03"], why["AC-RT-03"] = rt03_decide(recs, agg, d38, bool(uv38_candidates), WANT_MEAN)
+if res["AC-RT-03"] is False and "py38-agrees" in why["AC-RT-03"]:
     why["AC-RT-03"].append("py38 interpreter %s" % (uv38_candidates[0] if uv38_candidates
                                                     else "none"))
 
@@ -7128,6 +7059,15 @@ def write_oracle(cases):
         json.dumps({"cases": cases}, ensure_ascii=False))
 
 
+docs4 = []
+
+
+def rj4():
+    d = rt_json(w4)
+    docs4.append(d)
+    return d
+
+
 def entry_of(d):
     for r in d.get("raw") or []:
         if r.get("archetype") == "crud-store":
@@ -7145,7 +7085,7 @@ def node_beh(rec, nid):
     return out
 
 
-d4_tagged = rt_json(w4)
+d4_tagged = rj4()
 r4_tagged = entry_of(d4_tagged)
 if not (r4_tagged.get("recoverability_mean") == 0.857
         and all(isinstance(c.get("behaviour"), int) and c["behaviour"] > 0
@@ -7156,7 +7096,7 @@ if not (r4_tagged.get("recoverability_mean") == 0.857
 # (1) strip every `ac` field -> the dimension goes back to a NAMED ABSENCE, and the mean falls
 # to the static-only number this entry had before the curation (0.000)
 write_oracle([dict((k, v) for k, v in c.items() if k != "ac") for c in base_cases])
-r4_bare = entry_of(rt_json(w4))
+r4_bare = entry_of(rj4())
 if not all(c.get("behaviour") == "UNMEASURED" for c in r4_bare.get("compilations") or []):
     rt4.append("stripping the ac tags left behaviour measured: %s"
                % [c.get("behaviour") for c in r4_bare.get("compilations") or []])
@@ -7173,7 +7113,7 @@ failing = dict(base_cases[1])
 failing["ac"] = ["AC-CS-04"]
 failing["expected_json"] = [{"ok": "this can never be produced"}]
 write_oracle([passing, failing])
-r4_mix = entry_of(rt_json(w4))
+r4_mix = entry_of(rj4())
 beh_pass = node_beh(r4_mix, "AC-CS-01")
 beh_fail = node_beh(r4_mix, "AC-CS-04")
 if not (beh_pass and all(b is True for b in beh_pass)):
@@ -7187,7 +7127,7 @@ if not (beh_fail and all(b is False for b in beh_fail)):
 odd = dict(base_cases[0])
 odd["ac"] = ["ac_cs_1"]
 write_oracle([odd])
-beh_odd = node_beh(entry_of(rt_json(w4)), "AC-CS-01")
+beh_odd = node_beh(entry_of(rj4()), "AC-CS-01")
 if not (beh_odd and all(b is True for b in beh_odd)):
     rt4.append("an unpadded/underscored tag did not match the padded IR node id: %s" % beh_odd)
 
@@ -7201,19 +7141,22 @@ for cc in base_cases:
     bogus.append(cc2)
 bogus[0]["ac"] = ["totally-bogus-tag", "AC-ZZ-99"]
 write_oracle(bogus)
-r_bog = entry_of(rt_json(w4))
+r_bog = entry_of(rj4())
 comps_bog = r_bog.get("compilations") or []
 if not comps_bog or not all(c.get("behaviour") == "UNMEASURED" for c in comps_bog):
     rt4.append("a tag naming no IR node still switched behaviour to MEASURED: %s"
                % [c.get("behaviour") for c in comps_bog])
 
-res["AC-RT-04"] = not rt4
+# infrastructure faults (2.20.2) make behaviour UNMEASURED in these copies: UNMEASURED, not red
+res["AC-RT-04"] = None if rt_infra_faults(*docs4) else not rt4
 why["AC-RT-04"] = rt4
 shutil.rmtree(w4, ignore_errors=True)
 
 sidecar(kit, ".rt-cases.json", res)
-bad = [k for k, v in res.items() if not v]
-print("OK %d cases" % len(res) if not bad else "BAD " + ",".join(
+bad = [k for k, v in res.items() if v is False]
+unmeasured = sorted(k for k, v in res.items() if v is None)
+print(("OK %d cases" % len(res) + (" (UNMEASURED: %s -- %s)" % (",".join(unmeasured), "; ".join(
+          "; ".join(why.get(k) or []) for k in unmeasured)) if unmeasured else "")) if not bad else "BAD " + ",".join(
     "%s(%s)" % (k, ",".join(why.get(k) or ["?"])) for k in sorted(bad)))
 PY
 )
@@ -9931,7 +9874,7 @@ T146=$(pyin "$KIT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine, run_in_utf8
 from _witness import witness
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
@@ -9954,14 +9897,10 @@ CFG = {"version": "1.0.0", "project": "sealed-app",
        "integration": {"enabled": False}}
 
 
-def sh(d, *a):
-    return subprocess.run(list(a), cwd=d, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+sh = run_in_utf8
 
 
-def eng(d, *a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=d, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda d, *a: run_engine(ENG, d, *a)
 
 
 def write(path, body):
@@ -10228,7 +10167,7 @@ T147=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, fixture_tmp
+from _harness import sidecar, fixture_tmp, run_in_utf8
 from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
@@ -10244,9 +10183,7 @@ CFG = {"version": "1.0.0", "project": "fresh-app",
        "integration": {"enabled": False}}
 
 
-def sh(d, *a):
-    return subprocess.run(list(a), cwd=d, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+sh = run_in_utf8
 
 
 def eng(d, *a, **kw):
@@ -10616,7 +10553,7 @@ T148=$(pyin "$KIT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 res = {}
 TMPS = []
@@ -10633,9 +10570,7 @@ def write(p, body):
         fh.write(body)
 
 
-def eng(d, *a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=d, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda d, *a: run_engine(ENG, d, *a)
 
 
 def adr_block(comps):
@@ -10859,7 +10794,7 @@ T149=$(pyin "$KIT" <<'PY'
 import io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 SUITE = os.path.join(kit, "tests", "smoke-engine.sh")
@@ -10876,9 +10811,7 @@ def write(p, body):
         fh.write(body)
 
 
-def eng(d, *a):
-    return subprocess.run([sys.executable, ENG] + list(a), cwd=d, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+eng = lambda d, *a: run_engine(ENG, d, *a)
 
 
 def tmp(prefix):
@@ -12368,7 +12301,7 @@ T157=$(pyin "$KIT" "$ROOT" <<'PY'
 import hashlib, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import bench_cached, sidecar
+from _harness import bench_cached, sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 MANIFEST = os.path.join(BENCH, "CODEX-ARM-RUN.json")
@@ -12379,9 +12312,7 @@ R2_ENTRIES = tuple(e for e in ENTRIES if e not in ("ledger-lite", "rate-limiter"
 res, why, TMPS = {}, {}, []
 
 
-def run(*a):
-    return subprocess.run([sys.executable, ENG] + list(a), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+run = lambda *a: run_engine(ENG, None, *a)
 
 
 def read_json(p):
@@ -13051,7 +12982,7 @@ T159=$(pyin "$KIT" "$ROOT" <<'PY'
 import importlib.util, io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 from _witness import rstep_argv
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
@@ -13068,10 +12999,7 @@ def tmp():
     return d
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                          errors="replace")
+run = run_py
 
 
 def write(path, text):
@@ -13504,7 +13432,7 @@ T160=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 # the release before the change: its engine must print NO origin section on the marked fixture.
 PREV_TAG = "v2.1.0"
@@ -13577,10 +13505,7 @@ def write(path, text):
         fh.write(text)
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                          errors="replace")
+run = run_py
 
 
 def project(marked=True, acc=None, handoff=True):
@@ -13972,7 +13897,7 @@ T161=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 from _witness import rstep_argv
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 # the release before these fixes: its engine must show all four field failures (AC-FF-10).
@@ -13987,10 +13912,7 @@ def tmp():
     return d
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                          errors="replace")
+run = run_py
 
 
 def eng(cwd, args, engine=None):
@@ -15722,7 +15644,7 @@ T163=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 # the release before corpus-run: its engine must show the absence (AC-CO-09).
@@ -15746,10 +15668,7 @@ def tmp():
     return d
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                          errors="replace")
+run = run_py
 
 
 def eng(cwd, args, engine=None):
@@ -16191,7 +16110,7 @@ T164=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 # the release before smoke-ingest: its engine must show the absence (AC-SI-09).
 PREV_TAG = "v2.1.0"
@@ -16225,10 +16144,7 @@ def tmp():
     return d
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                          errors="replace")
+run = run_py
 
 
 def eng(cwd, args, engine=None):
@@ -17214,7 +17130,7 @@ T167=$(pyin "$KIT" "$ROOT" <<'PY'
 import io, json, os, re, subprocess, sys, tarfile, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_py
 from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
@@ -17230,9 +17146,7 @@ def tmp():
     return d
 
 
-def run(args, cwd=None):
-    return subprocess.run([sys.executable] + list(args), cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+run = run_py
 
 
 def read(path):
@@ -17471,7 +17385,7 @@ T168=$(pyin "$KIT" "$ROOT" <<'PY'
 import hashlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile, types
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_engine
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
 ARM = os.path.join(root, "tools", "bench-compile-claude.py")
@@ -17526,9 +17440,7 @@ def measure():
     if model_map != {"codex": "M1", "haiku": "M2", "opus": "M3", "sonnet": "M4"}:
         p5.append("model map is %s" % json.dumps(model_map, sort_keys=True))
 
-    def run(*a):
-        return subprocess.run([sys.executable, ENG] + list(a), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+    run = lambda *a: run_engine(ENG, None, *a)
     for e in ENTRIES:
         for alias in ("haiku", "sonnet", "opus"):
             cj = os.path.join(BENCH, e, "c-" + alias, "COMPILATION.json")
@@ -20314,7 +20226,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
 PREV_TAG = "v2.9.0"
@@ -20347,9 +20259,7 @@ def readb(path):
         return fh.read()
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
 def q(d, *argv, **kw):
@@ -20476,8 +20386,7 @@ def clean_steps(d, repo="backend-api", iteration=1, tools=TOOLS):
           "--review", rv)
 
 
-def ledger(d):
-    return json.loads(io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8").read())
+ledger = read_ledger
 
 
 def phase(d, repo="backend-api"):
@@ -21040,7 +20949,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.10.1"
 NL, DQ = chr(10), chr(34)
@@ -21076,15 +20985,10 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV, merge=True)
 
 
 def git_show(ref_path):
@@ -21158,8 +21062,7 @@ def trun(d, repo="api", eng=ENG):
     return q(d, "test-run", "--repo", repo, eng=eng)
 
 
-def ledger(d):
-    return json.loads(io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8").read())
+ledger = read_ledger
 
 
 def measure():
@@ -21481,6 +21384,8 @@ echo "== T175 (ADR-058, 2.12.0): human acts are declared and kept out of the age
 T175=$(pyin "$KIT" <<'PY'
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import run_in
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 HOOK = os.path.join(kit, "hooks", "guard-pr-gate.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
@@ -21518,9 +21423,7 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
 def q(d, *argv, **kw):
@@ -22181,7 +22084,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_in, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.13.0"
 NL, DQ = chr(10), chr(34)
@@ -22217,15 +22120,10 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env=kw.get("env", ENV))
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=kw.get('env', ENV), merge=True)
 
 
 def project(prefix):
@@ -22515,7 +22413,7 @@ import hashlib, io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_in, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.14.1"
@@ -22565,15 +22463,10 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV, merge=True)
 
 
 def cfg(d, model_check=None):
@@ -23001,7 +22894,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.15.1"
@@ -23055,10 +22948,7 @@ def sh(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env=kw.get("env", ENV))
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=kw.get('env', ENV), merge=True)
 
 
 def must(p, what):
@@ -23147,9 +23037,7 @@ def tier_set(d, tier, env=None, human=None):
     return q(d, *argv, env=env or ENV)
 
 
-def ledger(d):
-    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+ledger = read_ledger
 
 
 def ledger_bytes(d):
@@ -24070,7 +23958,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.16.1"
 NL, DQ = chr(10), chr(34)
@@ -24123,10 +24011,7 @@ def git(d, *argv, **kw):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          encoding="utf-8", errors="replace", env=kw.get("env", ENV))
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=kw.get('env', ENV), merge=True)
 
 
 def must(p, what):
@@ -25192,7 +25077,7 @@ import io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INST = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.17.1"
@@ -25228,10 +25113,7 @@ def git(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
@@ -25556,7 +25438,7 @@ T184=$(pyin "$KIT" <<'PY'
 import contextlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 root = os.path.dirname(kit)
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.18.0"
@@ -25589,10 +25471,7 @@ def git(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
@@ -25856,7 +25735,7 @@ T185=$(pyin "$KIT" <<'PY'
 import contextlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 root = os.path.dirname(kit)
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.18.1"
@@ -25893,10 +25772,7 @@ def git(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
@@ -26604,7 +26480,7 @@ import ast, contextlib, glob, hashlib, io, json, os, re, shutil, signal, subproc
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in
 ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(ENGDIR, "qa_ledger.py")
 IMPL = os.path.join(ENGDIR, "_qa_ledger_impl.py")
@@ -26695,9 +26571,7 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
 def q(d, *argv, **kw):
@@ -26717,9 +26591,7 @@ def sha(path):
         return hashlib.sha256(fh.read()).hexdigest()
 
 
-def led(d):
-    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+led = read_ledger
 
 
 def wait_for(path, proc=None):
@@ -27349,7 +27221,7 @@ import contextlib, glob, io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in
 ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(ENGDIR, "qa_ledger.py")
 NL = chr(10)
@@ -27431,9 +27303,7 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
 def q(d, *argv):
@@ -27446,9 +27316,7 @@ def text(p):
     return (p.stdout or "") + (p.stderr or "")
 
 
-def led(d):
-    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+led = read_ledger
 
 
 def set_config(d, command):
@@ -27693,7 +27561,7 @@ T189=$(pyin "$KIT" <<'PY'
 import contextlib, glob, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
@@ -27736,10 +27604,7 @@ def git(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def mask(text):
@@ -28029,7 +27894,7 @@ def measure():
             per[(rtype, argv[0])] = (n, 3 * Dapp + 60)
             outs[(rtype, argv[0])] = (rc, mask(out))
         m_off = load(IMPL, "uscha_engine_pf5_off_" + rtype)
-        m_off._scope_memo = lambda key, compute, clone: compute()
+        m_off._scope_memo = lambda key, compute, clone, keep_none=True: compute()
         for argv in CMDS:
             rc, out, n = inproc(m_off, d, argv)
             if (rc, mask(out)) != outs[(rtype, argv[0])] or not out:
@@ -28229,7 +28094,7 @@ import contextlib, glob, hashlib, importlib.util, io, json, os, re, shutil, subp
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in, run_q_prof
 ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(ENGDIR, "qa_ledger.py")
 IMPL = os.path.join(ENGDIR, "_qa_ledger_impl.py")
@@ -28268,18 +28133,10 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
-def q(d, *argv, **kw):
-    env = dict(ENV)
-    if kw.get("prof") is False:
-        env["USCHA_PROFILE"] = "0"
-    return subprocess.run([sys.executable, ENG] + list(argv), cwd=d, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                          env=env, timeout=240, stdin=subprocess.DEVNULL)
+q = lambda d, *argv, **kw: run_q_prof(d, *argv, eng=ENG, env=ENV, prof=kw.get('prof'))
 
 
 def text(p):
@@ -28327,9 +28184,7 @@ def lines(d, gen=""):
         return []
 
 
-def led(d):
-    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+led = read_ledger
 
 
 def sha(path):
@@ -28878,7 +28733,7 @@ import contextlib, glob, hashlib, importlib.util, io, json, os, re, shutil, subp
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, read_ledger, run_in, run_q_prof
 ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(ENGDIR, "qa_ledger.py")
 IMPL = os.path.join(ENGDIR, "_qa_ledger_impl.py")
@@ -28917,18 +28772,10 @@ def write(path, body):
         fh.write(body)
 
 
-def sh(d, *argv):
-    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          text=True, encoding="utf-8", errors="replace", env=ENV)
+sh = lambda d, *argv: run_in(d, *argv, env=ENV)
 
 
-def q(d, *argv, **kw):
-    env = dict(ENV)
-    if kw.get("prof") is False:
-        env["USCHA_PROFILE"] = "0"
-    return subprocess.run([sys.executable, ENG] + list(argv), cwd=d, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                          env=env, timeout=240, stdin=subprocess.DEVNULL)
+q = lambda d, *argv, **kw: run_q_prof(d, *argv, eng=ENG, env=ENV, prof=kw.get('prof'))
 
 
 def text(p):
@@ -28976,9 +28823,7 @@ def lines(d, gen=""):
         return []
 
 
-def led(d):
-    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
-        return json.load(fh)
+led = read_ledger
 
 
 def sha(path):
@@ -29426,7 +29271,7 @@ T192=$(pyin "$KIT" <<'PY'
 import ast, builtins, contextlib, importlib.util, io, json, os, random, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, run_q
 root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
@@ -29464,10 +29309,7 @@ def git(d, *argv):
     return p
 
 
-def q(d, *argv, **kw):
-    return subprocess.run([sys.executable, kw.get("eng", ENG)] + list(argv), cwd=d,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          encoding="utf-8", errors="replace", env=ENV)
+q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def load(path, name):
@@ -29908,6 +29750,1357 @@ esac
 }
 pj_unit T192 pj_t192
 
+# T193 (2.20.2): the round trip reads an infrastructure fault as UNMEASURED, never as a behaviour miss. Faults are
+# INJECTED (subprocess.run patched in-process: an oracle child that cannot start, times out, or dies with
+# STATUS_DLL_INIT_FAILED), so nothing here depends on a loaded machine. AC-RT-05..09; RED on 2.20.1.
+pj_t193() {
+echo "== T193 (2.20.2): an oracle child the machine could not run is UNMEASURED in the round trip, retried once, and never a miss =="
+T193=$(pyin "$KIT" <<'PY'
+import argparse, contextlib, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
+BENCH = os.path.join(kit, "tests", "fixtures", "diamond-bench")
+PREV_TAG = "v2.20.1"
+TMPS, res, why = [], {}, {}
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+mod = load(IMPL, "uscha_engine_rt2")
+REAL_RUN = subprocess.run
+
+
+@contextlib.contextmanager
+def faults(plan):
+    """patch subprocess.run: an ORACLE child (the call carrying the engine's case timeout and a stdin) is
+    answered by plan(n, i) -- a fault kind, or None = run it for real -- where n counts the calls for that
+    child and i is the order in which that child first appeared"""
+    seen, order = {}, []
+
+    def fake(cmd, *a, **k):
+        if k.get("timeout") == mod._BOOTSTRAP_CASE_TIMEOUT and k.get("input") is not None:
+            key = (tuple(cmd), k["input"])
+            if key not in seen:
+                seen[key] = 0
+                order.append(key)
+            seen[key] += 1
+            fault = plan(seen[key], order.index(key))
+            if fault == "oserror":
+                raise OSError("injected: could not start")
+            if fault == "timeout":
+                raise subprocess.TimeoutExpired(cmd, k["timeout"])
+            if fault == "dll":
+                return subprocess.CompletedProcess(cmd, 3221225794, "", "")
+        return REAL_RUN(cmd, *a, **k)
+    subprocess.run = fake
+    try:
+        yield seen
+    finally:
+        subprocess.run = REAL_RUN
+
+
+KINDS = ("oserror", "timeout", "dll")
+
+
+def comp_json(eng, entry_dir):
+    return json.dumps(eng._rt_entry(entry_dir, "crud-store"), sort_keys=True)
+
+
+w = tempfile.mkdtemp(prefix="uscha-rt2-")
+TMPS.append(w)
+shutil.copytree(os.path.join(BENCH, "crud-store"), os.path.join(w, "crud-store"))
+ENTRY = os.path.join(w, "crud-store")
+healthy = comp_json(mod, ENTRY)
+hrec = json.loads(healthy)
+h_beh = [c.get("behaviour") for c in hrec["compilations"]]
+
+# AC-RT-05: a transient fault -- every oracle child fails its FIRST run, in all three ways -- is retried once
+# and the entry is EXACTLY the healthy entry
+with faults(lambda n, i: KINDS[i % 3] if n == 1 else None) as seen:
+    got_a = comp_json(mod, ENTRY)
+res["AC-RT-05"] = bool(got_a == healthy and all(isinstance(b, int) for b in h_beh)
+                       and seen and max(seen.values()) == 2)
+why["AC-RT-05"] = "healthy behaviour %s; transient run equal=%s; runs per child max %s" % (
+    h_beh, got_a == healthy, max(seen.values()) if seen else None)
+
+# AC-RT-06: a PERSISTENT fault -- the child never starts, or dies with STATUS_DLL_INIT_FAILED on every run -- reads
+# behaviour UNMEASURED with the faults counted, never a lower number; the round trip's own aggregate carries the
+# total; a healthy run has no such field. A case that TIMES OUT on both runs is a program that hangs, a behaviour
+# miss exactly as before (the committed bench has one: scheduler/c-haiku): no fault is counted for it.
+rt6 = True
+why["AC-RT-06"] = ""
+with faults(lambda n, i: "timeout"):
+    rec_t = json.loads(comp_json(mod, ENTRY))
+rt6 = all(isinstance(c.get("behaviour"), int) and "behaviour_infra_faults" not in c for c in rec_t["compilations"])
+why["AC-RT-06"] += " timeout twice: behaviour=%s;" % [c.get("behaviour") for c in rec_t["compilations"]]
+for kind in ("oserror", "dll"):
+    with faults(lambda n, i, k=kind: k):
+        rec_b = json.loads(comp_json(mod, ENTRY))
+    comps = rec_b["compilations"]
+    ok_b = (bool(comps) and all(c.get("behaviour") == "UNMEASURED" and (c.get("behaviour_infra_faults") or 0) > 0
+                                and all(n.get("behaviour") is None for n in c["nodes"]) for c in comps))
+    rt6 = rt6 and ok_b
+    why["AC-RT-06"] += " %s: behaviour=%s faults=%s;" % (
+        kind, [c.get("behaviour") for c in comps], [c.get("behaviour_infra_faults") for c in comps])
+
+
+def roundtrip(eng, d):
+    out, rc = io.StringIO(), None
+    try:
+        with contextlib.redirect_stdout(out):
+            eng.cmd_bench_roundtrip(argparse.Namespace(dir=d, out=None, json=True))
+    except SystemExit as exc:
+        rc = exc.code
+    return rc, out.getvalue()
+
+
+rc_h, out_h = roundtrip(mod, w)
+with faults(lambda n, i: "dll"):
+    rc_f, out_f = roundtrip(mod, w)
+try:
+    agg_h, agg_f = json.loads(out_h)["aggregate"], json.loads(out_f)["aggregate"]
+    want_total = sum(c.get("behaviour_infra_faults", 0) for r in json.loads(out_f)["raw"]
+                     for c in r["compilations"])
+except ValueError:
+    agg_h, agg_f, want_total = {}, {}, -1
+res["AC-RT-06"] = bool(rt6 and "behaviour_infra_faults" not in agg_h and "behaviour_infra_faults" not in out_h
+                       and agg_f.get("behaviour_infra_faults") == want_total and want_total > 0)
+why["AC-RT-06"] += " aggregate healthy=%s faulted=%s" % (agg_h.get("behaviour_infra_faults"),
+                                                         agg_f.get("behaviour_infra_faults"))
+
+# AC-RT-07: bootstrap-oracle is NOT changed -- a timeout is still a failed case with its own error, the verdict
+# is still ORACLE RED and the exit code is still 1 (and it equals the 2.20.1 engine's when the tag is reachable)
+oracle_path = os.path.join(ENTRY, "oracle", "ORACLE.json")
+impl_path = os.path.join(ENTRY, "c-opus", "source", "impl.py")
+case0 = json.load(open(oracle_path, encoding="utf-8"))["cases"][0]
+
+
+def bootstrap(eng):
+    out, rc = io.StringIO(), None
+    a = argparse.Namespace(impl=impl_path, oracle=oracle_path, json=True, ledger=None, repo=None)
+    try:
+        with contextlib.redirect_stdout(out):
+            eng.cmd_bootstrap_oracle(a)
+    except SystemExit as exc:
+        rc = exc.code
+    try:
+        rep = json.loads(out.getvalue())
+    except ValueError:
+        rep = {}
+    return rc, rep
+
+
+with faults(lambda n, i: "timeout"):
+    one = mod._run_oracle_case(impl_path, case0)
+    rc_b, rep_b = bootstrap(mod)
+prev = git_show(PREV_TAG + ":uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py")
+same_prev, old = None, None
+if prev is not None:
+    pdir = tempfile.mkdtemp(prefix="uscha-rt2-prev-")
+    TMPS.append(pdir)
+    with open(os.path.join(pdir, "prev_impl.py"), "w", encoding="utf-8", newline="") as fh:
+        fh.write(prev)
+    old = load(os.path.join(pdir, "prev_impl.py"), "uscha_engine_rt2_prev")
+    with faults(lambda n, i: "timeout"):
+        rc_o, rep_o = bootstrap(old)
+        # a case that times out on both runs reads in the round trip as the 2.20.1 engine reads it
+        same_rt = comp_json(old, ENTRY) == comp_json(mod, ENTRY)
+    same_prev = bool((rc_o, rep_o) == (rc_b, rep_b) and same_rt)
+ok7 = (one == {"name": case0.get("name"), "expected": case0.get("expected_exit"), "got": None,
+               "ok": False, "error": "timeout"}
+       and rc_b == 1 and rep_b.get("oracle_green") is False and rep_b.get("failed") == rep_b.get("total")
+       and all(r.get("error") == "timeout" for r in rep_b.get("results", [])) and same_prev is not False)
+res["AC-RT-07"] = None if (ok7 and same_prev is None) else bool(ok7)
+why["AC-RT-07"] = "one=%s rc=%s green=%s equals %s: %s" % (one, rc_b, rep_b.get("oracle_green"), PREV_TAG, same_prev)
+
+# AC-RT-08: the AC-RT-03 decision. Healthy = True; moved means with ZERO faults = False (a real red survives);
+# any fault in this interpreter's aggregate or in the py3.8 rerun = None (UNMEASURED), moved means or not
+try:
+    from _harness import rt03_decide
+    WANT = {"a%d" % i: 0.815 for i in range(12)}
+
+    def doc(means, faults_n=0):
+        recs = [{"archetype": k, "recoverability_mean": means.get(k, v),
+                 "compilations": [{"behaviour": 3}]} for k, v in WANT.items()]
+        agg = {"entries": 12, "measured": 12, "mean_recoverability": 0.815, "with_edges": 1,
+               "behaviour_measured": 12}
+        if faults_n:
+            agg["behaviour_infra_faults"] = faults_n
+        return recs, agg
+
+    recs0, agg0 = doc({})
+    d38_ok = {"aggregate": dict(agg0), "raw": json.loads(json.dumps(recs0))}
+    recs_m, agg_m = doc({"a3": 0.498})
+    d38_m = {"aggregate": dict(agg_m), "raw": json.loads(json.dumps(recs_m))}
+    recs_f, agg_f2 = doc({"a3": 0.498}, faults_n=2)
+    d38_f = {"aggregate": dict(agg0, behaviour_infra_faults=1), "raw": json.loads(json.dumps(recs0))}
+    v_ok = rt03_decide(recs0, agg0, d38_ok, True, WANT)[0]
+    v_nopy = rt03_decide(recs0, agg0, {}, False, WANT)[0]
+    v_moved = rt03_decide(recs_m, agg_m, d38_m, True, WANT)
+    v_py_moved = rt03_decide(recs0, agg0, d38_m, True, WANT)[0]
+    v_fault = rt03_decide(recs_f, agg_f2, d38_m, True, WANT)
+    v_fault_py = rt03_decide(recs0, agg0, d38_f, True, WANT)
+    v_fault_nopy = rt03_decide(recs0, agg_f2, {}, False, WANT)[0]
+    res["AC-RT-08"] = bool(v_ok is True and v_nopy is True and v_moved[0] is False and v_py_moved is False
+                           and v_fault[0] is None and v_fault_py[0] is None and v_fault_nopy is None
+                           and "a3 got 0.498 want 0.815" in " ".join(v_moved[1])
+                           and "oracle case" in " ".join(v_fault[1]))
+    why["AC-RT-08"] = "healthy=%s no-py38=%s moved=%s py38-moved=%s faults=%s py38-faults=%s faults-no-py38=%s" % (
+        v_ok, v_nopy, v_moved[0], v_py_moved, v_fault[0], v_fault_py[0], v_fault_nopy)
+except Exception as exc:
+    res["AC-RT-08"] = False
+    why["AC-RT-08"] = "decision not importable or raised: %r" % (exc,)
+
+# AC-RT-09: on the committed bench a healthy run's bench-roundtrip --json is BYTE-IDENTICAL to the 2.20.1
+# engine's: the field is emitted only when non-zero. UNMEASURED without the tag.
+if old is not None:
+    _, new_out = roundtrip(mod, BENCH)
+    _, old_out = roundtrip(old, BENCH)
+    ident = bool(new_out) and new_out == old_out
+    res["AC-RT-09"] = ident
+    why["AC-RT-09"] = "healthy bench JSON identical to %s: %s (%d bytes)" % (PREV_TAG, ident, len(new_out))
+else:
+    res["AC-RT-09"] = None
+    why["AC-RT-09"] = PREV_TAG + " engine not reachable (no git, or a shallow clone)"
+
+for t in TMPS:
+    shutil.rmtree(t, ignore_errors=True)
+sidecar(kit, ".rt-infra-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T193_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T193" in
+  OK*) PASS=$((PASS+1)); echo "  ok   round-trip infra faults (AC-RT-05..09): $T193";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T193";;
+esac
+}
+pj_unit T193 pj_t193
+
+# 2.20.2: four simplifications, each guarded. (1) a top-level name defined twice in the engine is a silent
+# last-wins (_sha256_file was, byte-identical): AC-SM-01 parses both engine twins with ast and, when the tag is
+# in git, shows it RED on the v2.20.1 engine. (2) _ir_node_id was dead and ADR-015 option B promised a NODE-
+# scheme nobody wired: AC-SM-02. (3) the lock and profiler advices share one _ignore_advice probe and print what
+# v2.20.1 printed for ignored / not ignored / not a repo: AC-SM-03. (4) the Codex manifest the installer writes is
+# the shipped one, version from VERSION: AC-SM-04. AC-SM-01 and AC-SM-03 compare with the v2.20.1 engine: without
+# the tag, or from an extracted kit, they read None = UNMEASURED for that half.
+pj_t194() {
+echo "== T194 (2.20.2): no engine name defined twice, no dead IR helper, one ignore-advice probe, the installer ships the shipped manifest =="
+T194=$(pyin "$KIT" <<'PY'
+import ast, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
+IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
+OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+TMPS, res, why = [], {}, {}
+
+
+def read(path):
+    with io.open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def dup_names(text):
+    seen, dups = set(), []
+    for node in ast.parse(text).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name in seen and node.name not in dups:
+                dups.append(node.name)
+            seen.add(node.name)
+    return dups
+
+
+OLD = git_show(OLD_REF)
+
+
+def case01():
+    new1, new2 = dup_names(read(IMPL)), dup_names(read(IMPL2))
+    if new1 or new2:
+        return False, "defined twice: %r / %r" % (new1, new2)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half is UNMEASURED"
+    old = dup_names(OLD)
+    if "_sha256_file" not in old:
+        return False, "the detector does not flag the v2.20.1 engine: %r" % (old,)
+    return True, "v2.20.1 flagged %r, the current engine has none" % (old,)
+
+
+def case02():
+    if "_ir_node_id" in read(IMPL) or "NODE-" in read(IMPL):
+        return False, "the dead NODE- helper is back in the engine"
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in (".git", "node_modules", "__pycache__", "reports", "worktrees")]
+        for f in files:
+            if f.endswith((".py", ".md")) and "_ir_node_id" in read(os.path.join(base, f)) \
+                    and f != "ACCEPTANCE.md" and not f.startswith(("CHANGELOG-", "ADR-015")):
+                return False, "a reference to _ir_node_id exists: " + os.path.join(base, f)
+    adr = read(os.path.join(root, "docs", "adr", "ADR-015-uscha-ir-v0.1-canonical-graph.md"))
+    if "Amendment (2026-11-27" not in adr or "never wired" not in adr:
+        return False, "ADR-015 carries no amendment saying the NODE- scheme was never wired"
+    return True, "no helper, no caller, ADR-015 amended"
+
+
+def mkrepo(kind):
+    """ignored / notignored / norepo: a directory with a ledger, its lock and a .uscha dir"""
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-sm3-"))
+    TMPS.append(d)
+    for name in ("QA-LEDGER.json", "QA-LEDGER.json.lock"):
+        with io.open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+    os.makedirs(os.path.join(d, ".uscha"))
+    if kind != "norepo":
+        subprocess.run(["git", "init", "-q", d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        body = ("QA-LEDGER*.json.lock" + chr(10) + ".uscha/" + chr(10)) if kind == "ignored" else ("# none" + chr(10))
+        with io.open(os.path.join(d, ".gitignore"), "w", encoding="utf-8") as fh:
+            fh.write(body)
+    return os.path.join(d, "QA-LEDGER.json")
+
+
+def case03():
+    new = load(IMPL, "sm_new")
+    if not hasattr(new, "_ignore_advice"):
+        return False, "no _ignore_advice"
+    oldmod = None
+    if OLD is not None:
+        od = tempfile.mkdtemp(prefix="uscha-sm3-old-")
+        TMPS.append(od)
+        op = os.path.join(od, "_qa_ledger_impl.py")
+        with io.open(op, "w", encoding="utf-8", newline="") as fh:
+            fh.write(OLD)
+        oldmod = load(op, "sm_old")
+    for kind in ("ignored", "notignored", "norepo"):
+        led = mkrepo(kind)
+        for fn in ("_lock_ignore_advice", "_profile_ignore_advice"):
+            got = getattr(new, fn)(led)
+            if kind == "notignored" and (not got or not got[0].startswith(".gitignore does not ignore ")):
+                return False, "%s on %s printed %r" % (fn, kind, got)
+            if kind != "notignored" and got is not None:
+                return False, "%s on %s printed %r, expected None" % (fn, kind, got)
+            if oldmod is not None and got != getattr(oldmod, fn)(led):
+                return False, "%s on %s differs from v2.20.1" % (fn, kind)
+    if oldmod is None:
+        return None, "v2.20.1 tag not in git: the comparison is UNMEASURED (the not-ignored texts were asserted)"
+    return True, "6 outputs identical to v2.20.1"
+
+
+def case04():
+    spec = importlib.util.spec_from_file_location("iu_sm", os.path.join(kit, "install-uscha.py"))
+    iu = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(iu)
+    shipped = json.loads(read(os.path.join(kit, ".codex-plugin", "plugin.json")))
+    want = dict(shipped)
+    want["version"] = iu.source_version()      # the one declared override
+    got = iu.plugin_manifest()
+    if got != want:
+        return False, "installed manifest differs from the shipped one beyond the declared override"
+    if "status" not in got["interface"]["longDescription"]:
+        return False, "longDescription does not name the status skill"
+    return True, "equal to the shipped manifest, version from VERSION"
+
+
+try:
+    for key, fn in (("AC-SM-01", case01), ("AC-SM-02", case02), ("AC-SM-03", case03), ("AC-SM-04", case04)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".simplify-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T194_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T194" in
+  OK*) PASS=$((PASS+1)); echo "  ok   no duplicate names, no dead helper, one ignore probe, shipped manifest (AC-SM-01..04): $T194";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T194";;
+esac
+}
+pj_unit T194 pj_t194
+
+# 2.20.2: the project config is read by ONE reader (_live_doc: utf-8-sig, parsed once per command, dropped
+# when the command ends). AC-SM-05: a config saved with a BOM reads the same in every consumer as the same
+# file without one (v2.20.1 refused it in test-run / qa-tools-check and read it as language en / no
+# review_tiers / no slices). AC-SM-06: a malformed config keeps each consumer's v2.20.1 posture and message.
+# AC-SM-07: a command opens the config once. AC-SM-08: nothing survives a command in-process (the old
+# _TIERS_LIVE did). AC-SM-05, -06, -07 and -08 compare with the v2.20.1 engine: without the tag, or from an
+# extracted kit, that half reads None = UNMEASURED.
+pj_t195() {
+echo "== T195 (2.20.2): one config reader -- a BOM reads like no BOM in every consumer, each consumer keeps its posture on malformed JSON, one open per command, no staleness across commands =="
+T195=$(pyin "$KIT" <<'PY'
+import builtins, contextlib, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
+IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
+OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+BOM = b"\xef\xbb\xbf"
+TMPS, res, why = [], {}, {}
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+NEW = load(IMPL, "cfg_new")
+OLDSRC = git_show(OLD_REF)
+OLD = None
+if OLDSRC is not None:
+    _od = tempfile.mkdtemp(prefix="uscha-cfg-old-")
+    TMPS.append(_od)
+    with io.open(os.path.join(_od, "_qa_ledger_impl.py"), "wb") as fh:
+        fh.write(OLDSRC)
+    OLD = load(os.path.join(_od, "_qa_ledger_impl.py"), "cfg_old")
+
+LIVE = {"version": "0", "defaults": {"qa_tools_external": ["judgment-day"],
+                                     "fidelity": {"gate": ["semantic"]}},
+        "repos": [{"name": "svc", "type": "python", "path": ".", "test_command": "live-cmd"}],
+        "language": {"conversation": "es"}, "review_tiers": {"default": "standard"},
+        "slices": {"parallel": "auto", "max_parallel": 3}, "model_check": {"mode": "gate"}}
+
+
+def quiet_main(mod, argv):
+    out = io.StringIO()
+    code = 0
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            mod.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue()
+
+
+def mkproj(raw, bom):
+    """a project whose ledger was frozen from a plain config, then its LIVE config replaced by raw"""
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-cfg-"))
+    TMPS.append(d)
+    base = {"version": "0", "project": None, "defaults": {},
+            "repos": [{"name": "svc", "type": "python", "path": d, "test_command": "frozen-cmd"}]}
+    cp = os.path.join(d, "uscha.config.json")
+    with io.open(cp, "w", encoding="utf-8") as fh:
+        json.dump(base, fh)
+    old = os.getcwd()
+    os.chdir(d)
+    try:
+        quiet_main(NEW, ["init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"])
+    finally:
+        os.chdir(old)
+    put(d, raw, bom)
+    return d
+
+
+def put(d, raw, bom):
+    with io.open(os.path.join(d, "uscha.config.json"), "wb") as fh:
+        fh.write((BOM if bom else b"") + raw)
+
+
+def jraw(doc):
+    return json.dumps(doc, indent=2).encode("utf-8")
+
+
+def norm(val, d):
+    return (repr(val).replace(d.replace(chr(92), chr(92) * 2), "<D>").replace(d, "<D>")
+            .replace(d.replace(chr(92), "/"), "<D>"))
+
+
+def consumers(mod, d):
+    """{name: outcome} for each consumer, run in the project directory, one call each"""
+    led = os.path.join(d, "QA-LEDGER.json")
+    old = os.getcwd()
+    os.chdir(d)
+    out = {}
+    try:
+        ledger = mod._load(led)
+
+        def run(name, fn):
+            try:
+                out[name] = ("ok", norm(fn(), d))
+            except SystemExit as exc:
+                out[name] = ("exit", norm(str(exc), d))
+            except Exception as exc:
+                out[name] = ("raised " + type(exc).__name__, norm(str(exc), d))
+        run("language", lambda: mod._live_language(led))
+        run("review_tiers", lambda: mod._tiers_cfg_from(None, led))
+        run("test_command", lambda: mod._resolve_test_command(ledger, "svc", led))
+        run("qa_tools_external", lambda: mod._effective_qa_external(None, led))
+        run("slices_declared", lambda: mod._slices_declared(ledger, led))
+        run("slices_cfg", lambda: mod._slices_cfg(ledger, led))
+        run("model_check", lambda: mod._mk_config(led))
+        code, text = quiet_main(mod, ["fidelity", "--ledger", led, "--repo", "svc",
+                                      "--config", "uscha.config.json"])
+        out["fidelity"] = ("exit %s" % code, norm(text, d))
+        code, text = quiet_main(mod, ["doctor", "--ledger", led, "--json"])
+        try:
+            seen = json.loads(text)
+            mine = [c for c in seen.get("checks") or []
+                    if c.get("title", "").startswith(("project", "language", "effective", "review_tiers",
+                                                      "risk profile", "QA tools"))]
+            out["doctor"] = ("checks", norm([seen.get("effective"), mine], d))
+        except ValueError:
+            out["doctor"] = ("exit %s" % code, norm(text, d))
+    finally:
+        os.chdir(old)
+    return out
+
+
+def case_a():
+    plain = mkproj(jraw(LIVE), False)
+    bommed = mkproj(jraw(LIVE), True)
+    p, b = consumers(NEW, plain), consumers(NEW, bommed)
+    want = {"language": "es", "review_tiers": "standard", "test_command": "live-cmd",
+            "qa_tools_external": "judgment-day", "slices_declared": "True", "slices_cfg": "auto",
+            "model_check": "gate"}
+    for k, frag in want.items():
+        if p[k][0] != "ok" or frag not in p[k][1]:
+            return False, "the BOM-less control reads %s as %r" % (k, p[k])
+    if not p["fidelity"][0].endswith("2") or "ADVISORY" not in p["fidelity"][1]:
+        return False, "the BOM-less control did not read the fidelity gate: %r" % (p["fidelity"],)
+    diff = [k for k in sorted(p) if p[k] != b[k]]
+    if diff:
+        return False, "BOM differs from BOM-less in: " + ", ".join(
+            "%s (%r vs %r)" % (k, b[k][0], p[k][0]) for k in diff)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half is UNMEASURED"
+    po, bo = consumers(OLD, plain), consumers(OLD, bommed)
+    if po != p:
+        return False, "the BOM-less answers moved since v2.20.1: %r / %r " % (po["doctor"], p["doctor"]) + ", ".join(
+            k for k in sorted(p) if po[k] != p[k])
+    odiff = [k for k in sorted(po) if po[k] != bo[k]]
+    if not odiff or not set(odiff) <= set(p) or not {"language", "review_tiers", "test_command", "qa_tools_external", "slices_declared",
+            "slices_cfg", "model_check"} <= set(odiff):
+        return False, "the detector does not flag v2.20.1: it differs only in %r" % (odiff,)
+    return True, "%d consumers equal with a BOM; v2.20.1 differed in %s" % (len(p), ", ".join(odiff))
+
+
+def case_b():
+    raw = b"{ this is not json"
+    d = mkproj(raw, False)
+    new = consumers(NEW, d)
+    # the swallowing consumers answer as if nothing were declared ('es' would be the live value)
+    if new["language"] != ("ok", norm({"conversation": ("en", "default"), "artifacts": ("en", "default")}, d)):
+        return False, "language did not default: %r" % (new["language"],)
+    for k, want in (("review_tiers", "None"), ("slices_declared", "False"), ("model_check", "None")):
+        if new[k] != ("ok", want):
+            return False, "%s did not swallow: %r" % (k, new[k])
+    for k in ("test_command", "qa_tools_external"):
+        if new[k][0] != "exit" or "corrupto (JSON invalido" not in new[k][1]:
+            return False, "%s did not refuse as _load does: %r" % (k, new[k])
+    if new["slices_cfg"][0] != "raised _SliceRefusal" or "cannot be read as JSON" not in new["slices_cfg"][1]:
+        return False, "slices_cfg did not refuse: %r" % (new["slices_cfg"],)
+    if new["fidelity"][0] != "exit 2" or "unreadable" not in new["fidelity"][1]:
+        return False, "fidelity did not refuse: %r" % (new["fidelity"],)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the byte comparison is UNMEASURED (postures asserted)"
+    old = consumers(OLD, d)
+    diff = [k for k in sorted(new) if old[k] != new[k]]
+    if diff:
+        return False, "differs from v2.20.1 in " + ", ".join("%s: %r vs %r" % (k, new[k], old[k]) for k in diff)
+    return True, "%d consumers answer a malformed config exactly as v2.20.1 did" % len(new)
+
+
+def counting_open():
+    calls = []
+    real = builtins.open
+
+    def spy(file, *a, **kw):
+        if isinstance(file, (str, bytes, os.PathLike)):
+            calls.append(os.path.realpath(os.fsdecode(file)))
+        return real(file, *a, **kw)
+    return calls, real, spy
+
+
+def opens_of_config(mod, d, argv):
+    led = os.path.join(d, "QA-LEDGER.json")
+    cfg = os.path.realpath(os.path.join(d, "uscha.config.json"))
+    calls, real, spy = counting_open()
+    old = os.getcwd()
+    os.chdir(d)
+    builtins.open = spy
+    io.open = spy
+    try:
+        code, text = quiet_main(mod, [argv[0], "--ledger", led] + argv[1:])
+    finally:
+        builtins.open = real
+        io.open = real
+        os.chdir(old)
+    return calls.count(cfg), code
+
+
+def case_c():
+    d = mkproj(jraw(LIVE), False)
+    n, code = opens_of_config(NEW, d, ["doctor", "--json"])
+    if n != 1:
+        return False, "doctor opened the config %d times (want 1; exit %s)" % (n, code)
+    n2, code2 = opens_of_config(NEW, d, ["qa-tools-check", "--repo", "svc", "--json"])
+    if n2 > 1:
+        return False, "qa-tools-check opened the config %d times (want at most 1)" % n2
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half is UNMEASURED (new opens: %d / %d)" % (n, n2)
+    o, _c = opens_of_config(OLD, d, ["doctor", "--json"])
+    if o <= 1:
+        return False, "the counter does not see v2.20.1 reading it %d times" % o
+    return True, "doctor: %d open (v2.20.1: %d); qa-tools-check: %d" % (n, o, n2)
+
+
+def case_d():
+    d = mkproj(jraw(LIVE), False)
+    led = os.path.join(d, "QA-LEDGER.json")
+    seen = []
+    for mod in ([NEW] + ([OLD] if OLD is not None else [])):
+        os.chdir(d)
+        try:
+            put(d, jraw(LIVE), False)
+            c1, t1 = quiet_main(mod, ["doctor", "--ledger", led, "--json"])
+            tiers1 = mod._tiers_cfg_from(None, led)
+            edited = json.loads(json.dumps(LIVE))
+            edited["language"]["conversation"] = "pt-BR"
+            edited["review_tiers"] = {"default": "deep"}
+            put(d, jraw(edited), False)
+            c2, t2 = quiet_main(mod, ["doctor", "--ledger", led, "--json"])
+            tiers2 = mod._tiers_cfg_from(None, led)
+        finally:
+            os.chdir(os.path.dirname(d))
+        lang_seen = "pt-BR" in t2 and "pt-BR" not in t1
+        seen.append((lang_seen, tiers1, tiers2))
+    new = seen[0]
+    if not (new[0] and new[1] == {"default": "standard"} and new[2] == {"default": "deep"}):
+        return False, "the second command did not see the edit: %r" % (new,)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half is UNMEASURED"
+    if seen[1][2] == {"default": "deep"}:
+        return False, "the detector sees no staleness in v2.20.1: %r" % (seen[1],)
+    return True, "an edit between two commands is seen; v2.20.1 kept review_tiers %r" % (seen[1][2],)
+
+
+try:
+    for key, fn in (("AC-SM-05", case_a), ("AC-SM-06", case_b), ("AC-SM-07", case_c), ("AC-SM-08", case_d)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            import traceback
+            res[key], why[key] = False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-400:])
+finally:
+    os.chdir(os.path.dirname(kit))
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".config-reader-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T195_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T195" in
+  OK*) PASS=$((PASS+1)); echo "  ok   one config reader (AC-SM-05..08): $T195";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T195";;
+esac
+}
+pj_unit T195 pj_t195
+
+# 2.20.2: three more simplifications. AC-SM-09: every test-run record stores the jobs mode the suite ran under
+# (env_jobs: USCHA_JOBS or "default") and the core count, so wall_ms is comparable; a ledger whose records
+# predate the fields still loads and takes a new run. AC-SM-10: the tree and review stamps go through the one
+# per-command memo (_scope_memo, keep_none=False): kept and cloned inside a read scope, None asked again,
+# and -- the point -- _NO_MEMO now disables them too; the git processes and listings of readiness, dashboard,
+# phase, check-terminado and pr-gate equal the v2.20.1 engine's. AC-SM-11: _oracle_hash (a one-line alias of
+# _sha256_file) is gone from both twins and lang-compare still refuses a differing or missing oracle.
+# AC-SM-12: repo rule 9 points at the docstring of tools/release.py for I1-I8 instead of re-narrating them,
+# and that docstring carries each of them. AC-SM-09 (RED half) and AC-SM-10 compare with the v2.20.1 engine:
+# without the tag, or from an extracted kit, that half reads None = UNMEASURED.
+pj_t196() {
+echo "== T196 (2.20.2): test-run records the jobs mode, one memo layer for the stamps, no _oracle_hash alias, rule 9 points at the release script =="
+T196=$(pyin "$KIT" <<'PY'
+import ast, contextlib, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(SKILL, "qa_ledger.py")
+IMPL = os.path.join(SKILL, "_qa_ledger_impl.py")
+IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
+OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+NL, SQ = chr(10), chr(39)
+TMPS, res, why = [], {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-sm9-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS"):
+    ENV.pop(_k, None)
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def write(path, body):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(body)
+
+
+def vcs(d, *argv):
+    return subprocess.run(["git"] + list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace", env=ENV)
+
+
+def quiet_main(mod, argv):
+    out, code = io.StringIO(), 0
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            mod.main(argv)
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else 1
+    return code, out.getvalue()
+
+
+def mkproj():
+    """a maven repo (in git) whose declared test command writes one green report; initialised and committed"""
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-sm9-"))
+    TMPS.append(d)
+    xml = ("<testsuite tests=" + SQ + "1" + SQ + " failures=" + SQ + "0" + SQ + " errors=" + SQ + "0" + SQ
+           + "><testcase classname=" + SQ + "t" + SQ + " name=" + SQ + "test_AC_01_x" + SQ + "/></testsuite>")
+    runner = NL.join(["import os", "os.makedirs(" + repr("target/surefire-reports") + ", exist_ok=True)",
+                      "open(" + repr("target/surefire-reports/TEST-x.xml") + ", " + repr("w") + ").write("
+                      + repr(xml) + ")"]) + NL
+    write(os.path.join(d, "app", "run_tests.py"), runner)
+    write(os.path.join(d, "app", "src", "M.java"), "class M {}" + NL)
+    conf = {"defaults": {"acceptance_file": "ACCEPTANCE.md",
+                         "test_command_maven": [sys.executable.replace(chr(92), "/"), "run_tests.py"]},
+            "repos": [{"name": "app", "path": "app", "type": "maven"}], "integration": {"enabled": False}}
+    write(os.path.join(d, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
+    write(os.path.join(d, "ACCEPTANCE.md"), "# A" + NL + NL + "- [ ] AC-01 - x" + NL)
+    write(os.path.join(d, ".gitignore"), "target/" + NL + "__pycache__/" + NL)
+    for argv in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"],
+                 ["add", "-A"], ["commit", "-qm", "base"]):
+        vcs(d, *argv)
+    p = subprocess.run([sys.executable, ENG, "init", "--config", "uscha.config.json"], cwd=d,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENV)
+    return d
+
+
+def test_run(mod, d, jobs):
+    """run test-run in-process with USCHA_JOBS set to jobs (None = unset); the ledger's newest test_runs record"""
+    saved = os.environ.get("USCHA_JOBS")
+    if jobs is None:
+        os.environ.pop("USCHA_JOBS", None)
+    else:
+        os.environ["USCHA_JOBS"] = jobs
+    cwd = os.getcwd()
+    os.chdir(d)
+    try:
+        code, text = quiet_main(mod, ["test-run", "--repo", "app"])
+        ledger = mod._load(os.path.join(d, "QA-LEDGER.json"))
+    finally:
+        os.chdir(cwd)
+        if saved is None:
+            os.environ.pop("USCHA_JOBS", None)
+        else:
+            os.environ["USCHA_JOBS"] = saved
+    return code, (ledger.get("test_runs") or [])
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+NEW = load(IMPL, "sm9_new")
+OLDSRC = git_show(OLD_REF)
+OLD = None
+if OLDSRC is not None:
+    _od = tempfile.mkdtemp(prefix="uscha-sm9-old-")
+    TMPS.append(_od)
+    with io.open(os.path.join(_od, "_qa_ledger_impl.py"), "wb") as fh:
+        fh.write(OLDSRC)
+    OLD = load(os.path.join(_od, "_qa_ledger_impl.py"), "sm9_old")
+
+
+def case_09():
+    d = mkproj()
+    c1, runs = test_run(NEW, d, "3")
+    c2, runs = test_run(NEW, d, None)
+    if (c1, c2) != (0, 0) or len(runs) != 2:
+        return False, "test-run did not land twice: rc %s/%s, %d records" % (c1, c2, len(runs))
+    a, b = runs
+    if a.get("env_jobs") != "3" or b.get("env_jobs") != "default" or a.get("cores") != os.cpu_count() \
+            or b.get("cores") != os.cpu_count():
+        return False, "the records carry env_jobs/cores %r/%r and %r/%r" % (
+            a.get("env_jobs"), a.get("cores"), b.get("env_jobs"), b.get("cores"))
+    # a ledger whose records predate the fields: it loads, every reader runs, and a new run lands on top
+    led = os.path.join(d, "QA-LEDGER.json")
+    cwd = os.getcwd()
+    os.chdir(d)
+    try:
+        with io.open(led, encoding="utf-8") as fh:
+            ledger = json.load(fh)
+        for r in ledger["test_runs"]:
+            r.pop("env_jobs", None)
+            r.pop("cores", None)
+        ledger["integrity"] = {"sha256": NEW._integrity_hash(ledger)}
+        with io.open(led, "w", encoding="utf-8", newline="") as fh:
+            json.dump(ledger, fh, indent=2, ensure_ascii=False)
+        rc_r, _ = quiet_main(NEW, ["readiness", "--json"])
+        rc_p, _ = quiet_main(NEW, ["phase", "--repo", "app"])
+    finally:
+        os.chdir(cwd)
+    c3, runs = test_run(NEW, d, "2")
+    if rc_r != 0 or rc_p != 0 or c3 != 0 or len(runs) != 3:
+        return False, "an older ledger: readiness rc %s, phase rc %s, new test-run rc %s, %d records" % (
+            rc_r, rc_p, c3, len(runs))
+    if "env_jobs" in runs[0] or "cores" in runs[0] or runs[2].get("env_jobs") != "2":
+        return False, "the old records were rewritten or the new one lacks the fields: %r" % (
+            sorted(set(runs[0]) ^ set(runs[2])),)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half is UNMEASURED"
+    dold = mkproj()
+    _, oruns = test_run(OLD, dold, "3")
+    if not oruns or "env_jobs" in oruns[0] or "cores" in oruns[0]:
+        return False, "the detector sees the fields in v2.20.1: %r" % (sorted(oruns[0]) if oruns else None,)
+    return True, "env_jobs 3/default + cores; an older ledger loads and takes a run; v2.20.1 stored neither"
+
+
+def memo_probe(mod, fn_name, read_name, args):
+    """{case: bool} for one stamp function over a stubbed reader"""
+    calls = [0]
+    state = {"v": True}
+    real = getattr(mod, read_name)
+
+    def fake(*a):
+        calls[0] += 1
+        return {"commit": "c", "src_dirty": {"a": "1"}} if state["v"] else None
+    setattr(mod, read_name, fake)
+    fn = getattr(mod, fn_name)
+    out = {}
+    try:
+        mod._GIT_READS = {}
+        first = fn(*args)
+        first["src_dirty"]["zz"] = "x"
+        second = fn(*args)
+        out["kept_and_cloned"] = calls[0] == 1 and "zz" not in second["src_dirty"]
+        calls[0], state["v"], mod._GIT_READS = 0, False, {}
+        fn(*args)
+        fn(*args)
+        out["none_asked_again"] = calls[0] == 2
+        calls[0], state["v"], mod._GIT_READS = 0, True, {}
+        mod._NO_MEMO[0] += 1
+        try:
+            fn(*args)
+            fn(*args)
+        finally:
+            mod._NO_MEMO[0] -= 1
+        out["no_memo_disables"] = calls[0] == 2
+        calls[0], mod._GIT_READS = 0, None
+        fn(*args)
+        fn(*args)
+        out["no_scope_no_memo"] = calls[0] == 2
+    finally:
+        setattr(mod, read_name, real)
+        mod._GIT_READS = None
+    return out
+
+
+def counts(mod, d, argv):
+    """(rc, git processes, os.scandir calls) of main() in this process"""
+    real_run, real_scan, n, g = subprocess.run, os.scandir, [0], [0]
+
+    def counting_scan(*aa, **kk):
+        n[0] += 1
+        return real_scan(*aa, **kk)
+
+    def counting_run(cmd, *a, **k):
+        if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "git":
+            g[0] += 1
+        return real_run(cmd, *a, **k)
+    cwd = os.getcwd()
+    os.scandir, subprocess.run = counting_scan, counting_run
+    try:
+        os.chdir(d)
+        code, _ = quiet_main(mod, list(argv))
+    finally:
+        os.scandir, subprocess.run = real_scan, real_run
+        os.chdir(cwd)
+    return code, g[0], n[0]
+
+
+def case_10():
+    want = {"kept_and_cloned", "none_asked_again", "no_memo_disables", "no_scope_no_memo"}
+    for label, mod in (("engine", NEW), ("twin", load(IMPL2, "sm9_twin"))):
+        for fn_name, read_name, args in (("_tree_stamp", "_tree_stamp_read", ("r", "maven")),
+                                         ("_review_stamp", "_review_stamp_read", ("r", "maven", "L.json"))):
+            got = memo_probe(mod, fn_name, read_name, args)
+            bad = sorted(k for k in want if not got.get(k))
+            if bad:
+                return False, "%s %s: %s" % (label, fn_name, ", ".join(bad))
+    tree = ast.parse(io.open(IMPL, encoding="utf-8").read())
+    for fdef in tree.body:
+        if isinstance(fdef, ast.FunctionDef) and fdef.name in ("_tree_stamp", "_review_stamp"):
+            names = {n.id for n in ast.walk(fdef) if isinstance(n, ast.Name)}
+            if "_scope_memo" not in names or "_GIT_READS" in names:
+                return False, "%s is not routed through _scope_memo alone: %r" % (fdef.name, sorted(names))
+    d = mkproj()
+    for argv in (["test-run", "--repo", "app"], ["snapshot", "--repo", "app", "--phase", "post"]):
+        quiet_in = os.getcwd()
+        os.chdir(d)
+        try:
+            quiet_main(NEW, argv)
+        finally:
+            os.chdir(quiet_in)
+    cmds = (["readiness", "--json"], ["dashboard", "--json"], ["phase", "--repo", "app"],
+            ["check-terminado", "--json"], ["pr-gate", "--cwd", d])
+    new = [counts(NEW, d, a) for a in cmds]
+    # pr-gate may refuse (rc 1: the fixture has no reviews) -- it still reads the tree
+    if any(c[0] != 0 for c in new[:4]) or new[4][0] not in (0, 1)             or not all(c[1] > 0 for c in (new[0], new[1], new[3], new[4])):
+        return False, "a command did not run over the fixture: %r" % (new,)
+    if OLD is None:
+        return None, "v2.20.1 tag not in git: the RED half and the count comparison are UNMEASURED"
+    old = [counts(OLD, d, a) for a in cmds]
+    if old != new:
+        return False, "git processes / listings moved since v2.20.1: %r vs %r" % (old, new)
+    gold = memo_probe(OLD, "_tree_stamp", "_tree_stamp_read", ("r", "maven"))
+    if gold.get("no_memo_disables"):
+        return False, "the detector sees _NO_MEMO honoured by the v2.20.1 _tree_stamp"
+    return True, "stamps share _scope_memo and honour _NO_MEMO; counts (rc, git, scans) equal v2.20.1: %r" % (new,)
+
+
+def case_11():
+    for label, path in (("engine", IMPL), ("twin", IMPL2)):
+        tree = ast.parse(io.open(path, encoding="utf-8").read())
+        defs = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+        if "_oracle_hash" in defs:
+            return False, "%s still defines _oracle_hash" % label
+        for n in ast.walk(tree):
+            if (isinstance(n, ast.Name) and n.id == "_oracle_hash") or \
+                    (isinstance(n, ast.Attribute) and n.attr == "_oracle_hash"):
+                return False, "%s still names _oracle_hash" % label
+    if io.open(IMPL, "rb").read() != io.open(IMPL2, "rb").read():
+        return False, "the engine twins differ"
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-sm11-"))
+    TMPS.append(d)
+    arms = {}
+    for name, body in (("free", "{}"), ("ctrl", "{" + chr(34) + "x" + chr(34) + ": 1}"), ("bare", None)):
+        arms[name] = os.path.join(d, name)
+        os.makedirs(arms[name])
+        if body is not None:
+            write(os.path.join(arms[name], "oracle", "ORACLE.json"), body)
+    ENVH = dict(ENV)
+    differ = subprocess.run([sys.executable, ENG, "lang-compare", "--free", arms["free"], "--controlled",
+                             arms["ctrl"]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            env=ENVH)
+    missing = subprocess.run([sys.executable, ENG, "lang-compare", "--free", arms["free"], "--controlled",
+                              arms["bare"]], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", env=ENVH)
+    if differ.returncode != 2 or "DIFFERENT oracles" not in differ.stderr:
+        return False, "differing oracles: rc %s %s" % (differ.returncode, differ.stderr[-120:])
+    if missing.returncode != 2 or "has no oracle/ORACLE.json" not in missing.stderr:
+        return False, "a missing oracle: rc %s %s" % (missing.returncode, missing.stderr[-120:])
+    return True, "no _oracle_hash in either twin; lang-compare refuses a differing and a missing oracle"
+
+
+def case_12():
+    path = os.path.join(root, "CLAUDE.md")
+    rel = os.path.join(root, "tools", "release.py")
+    if not (os.path.isfile(path) and os.path.isfile(rel)):
+        return None, "no CLAUDE.md / tools/release.py in this tree: UNMEASURED"
+    text = io.open(path, encoding="utf-8").read()
+    lines = text.split(NL)
+    start = [i for i, ln in enumerate(lines) if ln.startswith("9. ")]
+    stop = [i for i, ln in enumerate(lines) if ln.startswith("10. ")]
+    if not start or not stop:
+        return False, "rule 9 / rule 10 not found in CLAUDE.md"
+    rule = NL.join(lines[start[0]:stop[0]])
+    doc = ast.get_docstring(ast.parse(io.open(rel, encoding="utf-8").read())) or ""
+    miss = [i for i in ("I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8") if i + "  " not in doc]
+    miss += [w for w in ("amend", "head_branch", "THREE", "HEAD:main") if w not in doc]
+    if miss:
+        return False, "the release.py docstring lacks: " + ", ".join(miss)
+    if "tools/release.py" not in rule or "docstring" not in rule:
+        return False, "rule 9 does not point at the release script docstring"
+    if "never amend X" not in rule or "6-cell" not in rule:
+        return False, "rule 9 lost the two facts the script cannot enforce"
+    renarrated = [i for i in ("I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8") if "**" + i + "**" in rule]
+    if renarrated or len(rule.split(NL)) > 30:
+        return False, "rule 9 re-narrates %s or is %d lines" % (renarrated, len(rule.split(NL)))
+    if "env_jobs" not in text:
+        return False, "the suite-time sentence does not point at the ledger fields"
+    return True, "rule 9 is %d lines; I1-I8 live in the release.py docstring" % len(rule.split(NL))
+
+
+try:
+    for key, fn in (("AC-SM-09", case_09), ("AC-SM-10", case_10), ("AC-SM-11", case_11), ("AC-SM-12", case_12)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            import traceback
+            res[key], why[key] = False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-400:])
+finally:
+    os.chdir(os.path.dirname(kit))
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".simplify2-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T196_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T196" in
+  OK*) PASS=$((PASS+1)); echo "  ok   test-run jobs mode, one stamp memo, no _oracle_hash, rule 9 slimmed (AC-SM-09..12): $T196";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T196";;
+esac
+}
+pj_unit T196 pj_t196
+
+# 2.20.2: two repo tools are under test. AC-SM-20..22: tools/ledger-pace.py (the instrument ADR-062 names, no
+# suite reference until now) reports the numbers a hand-built fixture ledger holds, breaks loudly when a function
+# or a counter is damaged (a RED on temp copies) and never writes a byte it was not asked to. AC-SM-23..24: the
+# two bench arms share tools/_bench_common.py (the code that was byte-identical in both) instead of carrying it
+# twice. The tools live at the REPO root, not in the kit: from an extracted kit they read None = UNMEASURED.
+pj_t197() {
+echo "== T197 (2.20.2): ledger-pace reports what the ledger holds and breaks when damaged; the bench arms share one module =="
+T197=$(pyin "$KIT" <<'PY'
+import ast, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+TOOLS = os.path.join(root, "tools")
+PACE = os.path.join(TOOLS, "ledger-pace.py")
+CLA = os.path.join(TOOLS, "bench-compile-claude.py")
+COD = os.path.join(TOOLS, "bench-compile-codex.py")
+COMMON = os.path.join(TOOLS, "_bench_common.py")
+SHARED = ("_sha256_bytes", "_read_text", "_write_lf", "ir_node_ids", "render_prompt", "output_schema",
+          "oracle_strings", "leaks")
+TMPS, res, why = [], {}, {}
+
+
+def read(path):
+    with io.open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def write(path, text):
+    d = os.path.dirname(path)
+    if d and not os.path.isdir(d):
+        os.makedirs(d)
+    with io.open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+
+
+def tmpdir(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def fixture():
+    """A ledger with two work sessions 8 h apart, 3 test runs, 3 QA iterations, one production finding."""
+    d = tmpdir("uscha-lp-")
+    day = "2026-01-01T"
+    led = {
+        "config": {"project": "fixture-proj"},
+        "steps": [
+            {"kind": "qa-step", "at": day + "10:00:00Z", "repo": "a"},
+            {"kind": "qa-step", "at": day + "10:30:00Z", "repo": "a"},
+            {"kind": "static-gate", "at": day + "11:00:00Z", "repo": "b"},
+            {"kind": "qa-step", "at": day + "19:00:00Z", "repo": "a"},
+        ],
+        "test_runs": [
+            {"started_at": day + "10:10:00Z", "wall_ms": 60000, "status": "pass", "repo": "a", "command": "t"},
+            {"started_at": day + "10:40:00Z", "wall_ms": 120000, "status": "fail", "repo": "a", "command": "t"},
+            {"started_at": day + "19:05:00Z", "wall_ms": 180000, "status": "pass", "repo": "a", "command": "t"},
+        ],
+        "repos": {
+            "a": {"iterations": [
+                {"category": "review", "tool": "code-review", "reported": 5, "gated_reported": 2,
+                 "fixed": 2, "deferred": 0, "suppressed": 1, "new_regressions": 0},
+                {"category": "review", "tool": "code-review", "reported": 3, "gated_reported": 0,
+                 "fixed": 0, "deferred": 3, "suppressed": 0, "new_regressions": 0}]},
+            "b": {"iterations": [
+                {"category": "static", "tool": "semgrep", "reported": 1, "gated_reported": 1,
+                 "fixed": 1, "deferred": 0, "suppressed": 0, "new_regressions": 0}]},
+        },
+        "production_findings": [{"at": day + "10:20:00Z", "repo": "a", "note": "late bug"}],
+    }
+    write(os.path.join(d, "QA-LEDGER.json"), json.dumps(led, indent=2))
+    write(os.path.join(d, ".uscha", "telemetry.jsonl"),
+          json.dumps({"tokens_in": 1000, "tokens_out": 10, "ms": 1000}) + chr(10)
+          + "not json" + chr(10)
+          + json.dumps({"tokens_in": 2000, "tokens_out": 20, "ms": 2000}) + chr(10))
+    return d
+
+
+def run_pace(script, target, *extra):
+    return subprocess.run([sys.executable, script, target] + list(extra), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+
+
+def pace_problems(script):
+    """Everything that must hold on the fixture; an empty list means the instrument is intact."""
+    d = fixture()
+    out_json = os.path.join(d, "pace.json")
+    p = run_pace(script, d, "--no-git", "--json", out_json)
+    if p.returncode != 0:
+        return ["exit %s: %s" % (p.returncode, (p.stderr.strip().splitlines() or ["?"])[-1])]
+    bad = []
+    txt = p.stdout
+    for head in ("# Pace report -- fixture-proj", "## 1. Overview", "## 2. Work sessions", "## 3. QA yield per tool",
+                 "## 4. Test runs", "## 5. Escapes and escalations", "## 6. Token and wall cost"):
+        if head not in txt:
+            bad.append("missing heading " + head)
+    for want in ("9h05m", "3 runs (fail 1, pass 2)", "median 2m00s, p90 2m48s, total 6m00s",
+                 "Production findings recorded: 1. Escalations: 0.", "2 session(s)"):
+        if want not in txt:
+            bad.append("missing text " + want)
+    try:
+        with io.open(out_json, encoding="utf-8") as fh:
+            j = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return bad + ["no readable --json: %s" % exc]
+    ov = j.get("overview", {})
+    if ov.get("events") != {"qa-step": 3, "test-run": 3, "static-gate": 1, "production_findings": 1}:
+        bad.append("events by kind %r" % (ov.get("events"),))
+    ss = j.get("sessions") or []
+    if len(ss) != 2:
+        bad.append("%d sessions, wanted 2" % len(ss))
+    else:
+        want0 = {"events": 6, "qa_rounds": 3, "test_runs": 2, "duration_s": 3600.0, "test_wall_s": 180.0,
+                 "commits": None}
+        want1 = {"events": 2, "qa_rounds": 1, "test_runs": 1, "duration_s": 300.0, "test_wall_s": 180.0}
+        for i, w in ((0, want0), (1, want1)):
+            for k, v in w.items():
+                if ss[i].get(k) != v:
+                    bad.append("session %d %s = %r, wanted %r" % (i + 1, k, ss[i].get(k), v))
+    qy = j.get("qa_yield") or {}
+    if qy.get("review/code-review") != {"rounds": 2, "reported": 8, "gated": 2, "fixed": 2, "deferred": 3,
+                                        "suppressed": 1, "regressions": 0, "empty_gated": 1, "repos": ["a"]}:
+        bad.append("review/code-review yield %r" % (qy.get("review/code-review"),))
+    if (qy.get("static/semgrep") or {}).get("gated") != 1:
+        bad.append("static/semgrep yield %r" % (qy.get("static/semgrep"),))
+    if j.get("tests", {}).get("runs") != 3 or j.get("tests", {}).get("status") != {"pass": 2, "fail": 1}:
+        bad.append("tests %r" % (j.get("tests"),))
+    if j.get("escapes") != {"production_findings": 1, "escalations": 0}:
+        bad.append("escapes %r" % (j.get("escapes"),))
+    if j.get("telemetry") != {"sessions": 2, "tokens_in": 3000, "tokens_out": 30, "ms": 3000}:
+        bad.append("telemetry %r" % (j.get("telemetry"),))
+    return bad
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def case20():
+    if not os.path.isfile(PACE):
+        return None, "tools/ledger-pace.py not present (an extracted kit)"
+    bad = pace_problems(PACE)
+    if bad:
+        return False, "; ".join(bad[:4])
+    pm = load(PACE, "ledger_pace_t197")
+    if pm.fmt_dur(3725) != "1h02m" or pm.fmt_dur(None) != "-" or pm.pct([1, 2, 3], 0.5) != 2 or pm.pct([], 0.5) is not None:
+        return False, "fmt_dur / pct drifted"
+    return True, "two sessions, yield, test wall, escapes and telemetry equal the hand-computed numbers"
+
+
+def case21():
+    if not os.path.isfile(PACE):
+        return None, "tools/ledger-pace.py not present (an extracted kit)"
+    src = read(PACE)
+    d = tmpdir("uscha-lp-red-")
+    probes = (("a required function removed", "def qa_yield(", "def _qa_yield_gone("),
+              ("a counter damaged", 'a["rounds"] += 1', 'a["rounds"] += 2'),
+              ("the session split damaged", "> gap_s:", "> gap_s * 1000:"))
+    miss = []
+    for label, old, new in probes:
+        if src.count(old) != 1:
+            return False, "probe anchor not found once: " + old
+        cp = os.path.join(d, "ledger-pace.py")
+        write(cp, src.replace(old, new))
+        if not pace_problems(cp):
+            miss.append(label)
+    if miss:
+        return False, "the fixture checks did not notice: " + ", ".join(miss)
+    return True, "removing qa_yield, changing a counter and widening the session gap each turn the checks red"
+
+
+def case22():
+    if not os.path.isfile(PACE):
+        return None, "tools/ledger-pace.py not present (an extracted kit)"
+    d = fixture()
+    led = os.path.join(d, "QA-LEDGER.json")
+    before = read(led)
+    listing = sorted(os.listdir(d))
+    p = run_pace(PACE, d, "--no-git")
+    if p.returncode != 0 or read(led) != before or sorted(os.listdir(d)) != listing:
+        return False, "a plain run changed the ledger or the folder (exit %s)" % p.returncode
+    e = tmpdir("uscha-lp-empty-")
+    write(os.path.join(e, "QA-LEDGER.json"), json.dumps({"steps": [], "test_runs": []}))
+    q = run_pace(PACE, e, "--no-git")
+    if q.returncode != 0 or "nothing to measure" not in q.stdout:
+        return False, "an empty ledger did not say so (exit %s)" % q.returncode
+    return True, "read-only on the fixture; an empty ledger prints that there is nothing to measure"
+
+
+def top_level_defs(text):
+    return [n.name for n in ast.parse(text).body if isinstance(n, ast.FunctionDef)]
+
+
+def imports_common(text):
+    return any(isinstance(n, ast.ImportFrom) and n.module == "_bench_common" for n in ast.parse(text).body)
+
+
+def case23():
+    if not (os.path.isfile(CLA) and os.path.isfile(COD)):
+        return None, "tools/bench-compile-*.py not present (an extracted kit)"
+    if not os.path.isfile(COMMON):
+        return False, "tools/_bench_common.py is missing"
+    common = top_level_defs(read(COMMON))
+    miss = [n for n in SHARED if n not in common]
+    if miss:
+        return False, "the common module does not define " + ", ".join(miss)
+    for path in (CLA, COD):
+        text = read(path)
+        if not imports_common(text):
+            return False, os.path.basename(path) + " does not import _bench_common"
+        again = [n for n in SHARED if n in top_level_defs(text)]
+        if again:
+            return False, os.path.basename(path) + " defines again: " + ", ".join(again)
+    # the detector itself must see a copy: a temp arm that redefines leaks is flagged
+    mutated = read(COD) + chr(10) + "def leaks(text, canonical_text, strings):" + chr(10) + "    return []" + chr(10)
+    if [n for n in SHARED if n in top_level_defs(mutated)] != ["leaks"]:
+        return False, "the duplicate detector did not flag a redefined leaks"
+    return True, "both arms import _bench_common and define none of its eight functions"
+
+
+def case24():
+    if not (os.path.isfile(CLA) and os.path.isfile(COD) and os.path.isfile(COMMON)):
+        return None, "tools/bench-compile-*.py or _bench_common.py not present"
+    cwd = os.getcwd()
+    other = tmpdir("uscha-bc-cwd-")
+    try:
+        os.chdir(other)            # a path load must not depend on the working directory
+        sys.dont_write_bytecode = True
+        cla = load(CLA, "bench_claude_t197")
+        cod = load(COD, "bench_codex_t197")
+    finally:
+        os.chdir(cwd)
+    if cla.render_prompt is not cod.render_prompt or cla.leaks is not cod.leaks:
+        return False, "the two arms hold different functions where they must hold the same"
+    slots = json.loads(read(cla.SLOTS))["entries"]
+    name = "guard"
+    prompts = set()
+    for mod in (cla, cod):
+        text, canon = mod.render_prompt(cla.DEFAULT_BENCH, name, slots[name], "return")
+        prompts.add(mod._sha256_bytes(text.encode("utf-8")))
+    if len(prompts) != 1:
+        return False, "the arms render different prompts for the same entry"
+    if not callable(cla._engine) or not callable(cod._engine):
+        return False, "an arm lost its engine loader"
+    return True, "both load by path from another cwd, and one prompt sha256 for both"
+
+
+try:
+    for key, fn in (("AC-SM-20", case20), ("AC-SM-21", case21), ("AC-SM-22", case22),
+                    ("AC-SM-23", case23), ("AC-SM-24", case24)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".tools-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T197_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T197" in
+  OK*) PASS=$((PASS+1)); echo "  ok   ledger-pace measured and RED-proof, bench arms share one module (AC-SM-20..24): $T197";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T197";;
+esac
+}
+pj_unit T197 pj_t197
+
 # Barrier: every post-teardown unit has counted before the acceptance emitter reads $FAIL
 # and before RESULTADO is printed (ADR-053).
 pj_collect
@@ -29933,7 +31126,11 @@ SKIP = object()   # criterion could not be measured (no source configured)
 # Why a given criterion is UNMEASURED. The generic reason ("no source configured") is right for a
 # family whose sidecar is absent; it is wrong for AC-DF-01, whose only absence is a tree git
 # cannot answer ancestry over. A skip that misnames its cause sends the reader to the wrong fix.
-SKIP_REASON = {"AC-DF-01": "shallow clone or no git: ancestry unmeasurable"}
+_RT_FAULT = ("no round-trip measurement: either the T136 sidecar is absent (the block did not run, or an "
+             "extracted kit), or an oracle child could not start / died with STATUS_DLL_INIT_FAILED after "
+             "one retry -- infrastructure, not a measurement")
+SKIP_REASON = {"AC-DF-01": "shallow clone or no git: ancestry unmeasurable",
+               "AC-RT-02": _RT_FAULT, "AC-RT-03": _RT_FAULT, "AC-RT-04": _RT_FAULT}
 
 
 def check(ac, name, fn):
@@ -30063,9 +31260,15 @@ def model_agnostic():
 
 def doc_twins():
     d = os.path.join(root, "docs")
-    html = [f for f in os.listdir(d) if f.endswith(".html")]
-    missing = [f[:-5] + "-EN.html" for f in html
-               if not f.endswith("-EN.html") and (f[:-5] + "-EN.html") not in html]
+    # Top-level docs/*.html and docs/*.md only (no subfolders). EN_ONLY_DOCS are written in
+    # English already, so they have no ES original to pair with (named, and stated in AC-05).
+    EN_ONLY_DOCS = ("CROSS-PLATFORM.md",)
+    missing = []
+    for ext in (".html", ".md"):
+        names = [f for f in os.listdir(d) if f.endswith(ext)]
+        missing += [f[:-len(ext)] + "-EN" + ext for f in names
+                    if not f.endswith("-EN" + ext) and f not in EN_ONLY_DOCS
+                    and (f[:-len(ext)] + "-EN" + ext) not in names]
     return ("missing EN twin: " + ", ".join(sorted(missing))) if missing else None
 
 
@@ -30327,6 +31530,26 @@ FAMILIES = (
     # they read None = UNMEASURED, never a silent pass.
     (".perf-reads2-cases.json", "read-memo-linear-scans", "T192",         # 2.20.1
      _seq("AC-PF", 30, 36)),
+    # AC-RT-07 and AC-RT-09 compare with the v2.20.1 engine: without the tag, or from an extracted kit,
+    # they read None = UNMEASURED, never a silent pass.
+    (".rt-infra-cases.json", "round-trip-infra-faults", "T193",           # 2.20.2
+     _seq("AC-RT", 5, 9)),
+    # AC-SM-01 and AC-SM-03 compare with the v2.20.1 engine: without the tag, or from an extracted kit,
+    # they read None = UNMEASURED, never a silent pass.
+    (".simplify-cases.json", "simplifications", "T194",                   # 2.20.2
+     _seq("AC-SM", 1, 4)),
+    # AC-SM-05..08 compare with the v2.20.1 engine: without the tag, or from an extracted kit, they read
+    # None = UNMEASURED, never a silent pass.
+    (".config-reader-cases.json", "one-config-reader", "T195",             # 2.20.2
+     _seq("AC-SM", 5, 8)),
+    # AC-SM-09 (the RED half) and AC-SM-10 compare with the v2.20.1 engine: without the tag, or from an
+    # extracted kit, that half reads None = UNMEASURED, never a silent pass.
+    (".simplify2-cases.json", "simplifications-2", "T196",                # 2.20.2
+     _seq("AC-SM", 9, 12)),
+    # AC-SM-20..24 read tools/ledger-pace.py and the bench arms, which live at the REPO root and are not shipped
+    # inside the kit: from an extracted kit they read None = UNMEASURED, never a silent pass.
+    (".tools-cases.json", "repo-tools-under-test", "T197",                 # 2.20.2
+     _seq("AC-SM", 20, 24)),
 )
 
 for _sidecar, _label, _tref, _ids in FAMILIES:

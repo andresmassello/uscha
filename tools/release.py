@@ -11,6 +11,10 @@ Six steps. Every refusal names the invariant it protects and exits non-zero:
 
     I1  the branch is ahead of origin/main only, with no merge in progress and no
         unmerged paths -- X can be a fast-forward, so nothing has to be rebased first
+        (a DIRTY tree is not refused: it is what X commits, and the plan prints the staged list
+        before anything is committed; a local tag that is a different object than origin's but
+        names the SAME commit is re-pointed to origin's and said aloud, one naming a DIFFERENT
+        commit is refused, never moved)
     I2  the human wrote uscha-kit/CHANGELOG-<X.Y.Z>.md, it still carries the placeholder line,
         and v<X.Y.Z> is not already tagged
     I3  the six version surfaces move together (exactly one hit per file), the SKILL.md
@@ -28,7 +32,12 @@ Six steps. Every refusal names the invariant it protects and exits non-zero:
     I7  check-terminado prints SEALED at X+1
     I8  the tag is created only on X+1, right after the push; publish.yml waits for the tag's
         own six-cell smoke run and refuses on red, so a red tag is a wait, never a publish
-        (--wait-ci also polls the branch push's run before tagging: opt-in, off by default)
+        (a branch push runs THREE smoke cells, ubuntu/3.13, macos/3.13 and windows/3.8 -- one per
+        platform-only trap plus the interpreter floor -- and a tag runs the SIX; publish.yml
+        selects the tag's run by `head_branch`, the tag name, never "the newest run for this
+        SHA". --wait-ci also polls the branch push's run before tagging: opt-in, off by default)
+    The push is `git push origin HEAD:main`, never a checkout: the release runs in a worktree
+    and main lives in the primary tree, so the local ref moves only when no worktree holds it.
 
 X is the CODE commit: the working tree as the human left it -- the feature, the docs, the
 changelog prose -- PLUS the six version surfaces and the regenerated `SYSTEM-FACTS.json`, staged

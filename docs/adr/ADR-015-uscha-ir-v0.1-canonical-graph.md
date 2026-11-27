@@ -29,6 +29,12 @@ Options considered for the ID scheme:
   **Chosen.** `AC-07`, `ADR-013`, `INV-CURATION-01`, `OBS-xxxxxxxxxxxx` stay themselves; a
   node with no native ID (a bare CONSTITUTION clause, an untyped line) gets
   `NODE-sha256(type + normalized_text + primary_source)[:12]`, the delta's scheme.
+  > **Amendment (2026-11-27, kit 2.20.2).** The `NODE-` scheme was never wired: `_extract_ir` has never
+  > emitted a `NODE-` id, and an item that cannot be typed deterministically goes to `untyped[]`
+  > (see Decision, AC-IR-02). What ships is native ids (`AC-07`, `ADR-013`, `INV-*`), file names for
+  > fixtures, `CUR-` hashes for curation records, and `untyped[]` for the rest. The unused helper
+  > `_ir_node_id` was removed in 2.20.2. The paragraph above is kept as written: it records the option
+  > that was chosen, not what was built.
 
 ## Decision
 

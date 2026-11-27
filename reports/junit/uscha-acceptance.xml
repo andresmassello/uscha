@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="635" failures="0" errors="0" skipped="1" timestamp="2026-11-27T11:37:14.469674Z">
+<testsuite name="uscha-acceptance" tests="657" failures="0" errors="0" skipped="0" timestamp="2026-11-27T17:04:13.183248Z">
   <testcase classname="uscha.acceptance" name="AC-01_twins_byte_identical">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1268,7 +1268,50 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-PF-36_read-memo-linear-scans">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RT-05_round-trip-infra-faults">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RT-06_round-trip-infra-faults">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RT-07_round-trip-infra-faults">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RT-08_round-trip-infra-faults">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RT-09_round-trip-infra-faults">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-01_simplifications">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-02_simplifications">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-03_simplifications">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-04_simplifications">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-05_one-config-reader">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-06_one-config-reader">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-07_one-config-reader">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-08_one-config-reader">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-09_simplifications-2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-10_simplifications-2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-11_simplifications-2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-12_simplifications-2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-20_repo-tools-under-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-21_repo-tools-under-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-22_repo-tools-under-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-23_repo-tools-under-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-24_repo-tools-under-test">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
-    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
 </testsuite>

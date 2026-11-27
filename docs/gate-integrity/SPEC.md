@@ -79,7 +79,9 @@ command: run, hash, ingest. There is **no `--run` flag**: an agent-chosen comman
 5. **Record** `ledger["test_runs"][]`: `{id: "TR-n", repo, started_at, ended_at, wall_ms,
    command, command_origin: live-config|frozen, shell: sh|cmd|argv, platform, commit, dirty,
    tree, exit_code, status: PASSED|FAILED|TIMEOUT|NO_REPORT, reports: [{path, kind:
-   junit|coverage, sha256, sha256_eol}], unchanged: [paths]}`.
+   junit|coverage, sha256, sha256_eol}], unchanged: [paths], env_jobs, cores}`
+   (`env_jobs`/`cores`, 2.20.2: the `USCHA_JOBS` the run saw or `default`, and `os.cpu_count()`; older
+   records carry neither).
 6. **Ingest.** The same command then calls `_snapshot` (2405); the step carries `via:
    "test-run"`. Exit 0 PASSED · 1 FAILED/TIMEOUT · 2 NO_REPORT or nothing declared.
 
