@@ -61,8 +61,10 @@ Usage (see `--help` on each subcommand):
 
 import argparse
 import ast
+import contextlib
 import glob
 import hashlib
+import io
 import json
 import math
 import os
@@ -72,6 +74,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -163,8 +166,10 @@ def _load(path, what="ledger", flag="--ledger"):
     este archivo. Archivos legacy sin integrity cargan sin verificar
     (adopcion incremental, no rotura retroactiva)."""
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        # the same universal-newline text semantics a text-mode open gave (error text unchanged)
+        data = json.load(io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8"))
     except FileNotFoundError:
         # what/flag name the file kind and the flag that points at it (1.86.1 re-judge: a
         # hardcoded "ledger ... --ledger" misled the very first command of a fresh clone,
@@ -179,6 +184,7 @@ def _load(path, what="ledger", flag="--ledger"):
     if what == "ledger":
         global _LAST_LEDGER_PATH
         _LAST_LEDGER_PATH = path
+        _BASE[_lk_key(path)] = hashlib.sha256(raw).hexdigest()   # ADR-065: what _save compares
         _PATH_IDS[0] = isinstance(data, dict) and _tiers_cfg_from(
             data.get("config") if isinstance(data.get("config"), dict) else None, path) is not None
     if isinstance(data, dict) and "integrity" in data:
@@ -199,14 +205,343 @@ def _load(path, what="ledger", flag="--ledger"):
 _LAST_LEDGER_PATH = None
 
 
+# --------------------------------------------------------------------------- #
+# ADR-065 (2.19.0): the ledger is written under an OS lock
+# --------------------------------------------------------------------------- #
+# Every command that saves loads, changes and replaces the whole file. Before 2.19.0 nothing
+# serialized them: a `test-run` that loaded the ledger, ran for minutes and saved its pre-run copy
+# dropped every record another command wrote meanwhile (a field loss, reproduced with handshakes).
+# The protocol: an OS advisory lock on the sidecar `<ledger>.lock` (the kernel releases it when its
+# holder dies; the file is permanent) is held by main() around every SHORT writer; a LONG writer runs
+# its external process without it, then reloads, re-validates, allocates and saves under it (phase B)
+# or writes a recovery file; `_save` asserts the lock, refuses a file that changed since this process
+# loaded it, writes a unique tmp and retries the Windows replace. Engines at 2.18.3 or older take no
+# lock, so protection is complete only when every writer is current.
+class LedgerLockError(RuntimeError):
+    """An engine bug, never a user state: a writer reached _save without the ledger lock."""
+
+
+class _LedgerBusy(Exception):
+    """The lock was not free within USCHA_LEDGER_LOCK_TIMEOUT."""
+
+    def __init__(self, path, holder, timeout):
+        Exception.__init__(self, path)
+        self.path, self.holder, self.timeout = path, holder, timeout
+
+    def text(self):
+        return "%s is held by %s" % (os.path.basename(self.path), _holder_text(self.holder))
+
+
+def _holder_text(h):
+    return ("pid %s (%s) since %s" % (h.get("pid", "?"), h.get("command", "?"), h.get("since", "?"))
+            if h else "another process")
+
+
+# the one byte the Windows lock uses (a high offset, so the holder info at offset 0 stays readable by
+# a waiter while the byte is locked)
+_LOCK_OFFSET = 0x7FFFFFF0
+_LOCK_DEFAULT_S = 120.0
+_REPLACE_RETRY_S = 5.0
+_mono = time.monotonic          # patched by the suite: the budgets are measured on this clock
+_sleep = time.sleep
+_HELD = {}                      # lock key -> the command that holds it in THIS process
+_BASE = {}                      # ledger key -> sha256 of the raw bytes at this process's last load/save
+_CMD = [None]                   # the subcommand main() is running (named by an engine-bug message)
+
+# main() wraps the SHORT writers: the whole command runs under the lock. The LONG ones run an external
+# process and take the lock only in phase B. Together they are exactly the commands whose body reaches
+# _save (the suite derives that set from this very source and compares). `readiness` writes only with
+# --record, and `model-check` / `bootstrap-oracle` only when asked to record.
+_SHORT_WRITERS = frozenset((
+    "init", "review-start", "review-tier", "snapshot", "log-step", "ingest-gate", "production-finding",
+    "spec-doubt", "spec-change-request", "log-gate", "smoke-ingest", "flag-blocker",
+    "pr-opened-not-ready", "confirm-deferral", "fastpath-eval", "spec-drift", "operability",
+    "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
+    "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop"))
+_LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle"))
+
+
+def _lk_key(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _lock_timeout():
+    """USCHA_LEDGER_LOCK_TIMEOUT in seconds, read once per lock: unset or empty = 120, 0 = fail fast.
+    A value that is not a number >= 0 is a refusal (exit 2), never a silent default: a project that
+    meant the strict 0 must not get the 120 by a typo."""
+    raw = os.environ.get("USCHA_LEDGER_LOCK_TIMEOUT")
+    if raw is None or not raw.strip():
+        return _LOCK_DEFAULT_S
+    try:
+        v = float(raw)
+    except ValueError:
+        v = -1.0
+    if not (0.0 <= v < float("inf")):
+        print("[qa_ledger] USCHA_LEDGER_LOCK_TIMEOUT=%r is not a number of seconds >= 0 (0 = fail fast, "
+              "unset = %d) -- nothing written" % (raw, int(_LOCK_DEFAULT_S)), file=sys.stderr)
+        sys.exit(2)
+    return v
+
+
+def _lock_try(fd):
+    """True when this process now holds the lock on fd, False when another holder has it."""
+    import errno
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, _LOCK_OFFSET, 0)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)      # non-blocking: the poll loop is ours
+            finally:
+                os.lseek(fd, 0, 0)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            return False
+        raise
+
+
+def _lock_release(fd):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, _LOCK_OFFSET, 0)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    except OSError:
+        pass                    # closing the descriptor releases it as well
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _lock_holder(lockpath):
+    """The advisory {pid, command, since} line the holder left at offset 0 ({} when unreadable). It is
+    text, not truth: a dead holder leaves its line until the next holder overwrites it."""
+    try:
+        with open(lockpath, "rb") as fh:
+            line = fh.read(512).split(b"\n")[0]
+        info = json.loads(line.decode("utf-8"))
+        return info if isinstance(info, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+@contextlib.contextmanager
+def _ledger_lock(path, command, create=False):
+    """Hold the ledger's OS lock for the body. One lock per process, never nested, never taken while a
+    git-read scope is open (a reader takes no lock). Waits USCHA_LEDGER_LOCK_TIMEOUT seconds, then
+    raises _LedgerBusy naming the holder. A ledger that does not exist is not locked (the command fails at
+    its own load, and a mistyped --ledger leaves no stray lock file behind) unless `create` (init)."""
+    if _GIT_READS is not None:
+        raise LedgerLockError("the ledger lock is never taken inside a git-read scope (%s)" % command)
+    key = _lk_key(path)
+    if key in _HELD:
+        raise LedgerLockError("the ledger lock of %s is already held by this process (%s): locks are "
+                              "never nested (%s)" % (os.path.basename(path), _HELD[key], command))
+    lockpath = os.path.realpath(path) + ".lock"
+    if not os.path.isdir(os.path.dirname(lockpath)) or (not create and not os.path.exists(path)):
+        # no directory or no ledger: the command fails at its own load or save, as it always did
+        _HELD[key] = command
+        try:
+            yield
+        finally:
+            _HELD.pop(key, None)
+        return
+    timeout = _lock_timeout()
+    try:
+        fd = os.open(lockpath, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o666)
+    except OSError as exc:
+        print("[qa_ledger] cannot open the ledger lock %s (%s) -- nothing written" % (lockpath, exc),
+              file=sys.stderr)
+        sys.exit(2)
+    deadline = _mono() + timeout
+    waited = False
+    while True:
+        try:
+            got = _lock_try(fd)
+        except OSError as exc:
+            import errno
+            os.close(fd)
+            print("[qa_ledger] cannot lock %s: errno %s (%s) -- this filesystem does not support locking (some "
+                  "SMB/NFS/FUSE mounts); move the ledger to a local filesystem -- nothing written"
+                  % (lockpath, errno.errorcode.get(exc.errno, exc.errno), exc), file=sys.stderr)
+            sys.exit(2)
+        if got:
+            break
+        if _mono() >= deadline:
+            os.close(fd)
+            raise _LedgerBusy(path, _lock_holder(lockpath), timeout)
+        if not waited:
+            print("[qa_ledger] waiting for %s -- held by %s"
+                  % (os.path.basename(path), _holder_text(_lock_holder(lockpath))), file=sys.stderr)
+            sys.stderr.flush()
+            waited = True
+        _sleep(0.05)
+    try:
+        info = (json.dumps({"pid": os.getpid(), "command": command, "since": _now()}) + "\n").encode("utf-8")
+        os.lseek(fd, 0, 0)
+        os.write(fd, info)
+        os.ftruncate(fd, len(info))
+    except OSError:
+        pass                    # the info is advisory; the lock is what counts
+    _HELD[key] = command
+    try:
+        yield
+    finally:
+        _HELD.pop(key, None)
+        _lock_release(fd)
+
+
+def _refuse_busy(busy):
+    """A short command that could not take the lock: exit 2, nothing written."""
+    print("[qa_ledger] %s -- nothing written (USCHA_LEDGER_LOCK_TIMEOUT=%g)" % (busy.text(), busy.timeout),
+          file=sys.stderr)
+    sys.exit(2)
+
+
+def _note_baseline(path):
+    """Record the raw sha256 of what is on disk NOW (None when absent) as this process's baseline: for the
+    one writer that does not `_load` the ledger it replaces (init)."""
+    try:
+        with open(path, "rb") as fh:
+            _BASE[_lk_key(path)] = hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        _BASE[_lk_key(path)] = None
+
+
+def _recovery_write(path, command, record, reason, holder=None):
+    """A long command whose phase B could not land: the computed record (no ids -- none is promised
+    outside the lock) goes to <ledger>.recovery-<command>-<UTC stamp>-<pid>.json, beside the ledger.
+    Evidence for a human: nothing re-ingests it, the remedy is to run the command again."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = "%s.recovery-%s-%s-%d.json" % (os.path.realpath(path), command, stamp, os.getpid())
+    body = {"schema": "uscha/recovery@1", "command": command, "ledger": os.path.basename(path),
+            "at": _now(), "reason": reason, "holder": holder or None, "record": record}
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(body, fh, indent=2, ensure_ascii=False, default=str)
+    return out
+
+
+def _land(path, command, record, body):
+    """Phase B of a long command (ADR-065 decision 3): take the lock, reload the ledger fresh and let
+    `body(ledger)` re-validate, allocate and save on it. When the lock cannot be taken in time, or the
+    fresh ledger refuses the record, the computed record goes to the recovery file and the command exits
+    2 naming why: the run is never silently lost."""
+    try:
+        with _ledger_lock(path, command):
+            return body(_load(path))
+    except _LedgerBusy as busy:
+        reason, holder = busy.text() + " (USCHA_LEDGER_LOCK_TIMEOUT=%g)" % busy.timeout, busy.holder
+    except SystemExit as exc:
+        if exc.code in (None, 0):
+            raise
+        reason, holder = (exc.code if isinstance(exc.code, str)
+                          else "refused at landing (exit %s)" % exc.code), None
+    where = _recovery_write(path, command, record, reason, holder)
+    print("[qa_ledger] %s: the run finished but its record could NOT land -- %s. Nothing was written to %s; "
+          "the computed record is kept in %s (evidence for a human: run the command again)"
+          % (command, reason, os.path.basename(path), where), file=sys.stderr)
+    sys.exit(2)
+
+
+_FOOTPRINT_RX = re.compile(r"^QA-LEDGER[^/]*\.json\.(?:lock|recovery-[^/]+|[^/.][^/]*\.tmp)$")
+
+
+def _is_ledger_footprint(path, ledger_path=None):
+    """Is this path (as git names it) the write protocol's own footprint -- the lock, a tmp or a recovery
+    file beside a ledger? It is never tree content: an untracked lock is not a dirty tree, not review
+    content, not a change. A project whose .gitignore predates 2.19.0 does not list it, so the engine
+    keeps it out of every tree measurement itself (ADR-065 decision 7)."""
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    if _FOOTPRINT_RX.match(name):
+        return True
+    if ledger_path:
+        stem = os.path.basename(ledger_path) + "."
+        if name.startswith(stem):
+            rest = name[len(stem):]
+            return rest == "lock" or rest.startswith("recovery-") or rest.endswith(".tmp")
+    return False
+
+
+def _ledger_footprint_paths(ledger_path):
+    """The lock (always named) and any tmp or recovery file that exists beside a ledger."""
+    lp = os.path.abspath(ledger_path)
+    return ([lp + ".lock"] + sorted(glob.glob(glob.escape(lp) + ".*.tmp"))
+            + sorted(glob.glob(glob.escape(lp) + ".recovery-*")))
+
+
+def _file_mode(path):
+    """The mode a replaced ledger keeps: its own, else what a plain open() would have created."""
+    try:
+        return os.stat(path).st_mode & 0o777
+    except OSError:
+        mask = os.umask(0)
+        os.umask(mask)
+        return 0o666 & ~mask
+
+
 def _save(path, data):
+    key = _lk_key(path)
+    if key not in _HELD:
+        raise LedgerLockError(
+            "_save(%s) without the ledger lock (command: %s) -- a writer must run under main() lock or a "
+            "phase B; this is an engine bug, not a ledger state" % (os.path.basename(path), _CMD[0] or "none"))
+    if key in _BASE:
+        try:
+            with open(path, "rb") as fh:
+                disk = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            disk = None
+        if disk != _BASE[key]:
+            print("[qa_ledger] %s changed outside the lock protocol since this command loaded it (an engine at "
+                  "2.18.3 or older, or a hand edit) -- nothing written; the file on disk is kept"
+                  % os.path.basename(path), file=sys.stderr)
+            sys.exit(2)
     data["updated_at"] = _now()
     # el hash excluye 'integrity' — calcularlo antes o despues de asignar da igual
     data["integrity"] = {"sha256": _integrity_hash(data)}
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)),
+                               prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, ensure_ascii=False)
+        if os.name != "nt":
+            os.chmod(tmp, _file_mode(path))
+        with open(tmp, "rb") as fh:
+            new_sha = hashlib.sha256(fh.read()).hexdigest()
+        deadline = None
+        while True:
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError as exc:
+                w = getattr(exc, "winerror", None)
+                if w not in (5, 32):
+                    raise
+                # Windows refuses to replace a file any reader holds open (the statusline, the PR hook,
+                # _load itself): a retry for a few seconds, then a named refusal
+                if deadline is None:
+                    deadline = _mono() + _REPLACE_RETRY_S
+                if _mono() >= deadline:
+                    print("[qa_ledger] cannot replace %s: a reader holds %s open (winerror %s) -- nothing "
+                          "written, the ledger is untouched" % (os.path.basename(path),
+                                                                os.path.basename(path), w), file=sys.stderr)
+                    sys.exit(2)
+                _sleep(0.05)
+    finally:
+        try:
+            os.remove(tmp)      # gone after a successful replace; a failed save leaves nothing behind
+        except OSError:
+            pass
+    _BASE[key] = new_sha
     if _GIT_READS is not None:
         _GIT_READS.clear()        # a write ends the read the scope was opened for
 
@@ -2460,6 +2795,7 @@ def cmd_init(args):
     cfg = _load(args.config, what="config", flag="--config")
     _validate_init_config(cfg)
     _refuse_init_over_human_gate(args.out)
+    _note_baseline(args.out)          # ADR-065: init replaces a ledger it never loads
     defaults = cfg.get("defaults", {})
     ledger = {
         "schema": "dev-loop/qa-ledger@1",
@@ -2544,7 +2880,11 @@ def _evidence_origin(repo_path):
     # be claiming a per-path fact the code did not deliver.
     st = _git("status", "--porcelain", "--", ".")
     if st is not None and st.returncode == 0:
-        origin["dirty"] = bool(st.stdout.strip())
+        # ADR-065: the ledger's own lock/tmp/recovery files are never tree content (a line that parses to
+        # no path still counts as dirt, as it always did)
+        origin["dirty"] = any(
+            not (ps and all(_is_ledger_footprint(x) for x in ps))
+            for ps in (_porcelain_paths(ln) for ln in st.stdout.splitlines() if ln.strip()))
     return origin
 
 
@@ -2759,17 +3099,31 @@ def _src_moved(repo_path, rtype, a, b):
                   if _stamp_blob(repo_path, a, p) != _stamp_blob(repo_path, b, p))
 
 
+def _file_stat(path):
+    """(st_ino, st_mtime_ns) of a file -- its OWN stat, taken by this process -- or (0, 0) when it cannot
+    be read. ADR-066: a report is born of a run when its bytes, its file id or its mtime_ns changed
+    between the before and the after observation of that same file; never against a clock."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return 0, 0
+    return int(st.st_ino or 0), int(st.st_mtime_ns)
+
+
 def _witness_inventory(repo_path, rtype):
-    """{relpath: (kind, sha256)} of the report set a run can produce: the JUnit files the
-    engine ingests plus the coverage reports `coverage()` reads. Paths use the form snapshots
-    record (relative to the repo path, forward slashes)."""
+    """{relpath: (kind, sha256, st_ino, mtime_ns)} of the report set a run can produce: the JUnit
+    files the engine ingests plus the coverage reports `coverage()` reads. Paths use the form
+    snapshots record (relative to the repo path, forward slashes). The stat is read BEFORE the bytes,
+    so a write between the two reads as a change, never as a match."""
     inv = {}
     for f in _junit_files_for(repo_path, rtype):
         rel = os.path.relpath(f, repo_path).replace("\\", "/")
-        inv[rel] = ("junit", _sha256_evidence(f))
+        ino, mt = _file_stat(f)
+        inv[rel] = ("junit", _sha256_evidence(f), ino, mt)
     for f in (coverage(repo_path, rtype).get("reports") or []):
         rel = os.path.relpath(f, repo_path).replace("\\", "/")
-        inv.setdefault(rel, ("coverage", _sha256_evidence(f)))
+        ino, mt = _file_stat(f)
+        inv.setdefault(rel, ("coverage", _sha256_evidence(f), ino, mt))
     return inv
 
 
@@ -3281,6 +3635,8 @@ def _review_exclusions(repo_path, rtype, ledger_path, work):
     ingests (test-run rewrites it between a review and the step that logs it)."""
     out = set()
     cands = [ledger_path] if ledger_path else []
+    if ledger_path:
+        cands += _ledger_footprint_paths(ledger_path)         # ADR-065: lock, tmp, recovery
     cands += [os.path.join(repo_path, f) for f in _witness_inventory(repo_path, rtype)]
     for c in cands:
         rel = _seal_rel(work, c)
@@ -3294,6 +3650,13 @@ def _review_exclusions(repo_path, rtype, ledger_path, work):
             rel = _seal_rel(work, c)
             if rel:
                 out.add(rel)
+        # ... and so are the write-protocol files beside every sibling ledger (ADR-065): the lock, a tmp
+        # and a recovery file are never part of a slice's diff
+        for pat in ("QA-LEDGER*.json.lock", "QA-LEDGER*.json.*.tmp", "QA-LEDGER*.json.recovery-*"):
+            for c in sorted(glob.glob(os.path.join(glob.escape(ldir), pat))):
+                rel = _seal_rel(work, c)
+                if rel:
+                    out.add(rel)
     return out
 
 
@@ -4168,7 +4531,17 @@ def cmd_test_run(args):
     """Run the project's DECLARED test command, hash the report set before and after, record
     the run, and ingest -- one atomic command (ADR-055). There is no `--run`: a command the
     agent chooses per call is exactly the hole this closes. Exit 0 PASSED, 1 FAILED / TIMEOUT,
-    2 NO_REPORT or no command declared."""
+    2 NO_REPORT or no command declared.
+
+    Two phases (ADR-065, 2.19.0). Phase A takes no lock: it loads, validates, runs the command (minutes)
+    and measures what the run wrote. Phase B takes the ledger lock, reloads the ledger FRESH, re-validates,
+    allocates the run id and the step number from that copy and saves -- so a review or a step another
+    command wrote during the run is kept, never overwritten by the copy loaded before it. When phase B
+    cannot land (lock timeout, a fact that moved) the computed record goes to a recovery file, exit 2.
+
+    A report is born of the run (ADR-066) iff it was absent before, or its bytes, its file id (both
+    nonzero) or its mtime_ns changed: the file's own stat before the run against after it."""
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
     ledger = _load(args.ledger)
     name = args.repo
     node = _repo_node(ledger, name)
@@ -4194,10 +4567,13 @@ def cmd_test_run(args):
     code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
     after = _witness_inventory(path, rtype)
     born, unchanged = [], []
-    for rel, (kind, sha) in sorted(after.items()):
+    for rel, (kind, sha, ino, mtime_ns) in sorted(after.items()):
         if sha is None:
             continue
-        if rel not in before or before[rel][1] != sha:
+        was = before.get(rel)
+        if (was is None or was[1] != sha                           # absent before, or its bytes changed
+                or (was[2] and ino and was[2] != ino)              # its file id changed (both nonzero)
+                or was[3] != mtime_ns):                            # or its mtime_ns changed
             born.append({"path": rel, "kind": kind, "sha256": sha, "sha256_eol": "lf"})
         else:
             unchanged.append(rel)
@@ -4211,10 +4587,8 @@ def cmd_test_run(args):
         status = "NO_REPORT"
     else:
         status = "PASSED"
-    rec = {
-        "id": "TR-%d" % (1 + max([0] + [int(str(r.get("id", "TR-0")).split("-")[-1] or 0)
-                                         for r in (ledger.get(TEST_RUNS_KEY) or [])
-                                         if str(r.get("id", "")).split("-")[-1].isdigit()])),
+    # the record WITHOUT its id: no id is promised outside the lock (it is allocated in phase B)
+    rec_body = {
         "repo": name, "started_at": started, "ended_at": _now(), "wall_ms": wall_ms,
         "command": cmd, "command_origin": origin, "shell": shell,
         "platform": sys.platform, "commit": org.get("commit"), "dirty": org.get("dirty"),
@@ -4222,15 +4596,31 @@ def cmd_test_run(args):
         "reports": born, "unchanged": unchanged,
     }
     if status in ("FAILED", "TIMEOUT") and tail:
-        rec["output_tail"] = tail
-    ledger.setdefault(TEST_RUNS_KEY, []).append(rec)
-    _tier_touch(ledger, name)           # ADR-062: the high-water mark follows the change up
-    _save(args.ledger, ledger)
-    snap = _snapshot(ledger, name)
-    ledger["step_counter"] += 1
-    ledger["steps"].append({"n": ledger["step_counter"], "at": _now(), "kind": "snapshot",
-                            "repo": name, "phase": "post", "via": "test-run", "run": rec["id"]})
-    _save(args.ledger, ledger)
+        rec_body["output_tail"] = tail
+
+    def land(fresh):
+        _repo_node(fresh, name)                      # the fresh copy must still know the repo
+        now_entry = _scope_entry(fresh, name)
+        if (now_entry.get("path", "."), now_entry.get("type", "maven")) != (path, rtype):
+            raise SystemExit("[qa_ledger] %s: its path or type changed in the ledger while the command ran "
+                             "-- the run measured %s (%s), the ledger now says %s (%s)"
+                             % (name, path, rtype, now_entry.get("path", "."), now_entry.get("type", "maven")))
+        rid = "TR-%d" % (1 + max([0] + [int(str(r.get("id", "TR-0")).split("-")[-1] or 0)
+                                         for r in (fresh.get(TEST_RUNS_KEY) or [])
+                                         if str(r.get("id", "")).split("-")[-1].isdigit()]))
+        landed = dict([("id", rid)] + list(rec_body.items()))
+        fresh.setdefault(TEST_RUNS_KEY, []).append(landed)
+        _tier_touch(fresh, name)           # ADR-062: the high-water mark follows the change up
+        # ONE save: the record, its snapshot and the step land together or not at all (the recovery file
+        # says the record did not land, so no earlier save may have written it). The snapshot reads the
+        # appended run from memory, as it did after the first save.
+        snapshot = _snapshot(fresh, name)
+        fresh["step_counter"] += 1
+        fresh["steps"].append({"n": fresh["step_counter"], "at": _now(), "kind": "snapshot",
+                               "repo": name, "phase": "post", "via": "test-run", "run": rid})
+        _save(args.ledger, fresh)
+        return landed, snapshot
+    rec, snap = _land(args.ledger, "test-run", rec_body, land)
     if args.json:
         print(json.dumps(rec, indent=2, ensure_ascii=False))
     else:
@@ -4244,9 +4634,11 @@ def cmd_test_run(args):
                  _origin_label(snap.get("origin")), snap["loc"]["prod_loc"],
                  snap["loc"]["test_loc"]))
         if status == "NO_REPORT":
-            print("  no report was born of this run: the command wrote no new or changed "
-                  "JUnit file%s -- evidence stays UNMEASURED."
-                  % (" (unchanged bytes: %s)" % ", ".join(unchanged[:3]) if unchanged else ""))
+            print("  no report was born of this run: the command wrote no new JUnit file and changed none "
+                  "(bytes, file id or mtime)%s -- evidence stays UNMEASURED. A command that rewrites "
+                  "identical reports inside one filesystem tick, or restores their mtime, reads the same: "
+                  "clean the report directory before the run, or declare a test command that does."
+                  % (" (unchanged: %s)" % ", ".join(unchanged[:3]) if unchanged else ""))
         note = _contradiction(snap)
         if note:
             print("  " + note)
@@ -5506,6 +5898,7 @@ def cmd_corpus_run(args):
     --ac stamps criterion ids on the record. A criterion whose only evidence is a corpus record
     closes MEASURED iff that record passed -- the same rule a green JUnit testcase already
     obeys, and for the same reason: red or unbudgeted evidence closes nothing."""
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
     ledger = _load(args.ledger)
     node = _repo_node(ledger, args.repo)
     tool = "gate:corpus"
@@ -5559,18 +5952,28 @@ def cmd_corpus_run(args):
         note = "corpus %s: %d/%d (%s %%) %s %s %%" % (
             os.path.basename(corpus_path), hits, total, pct,
             "<" if failing else ">=", threshold)
-    rec = _append_gate_record(ledger, node, args.repo, tool, args.iteration,
-                              failing, len(misses), note, advisory=advisory)
     # the MEASUREMENT travels on the record, not only its verdict: readiness reads the
     # percentage back for the field line, and a reader six months later can see WHAT was
     # measured against WHICH budget instead of a bare pass.
-    rec["corpus"] = {"path": corpus_path.replace("\\", "/"), "hits": hits, "total": total,
-                     "percent": pct, "threshold": threshold, "threshold_source": source,
-                     "timeout_s": args.timeout,
-                     "misses": misses[:max(0, args.max_misses)]}
-    if acs:
-        rec["ac"] = acs
-    _save(args.ledger, ledger)
+    corpus_block = {"path": corpus_path.replace("\\", "/"), "hits": hits, "total": total,
+                    "percent": pct, "threshold": threshold, "threshold_source": source,
+                    "timeout_s": args.timeout,
+                    "misses": misses[:max(0, args.max_misses)]}
+
+    # phase B (ADR-065): validation and the step number belong to the FRESH ledger, under the lock
+    def land(fresh):
+        fnode = _repo_node(fresh, args.repo)
+        _validate_iteration(fnode, tool, args.iteration)
+        landed = _append_gate_record(fresh, fnode, args.repo, tool, args.iteration,
+                                     failing, len(misses), note, advisory=advisory)
+        landed["corpus"] = corpus_block
+        if acs:
+            landed["ac"] = acs
+        _save(args.ledger, fresh)
+        return landed
+    rec = _land(args.ledger, "corpus-run", {"repo": args.repo, "tool": tool, "iteration": args.iteration,
+                                            "failing": failing, "advisory": advisory, "note": note,
+                                            "corpus": corpus_block, "ac": acs}, land)
 
     state = ("ADVISORY (measured, not gating)" if advisory
              else "FAIL" if failing else "PASS")
@@ -6957,6 +7360,7 @@ def cmd_model_check(args):
         print("MODEL-CHECK: %d manifest(s), %d ADR(s) >= %03d checked, %d finding(s), %d advisory"
               % (len(checked), n_adr, from_n, len(findings), len(advisories)))
         sys.exit(1 if findings else 0)
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
     # --run: the DECLARED runner records (model_check.tlc_cmd, or java + the pinned jar); an ad-hoc
     # --tlc-cmd runs and prints but is never recorded -- it is not evidence (2.15.0 fresh review)
     runner, record_extra = None, {}
@@ -6990,9 +7394,10 @@ def cmd_model_check(args):
         base_cmd = [java, "-XX:+UseParallelGC", "-cp", os.path.realpath(jar), "tlc2.TLC",
                     "-workers", "auto"]
         runner, record_extra = "pinned-jar", {"jar_sha256": got}
-    ledger = None
+    record_to = None
     if args.ledger and os.path.isfile(args.ledger) and not args.no_record and runner:
-        ledger = _load(args.ledger)
+        _load(args.ledger)        # an unreadable ledger refuses BEFORE minutes of TLC; phase B reloads it
+        record_to = args.ledger
     red, ran, records, unmeasured = [], 0, [], False
     for path in _mk_manifests(root):
         m, err = _mk_load_manifest(path)
@@ -7064,9 +7469,11 @@ def cmd_model_check(args):
     for r_ in red:
         print("MODEL-CHECK FAIL " + r_)
     print("MODEL-CHECK: %d %s config(s) run, %d red" % (ran, args.tier, len(red)))
-    if ledger is not None and records:
-        ledger.setdefault(MODEL_RUNS_KEY, []).extend(records)
-        _save(args.ledger, ledger)
+    if record_to is not None and records:
+        def land(fresh):                  # phase B (ADR-065): the lock, a fresh load, then the runs
+            fresh.setdefault(MODEL_RUNS_KEY, []).extend(records)
+            _save(args.ledger, fresh)
+        _land(args.ledger, "model-check", {"model_runs": records}, land)
     if ran == 0:
         print("MODEL-CHECK: nothing ran -- no %s config in any manifest is not a pass"
               % args.tier)
@@ -7258,7 +7665,7 @@ def cmd_fastpath_eval(args):
                                      encoding="utf-8", errors="replace")
                 for path in unt.stdout.splitlines():
                     path = path.strip()
-                    if not path:
+                    if not path or _is_ledger_footprint(path, args.ledger):
                         continue
                     files.append(path.replace("\\", "/"))
                     try:
@@ -8197,6 +8604,7 @@ def cmd_cleanroom(args):
     Reading test_command_* from config and executing it would make the engine an executor
     of config-supplied shell, which it is not (ADR-008)."""
     import time
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
     ledger = _load(args.ledger)
     _repo_node(ledger, args.repo)
     repo_path = _scope_path(ledger, args.repo)
@@ -8276,11 +8684,15 @@ def cmd_cleanroom(args):
         else:
             record["worktree_kept_at"] = target
 
-    ledger.setdefault(CLEAN_ROOM_KEY, []).append(record)
-    ledger["step_counter"] += 1
-    ledger["steps"].append({"n": ledger["step_counter"], "at": _now(),
-                            "kind": "cleanroom", "repo": args.repo})
-    _save(args.ledger, ledger)
+    # phase B (ADR-065): the lock, a fresh load, the repo re-validated, the step number from that copy
+    def land(fresh):
+        _repo_node(fresh, args.repo)
+        fresh.setdefault(CLEAN_ROOM_KEY, []).append(record)
+        fresh["step_counter"] += 1
+        fresh["steps"].append({"n": fresh["step_counter"], "at": _now(),
+                               "kind": "cleanroom", "repo": args.repo})
+        _save(args.ledger, fresh)
+    _land(args.ledger, "cleanroom", record, land)
 
     if args.json:
         print(json.dumps(record, indent=2, ensure_ascii=False))
@@ -10381,6 +10793,8 @@ def cmd_bootstrap_oracle(args):
     maker!=checker wall made executable. Exit 0 iff every case matches its expected exit,
     else 1 -- a measured behavioural fact about whether this implementation is the same
     system. It runs the implementation as a subprocess and consults no model."""
+    if args.ledger and args.repo:
+        _lock_timeout()      # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
     try:
         with open(args.oracle, encoding="utf-8-sig") as fh:
             oracle = json.load(fh)
@@ -10406,16 +10820,18 @@ def cmd_bootstrap_oracle(args):
     if unmeasured:
         report["unmeasured"] = results[0]["error"]
     if args.ledger and args.repo:
-        ledger = _load(args.ledger)
-        _repo_node(ledger, args.repo)
         rec = {"impl": os.path.basename(args.impl), "oracle": os.path.basename(args.oracle),
                "total": len(results), "passed": passed, "failed": len(failed),
                "oracle_green": (None if unmeasured else not failed),
                "failing": [r["name"] for r in failed], "at": _now()}
         if unmeasured:
             rec["unmeasured"] = results[0]["error"]
-        ledger.setdefault("bootstrap_oracle", []).append(rec)
-        _save(args.ledger, ledger)
+
+        def land(fresh):                  # phase B (ADR-065): the ledger is read only now, under the lock
+            _repo_node(fresh, args.repo)
+            fresh.setdefault("bootstrap_oracle", []).append(rec)
+            _save(args.ledger, fresh)
+        _land(args.ledger, "bootstrap-oracle", rec, land)
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     elif unmeasured:
@@ -14089,7 +14505,8 @@ def _seal_repo(ledger, ledger_path, rcfg, extra_exempt):
     if st is None:
         unmeasured.append("repo subtree state unreadable — seal UNMEASURED")
     else:
-        dirty = sorted(set(_porcelain_paths(st.stdout)) - exempt)
+        dirty = sorted(x for x in set(_porcelain_paths(st.stdout)) - exempt
+                       if not _is_ledger_footprint(x, ledger_path))
         if dirty:
             failures.append("repo subtree dirty: changes no snapshot covers (%s)" % dirty[0])
 
@@ -17689,6 +18106,28 @@ def _rubric_template_path():
     return p if os.path.isfile(p) else "the uscha-rubric skill's templates/RUBRIC.md"
 
 
+def _lock_ignore_advice(ledger_path):
+    """ADR-065: (title, detail) when the ledger's write lock EXISTS beside the ledger (so a 2.19.0 engine
+    wrote here), the directory is a git work tree, and git says the lock is not ignored; else None. An
+    existing .gitignore is never edited (ADR-049) -- the project is told, once, and decides."""
+    try:
+        lock = os.path.realpath(ledger_path) + ".lock"
+        if not os.path.isfile(lock):
+            return None
+        r = subprocess.run(["git", "check-ignore", "-q", "--", os.path.basename(lock)],
+                           cwd=os.path.dirname(lock), stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    if r.returncode != 1:             # 0 ignored, 128 not a repo / git failed: nothing to advise
+        return None
+    return (".gitignore does not ignore %s (ADR-065)" % os.path.basename(lock),
+            "the ledger's write lock, its tmp and its recovery files are never evidence: add "
+            "QA-LEDGER*.json.lock, QA-LEDGER*.json.*.tmp and QA-LEDGER*.json.recovery-* to .gitignore "
+            "(`init` writes them only when it creates the file; the engine already keeps them out of "
+            "every tree measurement)")
+
+
 def cmd_doctor(args):
     checks = []   # (nivel 'ok'|'warn'|'error', titulo, detalle)
 
@@ -17987,6 +18426,19 @@ def cmd_doctor(args):
     _lg = _live_language(args.ledger)
     ok("language: conversation=%s (%s), artifacts=%s (%s)"
        % (_lg["conversation"] + _lg["artifacts"]))
+
+    # --- ledger writers (ADR-065, 2.19.0): advisory, the exit code is unchanged ---------------
+    # Engines at 2.18.3 or older take no ledger lock: the save check catches most of what they write,
+    # not all, so the protection is complete only when every writer is current. Named: any outdated
+    # install root this very command already detects (ADR-045).
+    _stale = [r["root"] for r in skills_installed if r.get("status") == "outdated"]
+    ok("ledger writers: engines at 2.18.3 or older take no lock -- protection is complete only when "
+       "every writer is current",
+       ("outdated install(s) that may still write the ledger without it: " + ", ".join(_stale))
+       if _stale else "")
+    _adv = _lock_ignore_advice(args.ledger)
+    if _adv:
+        warn(*_adv)
 
     # --- skills de QA del loop (externas al kit, se orquestan sin traerlas) --
     # sin ellas la fase 3 (QA loop) no corre; chequeables con o sin config. ADR-051: resolved
@@ -18621,7 +19073,7 @@ def cmd_slice_integrate(args):
         main_rel = _seal_rel(work, args.ledger) if work else None
         rxs = [_glob_rx(g) for g in sl["paths"]]
         for p in own:
-            if p in exempt:
+            if p in exempt or _is_ledger_footprint(p):     # ADR-065: a committed lock is never a leak
                 continue
             if main_rel and p == main_rel:
                 raise _SliceRefusal("%s -> %s: the slice's own diff touches the main ledger, which "
@@ -19748,8 +20200,21 @@ def main(argv=None):
     _GIT_READS = ({} if args.func in (cmd_phase, cmd_converged, cmd_dashboard)
                   or (args.func is cmd_readiness and not getattr(args, "record", False))
                   else None)
+    _CMD[0] = getattr(args, "cmd", None)
+    # ADR-065: a short writer holds the ledger lock for the whole command (load fresh under it); a
+    # reader takes none; a long writer takes it in phase B. `init` writes --out, the others --ledger.
+    lock_path = None
+    if _CMD[0] in _SHORT_WRITERS and (_CMD[0] != "readiness" or getattr(args, "record", False)):
+        lock_path = getattr(args, "out", None) if _CMD[0] == "init" else getattr(args, "ledger", None)
     try:
-        args.func(args)
+        if lock_path:
+            try:
+                with _ledger_lock(lock_path, _CMD[0], create=_CMD[0] == "init"):
+                    args.func(args)
+            except _LedgerBusy as busy:
+                _refuse_busy(busy)
+        else:
+            args.func(args)
     except BrokenPipeError:
         # downstream pipe (head/grep) closed early; not an error
         try:
@@ -19759,6 +20224,7 @@ def main(argv=None):
         os._exit(0)
     finally:
         _GIT_READS = None
+        _CMD[0] = None
 
 
 if __name__ == "__main__":

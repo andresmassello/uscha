@@ -1,0 +1,126 @@
+{
+  "schema": "uscha/models@1",
+  "adr": "ADR-065",
+  "note": "ADR-065 (concurrent writers on QA-LEDGER.json): two short commands, one two-phase long command (test-run), an optional OldWriter (an engine at 2.18.3 or older). The tooth-*.cfg files each switch off ONE rule of the all-on config and replay the AC-LK case of the shipped suite (T187) that measures that rule against the real engine; deep-old-writer documents the residual of decision 6 and is marked vacuity because it MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-LK replays are the only link to the engine.",
+  "module": "LedgerWrites.tla",
+  "configs": [
+    {
+      "cfg": "ci-protocol.cfg",
+      "tier": "ci",
+      "expect": "no-error"
+    },
+    {
+      "cfg": "ci-old-writer-caught.cfg",
+      "tier": "ci",
+      "expect": "no-error"
+    },
+    {
+      "cfg": "ci-field-reachable.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverFieldScenario",
+      "vacuity": true
+    },
+    {
+      "cfg": "ci-revalidate-reachable.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverInvalidB",
+      "vacuity": true
+    },
+    {
+      "cfg": "ci-recovery-reachable.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverRecovered",
+      "vacuity": true
+    },
+    {
+      "cfg": "ci-cas-only-refuses.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverLongRefused",
+      "vacuity": true
+    },
+    {
+      "cfg": "tooth-today-lost.cfg",
+      "tier": "ci",
+      "expect": "violated: RunKeepsRecords",
+      "replays": [
+        "AC-LK-01"
+      ]
+    },
+    {
+      "cfg": "tooth-today-dup.cfg",
+      "tier": "ci",
+      "expect": "violated: RunTakesFreshN",
+      "replays": [
+        "AC-LK-01"
+      ]
+    },
+    {
+      "cfg": "tooth-phaseb-no-reload.cfg",
+      "tier": "ci",
+      "expect": "violated: NoLostRecord",
+      "replays": [
+        "AC-LK-02"
+      ]
+    },
+    {
+      "cfg": "tooth-alloc-before-acquire.cfg",
+      "tier": "ci",
+      "expect": "violated: UniqueN",
+      "replays": [
+        "AC-LK-02"
+      ]
+    },
+    {
+      "cfg": "tooth-whole-command-lock.cfg",
+      "tier": "ci",
+      "expect": "violated: LockNotHeldAcrossRun",
+      "replays": [
+        "AC-LK-03"
+      ]
+    },
+    {
+      "cfg": "tooth-without-kernel-release.cfg",
+      "tier": "ci",
+      "expect": "violated: NoOrphanLock",
+      "replays": [
+        "AC-LK-05"
+      ]
+    },
+    {
+      "cfg": "tooth-without-save-check.cfg",
+      "tier": "ci",
+      "expect": "violated: ForeignCaught",
+      "replays": [
+        "AC-LK-06"
+      ]
+    },
+    {
+      "cfg": "tooth-without-save-assert.cfg",
+      "tier": "ci",
+      "expect": "violated: SaveUnderLock",
+      "replays": [
+        "AC-LK-08"
+      ]
+    },
+    {
+      "cfg": "tooth-validate-phase-a.cfg",
+      "tier": "ci",
+      "expect": "violated: ValidAtLanding",
+      "replays": [
+        "AC-LK-10"
+      ]
+    },
+    {
+      "cfg": "deep-old-writer.cfg",
+      "tier": "deep",
+      "expect": "violated: NoLostRecord",
+      "vacuity": true,
+      "measured": {
+        "date": "2026-11-26",
+        "distinct_states": 377,
+        "tlc": "1.7.4",
+        "inputs_sha256": "c1b883aaf84673beab836a3f325d1dfeaed5a2684f58211dc5fb1c526f658573"
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.18.3 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.19.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -210,7 +210,16 @@ test command the project DECLARED (`repos[].test_command`, else `defaults.test_c
 the live `uscha.config.json` wins over the ledger's frozen copy), hashes the report files before
 and after, records the run in `test_runs` (command, shell, commit, source-tree stamp, exit code,
 the reports it wrote) and ingests them in the same call. There is no `--run` flag, and nothing
-declared is exit 2 -- the kit never guesses a command.
+declared is exit 2 -- the kit never guesses a command. A report is BORN of the run iff it was absent
+before, or its bytes, its file id (`st_ino`, both nonzero) or its `mtime_ns` changed: the file's own
+stat before the run against after it, never a clock and never the run window (ADR-066, 2.19.0). A
+clean build that deletes and regenerates identical reports reads PASSED; a command that touches
+nothing reads NO_REPORT, exit 2, and the message says to clean the report directory before the run.
+Coarse mtime with a reused file id (FAT, HFS+, some network mounts), or a writer that restores the
+old mtime, falls back to `unchanged` (a `NO_REPORT`). The rule fails OPEN the other way: it attests that the
+declared command rewrote the report during the run, not that it ran the tests -- a declared command that
+touches or copies stale reports (a cache restore, `touch reports/*.xml`, a checkout of old reports) reads
+born and `test-run` records PASSED. What stays trusted is the declared command, a config line a reviewer reads.
 
 `phase`, the acceptance count and the seal honor only a report born of a recorded run whose
 source tree is still the tree now (committing exactly that tree is not a change; a source edit
@@ -222,6 +231,21 @@ CI declares `test_site: "ci"`: CI runs the same `test-run` + `phase --require pr
 the committed ledger. What stays trusted is the declared command: provenance proves "this command
 ran at this tree and wrote these bytes", never that the command tests anything -- it is a config
 line a reviewer reads, and a `tests > 0` with `test_loc == 0` contradiction is flagged (advisory).
+
+**Concurrent writers (2.19.0, ADR-065).** Several commands may write one ledger at the same time -- a
+review during a test run, parallel slices. Every command that writes holds an OS lock on the sidecar
+`QA-LEDGER.json.lock` for the whole command (the kernel releases it if the holder dies; the file is
+permanent and git-ignored by the `.gitignore` `init` generates -- an existing one is never edited and
+`doctor` advises). A waiting command prints who holds it; `USCHA_LEDGER_LOCK_TIMEOUT` (seconds, default
+120, `0` = fail fast) bounds the wait, and on timeout the command exits 2 naming the holder and writes
+nothing. `test-run`, `cleanroom`, `model-check --run`, `corpus-run` and `bootstrap-oracle` run their
+external process WITHOUT the lock -- a test command may call the engine on its own ledger -- then
+reload the ledger under the lock, re-validate, allocate their ids and save, so what other commands
+wrote meanwhile is kept. If the record cannot land, it goes to
+`QA-LEDGER.json.recovery-<command>-<stamp>-<pid>.json` (evidence for a human: run the command again) and
+the command exits 2. `_save` also refuses, naming the cause, a ledger that changed since the command
+loaded it. The protection is complete only when every writer runs 2.19.0 or later: an engine at 2.18.3
+or older takes no lock, and `doctor` says so.
 
 ## Witnessed QA reviews (ADR-056 R2', 2.11.0) - which tree did the reviewer see?
 

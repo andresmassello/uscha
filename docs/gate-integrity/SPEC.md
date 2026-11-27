@@ -73,6 +73,9 @@ command: run, hash, ingest. There is **no `--run` flag**: an agent-chosen comman
    form). Output streams to the terminal; the record keeps a capped tail on failure only.
 4. **Inventory after.** A report is **born of the run** iff it exists after and was absent
    before or its bytes changed. Unchanged bytes are not born of it, fail-closed (`unchanged`).
+   > **Amended by ADR-066 (shipped in 2.19.0):** also born when its file id (`st_ino`, both
+   > nonzero) or its `mtime_ns` changed -- the file's own stat before vs after the run, never
+   > against a clock. See `docs/ledger-writes/SPEC.md` §3.
 5. **Record** `ledger["test_runs"][]`: `{id: "TR-n", repo, started_at, ended_at, wall_ms,
    command, command_origin: live-config|frozen, shell: sh|cmd|argv, platform, commit, dirty,
    tree, exit_code, status: PASSED|FAILED|TIMEOUT|NO_REPORT, reports: [{path, kind:
@@ -121,7 +124,7 @@ provenance field, one line each; the `--run` contract of ADR-008 is unchanged.
 |---|---|---|
 | Where the command comes from | (a) `--run` per call; (b) config per repo, else per-type default the project wrote; (c) kit type default when undeclared | ● (b). (a) recreates G1 by choice of command; (c) is guessing, which ADR-008 refuses. A config edit is a diff a reviewer reads — INV-RIGOR-02 already says config is reviewed like code. |
 | ADR-008 rejected "the engine runs `test_command_<type>`" | keep the rejection; amend it | ● amend (ADR-055). The objection was "a config file becomes a code-execution surface". The command is already in config and already read (`_op_ci`); only `test-run` executes it, it prints it first, and every read-only subcommand (`phase`, `readiness`, `top`, `check-terminado`) still executes nothing. |
-| What "born of the run" means | mtime inside the run window; bytes changed; delete reports before running | ● bytes changed or newly present. mtime is forgeable by any later `touch`; deleting user files is not the engine's to do. Limit: an emitter that writes byte-identical output twice reads `unchanged` → UNMEASURED (FIXTURES F1-09). |
+| What "born of the run" means | mtime inside the run window; bytes changed; delete reports before running | ● bytes changed or newly present. mtime is forgeable by any later `touch`; deleting user files is not the engine's to do. Limit: an emitter that writes byte-identical output twice reads `unchanged` → UNMEASURED (FIXTURES F1-09). **Amended (ADR-066, shipped in 2.19.0):** a changed file id or `mtime_ns` also counts -- the file's own stat before vs after, so a `touch` before the run is part of the "before" picture, and "mtime inside the run window" (a clock comparison) stays rejected. The identical rewrite then reads born; only coarse mtime with a reused id, or a restored mtime, keeps this limit (it reads `unchanged`, fail closed). **It fails open the other way:** the rule attests that the declared command rewrote the report during the run, not that it ran the tests -- a declared command that touches or copies stale reports (a cache restore, `touch`, a checkout of old reports) reads born and `test-run` records PASSED; the declared command stays trusted (below). |
 | Tests that only run in CI | (a) UNMEASURED forever; (b) a human "attests" a CI run; (c) import a CI artifact; (d) CI is the measuring site | ● (d), minimal: CI runs the SAME `test-run` + `phase --require pr-ready` against the committed ledger as a required check; `repos[R].test_site: "ci"` only changes the local wording ("the gate for R is the CI job") and makes the agent open a DRAFT. (b) is G1 with a signature; (c) needs network and a forge API the stdlib engine does not have — future work. Requires the project to commit `QA-LEDGER.json`. Q2 for the owner. |
 | Legacy evidence (pre-2.10) | grandfather; fail closed | ● fail closed: old ledgers LOAD unchanged, but a snapshot without provenance never satisfies `pr-ready`, acceptance or the seal. Precedent: ADR-051 made a FACT block under every profile with no knob. Migration is one `test-run` per repo. Q1 for the owner. |
 | `tests>0 ∧ test_loc==0` | block everywhere; block except rust; advisory | ● advisory (above). |
@@ -271,6 +274,8 @@ of exactly that tree). Built only from ADR-039's machinery (`_seal_git`, `_git_p
   also a config diff a reviewer reads, and the tripwire names its `test_loc == 0` shape.
 - **A concurrent writer** during the run window (a background process) is indistinguishable
   from the command. The agent waits on the call; a deliberate race is not detected.
+  (This is about REPORT files. The stat rule of ADR-066 (2.19.0) does not change it. Concurrent
+  writers of the LEDGER itself are ADR-065's subject: serialized by an OS lock since 2.19.0.)
 - **Narration stays narration.** Step counts, `--fixed`, finding fingerprints: recorded, never
   closing. Movement proves the code moved, not why.
 - **`--human` is declared, not authenticated.** It proves a name was typed and, with the marker

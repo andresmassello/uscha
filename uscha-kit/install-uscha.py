@@ -1198,6 +1198,12 @@ GITIGNORE_PATTERNS = {
 }
 
 
+# The ledger's write protocol (ADR-065, 2.19.0) leaves three kinds of file beside QA-LEDGER.json: the
+# lock, a unique tmp while a save is in flight, and a recovery file when a long command could not
+# land. None is evidence; none belongs in a commit.
+LEDGER_FOOTPRINT_PATTERNS = ("QA-LEDGER*.json.lock", "QA-LEDGER*.json.*.tmp", "QA-LEDGER*.json.recovery-*")
+
+
 def gitignore_bytes(repo_type):
     """The project's .gitignore, generated for a RECOGNISED repo type only -- like
     `detect_repo_type`, this never guesses. `None` means `init` writes nothing (the
@@ -1210,6 +1216,8 @@ def gitignore_bytes(repo_type):
               "# reports/ is evidence the ledger reads (JUnit, coverage, smoke) -- never "
               "ignored here."]
     lines.extend(patterns)
+    lines.append("# the ledger's write lock, its tmp and its recovery files (ADR-065) are never committed.")
+    lines.extend(LEDGER_FOOTPRINT_PATTERNS)
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 

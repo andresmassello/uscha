@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.18.3 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.19.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -294,7 +294,17 @@ report files before and after, records the run and ingests the reports that run 
 you write, copy or produce with a command of your own choosing is NOT evidence: `phase`,
 acceptance and the seal refuse it and name `test-run`. There is no `--run` flag — if no command
 is declared, `test-run` exits 2 and you ask the human to declare one (it is a config diff they
-review). Never edit or hand-write a file under `reports/`.
+review). Never edit or hand-write a file under `reports/`. A report counts as written by the run when it
+was absent before, or its bytes, file id or mtime changed (kit 2.19.0, ADR-066): a command that touches
+nothing is `NO_REPORT` (exit 2) -- clean the report directory before the run, or declare a test command
+that does.
+
+**Several commands may write the ledger at once (kit 2.19.0, ADR-065).** Every writing command holds an OS
+lock on `QA-LEDGER.json.lock`; a command that waits prints `waiting for QA-LEDGER.json -- held by pid N`.
+Wait, do not delete the lock file. Exit 2 with `is held by pid N ... nothing written` means retry after
+the holder ends (or raise `USCHA_LEDGER_LOCK_TIMEOUT`). Exit 2 naming a `recovery` file means the run
+finished but its record could not land: run the command again. `test-run` does not hold the lock while
+your test command runs, so a test command may call this engine on the same ledger.
 
 - **Coverage >= threshold:** the existing suite is the guardrail. Skip to Phase 2.
 - **Coverage < threshold (a real report, exit 1):** write **characterization / contract

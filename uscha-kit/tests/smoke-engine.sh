@@ -11246,7 +11246,10 @@ def touched(d, rev):
 
 def fixture():
     d = tmp("uscha-rl-")
-    write(d, ".gitignore", ".uscha-release-state.json" + NL + "__pycache__/" + NL)
+    # the three write-protocol patterns (ADR-065) are in this repo real .gitignore; the fixture mirrors it,
+    # or the lock a ritual command creates would enter the evidence commit (I6)
+    write(d, ".gitignore", ".uscha-release-state.json" + NL + "__pycache__/" + NL + "QA-LEDGER*.json.lock" + NL
+          + "QA-LEDGER*.json.*.tmp" + NL + "QA-LEDGER*.json.recovery-*" + NL)
     write(d, "uscha-kit/VERSION", "uscha-kit 1.0.0" + NL)
     for rel, obj in (("uscha-kit/uscha.config.json", {"version": "1.0.0"}),
                      ("uscha-kit/.claude-plugin/plugin.json", {"version": "1.0.0"}),
@@ -20673,6 +20676,10 @@ def measure():
         tr.returncode, rec.get("status"), ph.returncode, ph.stdout[-250:])
 
     # --- AC-GI-10: nothing born, nothing declared -> exit 2, nothing guessed --------------------
+    # Amended by ADR-066 (2.19.0): a report is born by its OWN stat, so the command that rewrites the
+    # identical XML in place is no longer a no-op -- the rewrite moves mtime_ns (set explicitly below, so
+    # the case means the same on every filesystem) and the second run reads PASSED. The no-op protection
+    # is the first run of the no-op command here, and AC-BR-03.
     n = base_py("noreport")
     cfg = json.loads(io.open(os.path.join(n, "uscha.config.json"), encoding="utf-8").read())
     cfg["defaults"]["test_command_python"] = [XPY, "-c", "pass"]
@@ -20681,9 +20688,12 @@ def measure():
     nr_rec = (ledger(n).get("test_runs") or [{}])[-1]
     write(os.path.join(n, "backend-api", "const.py"),
           "import os" + NL + "os.makedirs(" + DQ + "reports" + DQ + ", exist_ok=True)" + NL
-          + "open(os.path.join(" + DQ + "reports" + DQ + ", " + DQ + "junit.xml" + DQ + "), "
-          + DQ + "w" + DQ + ").write(" + DQ + "<testsuite tests=" + DQ + " + chr(34) + " + DQ
-          + "1" + DQ + " + chr(34) + " + DQ + "/>" + DQ + ")" + NL)
+          + "p = os.path.join(" + DQ + "reports" + DQ + ", " + DQ + "junit.xml" + DQ + ")" + NL
+          + "old = os.stat(p).st_mtime_ns if os.path.exists(p) else 0" + NL
+          + "open(p, " + DQ + "w" + DQ + ").write(" + DQ + "<testsuite tests=" + DQ + " + chr(34) + " + DQ
+          + "1" + DQ + " + chr(34) + " + DQ + "/>" + DQ + ")" + NL
+          + "t = max(old, 1700000000 * 10**9) + 10**9" + NL
+          + "os.utime(p, ns=(t, t))" + NL)
     cfg["defaults"]["test_command_python"] = [XPY, "const.py"]
     write(os.path.join(n, "uscha.config.json"), json.dumps(cfg, indent=2) + NL)
     first = q(n, "test-run", "--repo", "backend-api")
@@ -20693,13 +20703,15 @@ def measure():
     ud = q(u, "test-run", "--repo", "backend-api")
     res["AC-GI-10"] = bool(
         nr.returncode == 2 and nr_rec.get("status") == "NO_REPORT"
-        and first.returncode == 0 and second.returncode == 2
-        and rec2.get("status") == "NO_REPORT" and "reports/junit.xml" in (rec2.get("unchanged") or [])
+        and first.returncode == 0 and second.returncode == 0
+        and rec2.get("status") == "PASSED"
+        and "reports/junit.xml" in [x.get("path") for x in (rec2.get("reports") or [])]
+        and not rec2.get("unchanged")
         and ud.returncode == 2 and "no test command declared for backend-api" in ud.stdout
         and not ledger(u).get("test_runs")
         and not os.path.isdir(os.path.join(u, "backend-api", "reports")))
-    why["AC-GI-10"] = "nothing=%s/%r identical=%s,%s/%r undeclared=%s %r" % (
-        nr.returncode, nr_rec.get("status"), first.returncode, second.returncode,
+    why["AC-GI-10"] = "nothing=%s/%r identical rewrite=%s,%s/%r unchanged=%r undeclared=%s %r" % (
+        nr.returncode, nr_rec.get("status"), first.returncode, second.returncode, rec2.get("status"),
         rec2.get("unchanged"), ud.returncode, ud.stdout[-160:])
 
     # --- AC-GI-11: no --run; the LIVE config's command is the one run, recorded, and read by
@@ -25280,6 +25292,23 @@ def dproject(out, strip_lang):
     lines = out.split(NL)
     if strip_lang:
         lines = [l for l in lines if not l.strip().startswith(LANG_LINE)]
+        # 2.19.0 (ADR-065) adds one advisory line to doctor, and a gitignore advice (title + detail) when a
+        # lock exists in a work tree whose .gitignore does not list it: both are masked here, and every
+        # other line must still equal the previous engine's
+        kept, skip_detail = [], False
+        for l in lines:
+            if skip_detail and l.startswith("       "):
+                skip_detail = False
+                continue
+            skip_detail = False
+            t = l.strip()
+            if t.startswith("[OK] ledger writers: "):
+                continue
+            if t.startswith("[ !] .gitignore does not ignore"):
+                skip_detail = True
+                continue
+            kept.append(l)
+        lines = kept
     i = next((k for k, l in enumerate(lines) if "[OK] project:" in l), None)
     if i is None:
         return None
@@ -26083,8 +26112,9 @@ def measure():
         scope_ok = bool(all(seen.get(k) is v for k, v in want.items())
                         and not any(k.endswith(":left-open") for k in seen))
         # _save drops what a read kept; failed and foreign reads are not kept
-        mod._GIT_READS = {("k", "v"): 1}
-        mod._save(os.path.join(d, "scope-probe.json"), {"x": 1})
+        with mod._ledger_lock(os.path.join(d, "scope-probe.json"), "scope-probe"):
+            mod._GIT_READS = {("k", "v"): 1}      # the lock is never taken INSIDE a read scope; _save clears it
+            mod._save(os.path.join(d, "scope-probe.json"), {"x": 1})
         saved_clears = getattr(mod, "_GIT_READS", None) == {}
         mod._GIT_READS = {}
         n_launch = [0]
@@ -26509,7 +26539,13 @@ def measure():
             with io.open(os.path.join(old22, "qa_ledger.py"), "w", encoding="utf-8", newline="") as fh:
                 fh.write(prev_src)
             want22 = doctor_via(old22)
-            if want22 != got22:
+
+            def norm22(t):
+                # 2.19.0 (ADR-065): doctor gains one advisory line, so its RESULT counts move with it
+                t = NL.join(l for l in t.split(NL) if not l.strip().startswith("[OK] ledger writers: "))
+                return re.sub(r"^RESULT: .*$", "RESULT", t, flags=re.M)
+            if want22 is None or norm22(want22[1]) != norm22(got22[1]) or want22[0] != got22[0] \
+                    or want22[2] != got22[2]:
                 p22.append("differs from %s through the same link install" % PREV_TAG)
         res["AC-PF-22"] = not p22
         why["AC-PF-22"] = "; ".join(p22) or "link install classified like a real one"
@@ -26533,6 +26569,1116 @@ case "$T186" in
 esac
 }
 pj_unit T186 pj_t186
+
+pj_t187() {
+echo "== T187 (ADR-065, 2.19.0): concurrent writers on the ledger -- an OS lock around every short command, a long command lands only what it reloads under it, _save asserts the lock and refuses a file that moved =="
+# RED cases written BEFORE the engine (repo rule 12; the TLA+ counterexamples of docs/ledger-writes/models/
+# are replayed here against the real engine). Every interleaving is deterministic: a handshake file the
+# harness creates (the test command waits on it, never a sleep), an independent lock holder process
+# written from the protocol below (so the lock cases do not depend on the engine helper they measure), or
+# an in-process monkeypatch (os.replace, _save, os.stat). Waits are bounded and yield BAD, never a hang.
+#
+# THE PROTOCOL the cases pin (ADR-065):
+#   LOCK -- an OS advisory lock on the sidecar <ledger>.lock: msvcrt.locking of ONE byte at offset
+#     0x7FFFFFF0 on Windows, fcntl.flock elsewhere; the kernel releases it when the holder dies; the file is
+#     permanent. The holder writes one JSON line {pid, command, since} at offset 0 (readable while locked).
+#   SHORT WRITERS -- main() holds the lock around the whole command (the names in _SHORT_WRITERS); the wait
+#     is USCHA_LEDGER_LOCK_TIMEOUT seconds (default 120, 0 = fail fast); on timeout exit 2, the message names
+#     pid N (command) and nothing is written.
+#   LONG WRITERS (_LONG_WRITERS: test-run, cleanroom, model-check, corpus-run, bootstrap-oracle) run their
+#     external process WITHOUT the lock; phase B takes it, reloads, re-validates, allocates and saves. When
+#     phase B cannot (timeout, or the fresh ledger refuses the record) the computed record, WITHOUT ids, goes
+#     to <ledger>.recovery-<command>-<UTC stamp>-<pid>.json as {"record": {...}} and the command exits 2.
+#   _save -- raises (a real exception, naming the command) when the lock is not held; refuses (exit 2, the
+#     text says the file changed outside the lock protocol) when the bytes on disk are not the ones this
+#     process last loaded; writes a unique tmp (mkstemp, <ledger>.<random>.tmp) and retries os.replace on
+#     winerror 5 and 32 for about 5 s (the clock is _mono, the pause _sleep), then refuses (exit 2) naming
+#     "a reader holds QA-LEDGER.json open (winerror N)".
+#   DOCTOR -- one line: engines at 2.18.3 or older take no lock; an advisory when the project .gitignore does
+#     not ignore a lock that exists.
+#   AC-LK-05 and the POSIX half of AC-LK-04 are measured by the CI cells (flock, SIGKILL); the Windows half
+#     by a local run. AC-LK-09 cannot be RED on a clean 2.18.3 for its clean-tree half (no lock file exists
+#     there), it is RED through the files it expects the engine to create and list.
+T187=$(pyin "$KIT" <<'PY'
+import ast, contextlib, glob, hashlib, io, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+kit = sys.argv[1]
+root = os.path.dirname(kit)
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(ENGDIR, "qa_ledger.py")
+IMPL = os.path.join(ENGDIR, "_qa_ledger_impl.py")
+INST = os.path.join(kit, "install-uscha.py")
+NL = chr(10)
+EXE = sys.executable.replace(chr(92), "/")
+TMPS = []
+res, why = {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-lk-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER_LOCK_TIMEOUT", "USCHA_LEDGER"):
+    ENV.pop(_k, None)
+WAIT_S = 180
+ADD = ["--repo", "backend-api", "--tool", "code-review"]
+
+# The handshake suite the engine runs as the declared test command. It waits on a file the
+# harness creates (never a sleep that a loaded machine could lose), or, in nested mode, calls the
+# engine on the same ledger before writing its report.
+SUITE = r"""
+import json, os, subprocess, sys, time
+tag = os.environ.get("RUN_TAG", "a")
+mode = os.environ.get("SUITE_MODE", "hold")
+if mode == "nested":
+    eng = os.environ["ENGINE"]
+    out = []
+    for argv in (["review-start", "--repo", "backend-api", "--tool", "code-review", "--iteration", "1"],
+                 ["log-step", "--repo", "backend-api", "--tool", "code-review", "--iteration", "1",
+                  "--reported", "0", "--gated-reported", "0", "--review", "RV-1"]):
+        t0 = time.time()
+        r = subprocess.run([sys.executable, eng] + argv, capture_output=True, text=True)
+        out.append({"rc": r.returncode, "text": r.stdout + r.stderr, "secs": time.time() - t0})
+    open("nested.json", "w").write(json.dumps(out))
+else:
+    open("started-" + tag, "w").write("1")
+    dead = time.time() + 240
+    while not os.path.exists("go-" + tag):
+        if time.time() > dead:
+            sys.exit(3)
+        time.sleep(0.05)
+os.makedirs(os.path.join("reports", "junit"), exist_ok=True)
+open(os.path.join("reports", "junit", "TEST-" + tag + ".xml"), "w").write(
+    '<testsuite name="s" tests="1" failures="0" timestamp="%r"><testcase classname="c" name="t"/></testsuite>' % time.time())
+"""
+
+REPSRC = r"""
+import os, time
+os.makedirs(os.path.join("reports", "junit"), exist_ok=True)
+open(os.path.join("reports", "junit", "TEST-x.xml"), "w").write(
+    '<testsuite name="s" tests="1" failures="0" timestamp="%r"><testcase classname="c" name="t"/></testsuite>' % time.time())
+"""
+
+# An INDEPENDENT implementation of the lock protocol of ADR-065 decision 1 (so the lock cases do
+# not depend on the engine helper they measure): one byte at a high offset on Windows, flock on
+# POSIX, the holder info as one JSON line at offset 0.
+HOLDER = r"""
+import json, os, sys, time
+lockpath, command, flag = sys.argv[1], sys.argv[2], sys.argv[3]
+fd = os.open(lockpath, os.O_RDWR | os.O_CREAT, 0o644)
+if os.name == "nt":
+    import msvcrt
+    os.lseek(fd, 0x7FFFFFF0, 0)
+    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+else:
+    import fcntl
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+info = (json.dumps({"pid": os.getpid(), "command": command,
+                    "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + chr(10)).encode()
+os.lseek(fd, 0, 0)
+os.write(fd, info)
+os.ftruncate(fd, len(info))
+open(flag + ".held", "w").write("1")
+dead = time.time() + 300
+while not os.path.exists(flag + ".release") and time.time() < dead:
+    time.sleep(0.05)
+"""
+
+
+def tmp(prefix):
+    d = tempfile.mkdtemp(prefix="uscha-lk-" + prefix + "-")
+    TMPS.append(d)
+    return d
+
+
+def write(path, body):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(body)
+
+
+def sh(d, *argv):
+    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace", env=ENV)
+
+
+def q(d, *argv, **kw):
+    env = dict(ENV)
+    env.update(kw.get("env") or {})
+    return subprocess.run([sys.executable, ENG] + list(argv), cwd=d, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                          env=env, timeout=kw.get("timeout", 240), stdin=subprocess.DEVNULL)
+
+
+def text(p):
+    return (p.stdout or "") + (p.stderr or "")
+
+
+def sha(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def led(d):
+    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def wait_for(path, proc=None):
+    t0 = time.time()
+    while not os.path.exists(path):
+        if proc is not None and proc.poll() is not None and not os.path.exists(path):
+            raise RuntimeError("process ended before " + os.path.basename(path))
+        if time.time() - t0 > WAIT_S:
+            raise RuntimeError("handshake timeout " + os.path.basename(path))
+        time.sleep(0.05)
+
+
+def fixture(prefix, gitignore=None):
+    d = tmp(prefix)
+    write(os.path.join(d, "src", "app.py"), "x = 1" + NL)
+    write(os.path.join(d, "suite.py"), SUITE)
+    conf = {"project": "fx", "defaults": {"acceptance_file": "ACCEPTANCE.md"},
+            "repos": [{"name": "backend-api", "path": ".", "type": "python",
+                       "test_command": [EXE, "suite.py"]}],
+            "integration": {"enabled": False}}
+    write(os.path.join(d, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
+    write(os.path.join(d, "ACCEPTANCE.md"), "# A" + NL + NL + "- [ ] AC-01 - a" + NL)
+    write(os.path.join(d, ".gitignore"),
+          gitignore if gitignore is not None else "QA-LEDGER*" + NL + "reports/" + NL + "started-*" + NL
+          + "go-*" + NL + "nested.json" + NL + "hold-*" + NL)
+    for argv in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+        sh(d, "git", *argv)
+    p = q(d, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+    if p.returncode != 0:
+        raise RuntimeError("init failed: " + text(p)[-200:])
+    for argv in (["add", "-A"], ["commit", "-qm", "base"]):
+        sh(d, "git", *argv)
+    return d
+
+
+def start_run(d, tag, mode="hold", timeout=None):
+    env = dict(ENV, RUN_TAG=tag, SUITE_MODE=mode, ENGINE=ENG)
+    if timeout is not None:
+        env["USCHA_LEDGER_LOCK_TIMEOUT"] = str(timeout)
+    log = open(os.path.join(d, "hold-run-" + tag + ".log"), "w")
+    proc = subprocess.Popen([sys.executable, ENG, "test-run", "--repo", "backend-api"], cwd=d,
+                            stdout=log, stderr=subprocess.STDOUT, env=env, stdin=subprocess.DEVNULL)
+    return proc, log
+
+
+def finish_run(proc, log, d, tag):
+    proc.wait(timeout=WAIT_S)
+    log.close()
+    with io.open(os.path.join(d, "hold-run-" + tag + ".log"), encoding="utf-8", errors="replace") as fh:
+        return proc.returncode, fh.read()
+
+
+def release_run(d, tag):
+    write(os.path.join(d, "go-" + tag), "1")
+
+
+HOLD_N = [0]
+
+
+def hold(d, command):
+    HOLD_N[0] += 1
+    flag = os.path.join(d, "hold-lock-%d" % HOLD_N[0])
+    proc = subprocess.Popen([sys.executable, "-c", HOLDER, os.path.join(d, "QA-LEDGER.json.lock"),
+                             command, flag], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, env=ENV)
+    wait_for(flag + ".held", proc)
+    return proc, flag
+
+
+def release_hold(proc, flag):
+    write(flag + ".release", "1")
+    proc.wait(timeout=60)
+
+
+def kill_hard(proc):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/PID", str(proc.pid)], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    else:
+        os.kill(proc.pid, signal.SIGKILL)
+    proc.wait(timeout=60)
+
+
+sys.path.insert(0, ENGDIR)
+import qa_ledger as eng
+
+
+def inproc(d, argv):
+    """run main() inside this process, in directory d: (exit code, stdout, stderr, exception)"""
+    old = os.getcwd()
+    os.chdir(d)
+    out, err = io.StringIO(), io.StringIO()
+    rc, exc = 0, None
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            eng.main(list(argv))
+    except SystemExit as e:
+        if isinstance(e.code, int):
+            rc = e.code
+        elif e.code is None:
+            rc = 0
+        else:
+            rc = 1
+            err.write(str(e.code))
+    except Exception as e:
+        exc, rc = e, -1
+    finally:
+        os.chdir(old)
+    return rc, out.getvalue(), err.getvalue(), exc
+
+
+def run_case(fn):
+    try:
+        ok, note = fn()
+        return bool(ok), note
+    except Exception as exc:
+        return False, "raised %s: %s" % (type(exc).__name__, str(exc)[:200])
+
+
+def steps_of(L):
+    return [(s.get("n"), s.get("kind")) for s in L.get("steps") or []]
+
+
+def case_lk01():
+    d = fixture("lk01")
+    proc, log = start_run(d, "a")
+    wait_for(os.path.join(d, "started-a"), proc)
+    rcs = []
+    for i in (1, 2, 3):
+        rcs.append(q(d, "review-start", *ADD, "--iteration", str(i)).returncode)
+        rcs.append(q(d, "log-step", *ADD, "--iteration", str(i), "--reported", "0",
+                     "--gated-reported", "0", "--review", "RV-%d" % i).returncode)
+    release_run(d, "a")
+    rc, out = finish_run(proc, log, d, "a")
+    L = led(d)
+    n_rev = len(L.get("reviews") or [])
+    n_qa = len(L["repos"]["backend-api"]["iterations"])
+    runs = [r.get("id") for r in L.get("test_runs") or []]
+    st = steps_of(L)
+    ns = [n for n, _ in st]
+    ok = (rcs == [0] * 6 and rc == 0 and n_rev == 3 and n_qa == 3 and runs == ["TR-1"]
+          and len(ns) == len(set(ns)) and st and st[-1][1] == "snapshot"
+          and [k for _, k in st].count("qa-step") == 3)
+    return ok, "short rcs=%s run rc=%s reviews=%d qa-steps=%d runs=%s steps=%s" % (rcs, rc, n_rev, n_qa, runs, st)
+
+
+def case_lk02():
+    d = fixture("lk02")
+    pa, la = start_run(d, "A")
+    wait_for(os.path.join(d, "started-A"), pa)
+    pb, lb = start_run(d, "B")
+    wait_for(os.path.join(d, "started-B"), pb)
+    release_run(d, "A")
+    rca, _oa = finish_run(pa, la, d, "A")
+    release_run(d, "B")
+    rcb, _ob = finish_run(pb, lb, d, "B")
+    L = led(d)
+    runs = [r.get("id") for r in L.get("test_runs") or []]
+    snaps = [s for s in L.get("steps") or [] if s.get("kind") == "snapshot"]
+    ns = [s.get("n") for s in L.get("steps") or []]
+    ok = (rca == 0 and rcb == 0 and sorted(runs) == ["TR-1", "TR-2"] and len(snaps) == 2
+          and len(ns) == len(set(ns)))
+    return ok, "rc=%s/%s runs=%s snapshot steps=%d steps=%s" % (rca, rcb, runs, len(snaps), steps_of(L))
+
+
+def case_lk03():
+    d = fixture("lk03")
+    proc, log = start_run(d, "a", mode="nested")
+    rc, out = finish_run(proc, log, d, "a")
+    nested = []
+    try:
+        with io.open(os.path.join(d, "nested.json"), encoding="utf-8") as fh:
+            nested = json.load(fh)
+    except (OSError, ValueError):
+        pass
+    L = led(d)
+    ids = [r.get("id") for r in L.get("reviews") or []]
+    ok = (rc == 0 and len(nested) == 2 and all(n["rc"] == 0 and "waiting for" not in n["text"] for n in nested)
+          and ids == ["RV-1"] and len(L["repos"]["backend-api"]["iterations"]) == 1)
+    return ok, "run rc=%s nested=%s reviews=%s qa-steps=%d" % (
+        rc, [(n["rc"], round(n["secs"], 1)) for n in nested], ids, len(L["repos"]["backend-api"]["iterations"]))
+
+
+def case_lk04():
+    d = fixture("lk04")
+    holder, flag = hold(d, "log-step")
+    before = sha(os.path.join(d, "QA-LEDGER.json"))
+    p = q(d, "log-step", *ADD, "--iteration", "1", "--reported", "0", "--gated-reported", "0",
+          env={"USCHA_LEDGER_LOCK_TIMEOUT": "0"})
+    same = sha(os.path.join(d, "QA-LEDGER.json")) == before
+    refused = p.returncode == 2 and ("pid %d" % holder.pid) in text(p) and "log-step" in text(p)
+    release_hold(holder, flag)
+    p2 = q(d, "log-step", *ADD, "--iteration", "1", "--reported", "0", "--gated-reported", "0",
+           env={"USCHA_LEDGER_LOCK_TIMEOUT": "0"})
+    # a short writer on a ledger that does not exist leaves no lock file behind
+    p3 = q(d, "log-step", "--ledger", "typo.json", *ADD[0:0], "--repo", "backend-api", "--tool", "code-review",
+           "--iteration", "1", "--reported", "0", "--gated-reported", "0")
+    no_stray = p3.returncode != 0 and not os.path.exists(os.path.join(d, "typo.json.lock"))
+    # a filesystem that cannot lock: the refusal names the errno and says so
+    import errno
+    real_try = eng._lock_try
+
+    def no_locks(fd):
+        raise OSError(errno.ENOLCK, "No locks available")
+    eng._lock_try = no_locks
+    try:
+        rc4, out4, err4, exc4 = inproc(d, ["review-start"] + ADD + ["--iteration", "2"])
+    finally:
+        eng._lock_try = real_try
+    enolck = (exc4 is None and rc4 == 2 and "ENOLCK" in out4 + err4 and "does not support locking" in out4 + err4)
+    # POSIX: the lock file is created 0666 minus the umask, so a second user of a shared repo can open it
+    mode_ok = True
+    if os.name != "nt":
+        mask = os.umask(0)
+        os.umask(mask)
+        mode_ok = (os.stat(os.path.join(d, "QA-LEDGER.json.lock")).st_mode & 0o777) == (0o666 & ~mask)
+    ok = refused and same and p2.returncode == 0 and no_stray and enolck and mode_ok
+    return ok, "held rc=%s names-holder=%s unchanged=%s; after release rc=%s; typo ledger leaves no lock=%s; ENOLCK named=%s (rc %s); mode ok=%s | %s" % (
+        p.returncode, refused, same, p2.returncode, no_stray, enolck, rc4, mode_ok, text(p)[-160:].replace(NL, " "))
+
+
+def case_lk05():
+    d = fixture("lk05")
+    holder, flag = hold(d, "review-start")
+    kill_hard(holder)
+    p = q(d, "review-start", *ADD, "--iteration", "1", env={"USCHA_LEDGER_LOCK_TIMEOUT": "0"})
+    lockp = os.path.join(d, "QA-LEDGER.json.lock")
+    lock_kept = os.path.isfile(lockp)
+    info = {}
+    try:
+        with open(lockp, "rb") as fh:
+            info = json.loads(fh.read().split(bytes([10]))[0].decode("utf-8"))
+    except (OSError, ValueError):
+        pass
+    took_it = info.get("command") == "review-start" and info.get("pid") != holder.pid
+    ok = p.returncode == 0 and lock_kept and took_it and len(led(d).get("reviews") or []) == 1
+    return ok, "rc after crash=%s lock file kept=%s next writer wrote its holder info=%s | %s" % (
+        p.returncode, lock_kept, took_it, text(p)[-120:].replace(NL, " "))
+
+
+def case_lk06():
+    d = fixture("lk06")
+    path = os.path.join(d, "QA-LEDGER.json")
+    real_save = eng._save
+
+    def foreign_then_save(p, data):
+        with io.open(p, encoding="utf-8") as fh:
+            obj = json.load(fh)
+        obj["foreign_marker"] = "x"
+        obj["integrity"] = {"sha256": eng._integrity_hash(obj)}
+        with io.open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(obj, indent=2))
+        return real_save(p, data)
+    eng._save = foreign_then_save
+    try:
+        rc, out, err, exc = inproc(d, ["review-start"] + ADD + ["--iteration", "1"])
+    finally:
+        eng._save = real_save
+    after = led(d)
+    ok = (exc is None and rc == 2 and "lock protocol" in out + err and after.get("foreign_marker") == "x"
+          and not after.get("reviews"))
+    return ok, "rc=%s exc=%s foreign kept=%s reviews=%s | %s" % (
+        rc, type(exc).__name__ if exc else None, after.get("foreign_marker"), len(after.get("reviews") or []),
+        (out + err)[-160:].replace(NL, " "))
+
+
+def replace_spy(plan, seen, real):
+    def fake(src, dst, *a, **k):
+        if os.path.basename(str(dst)) == "QA-LEDGER.json":
+            seen.append(str(src))
+            step = plan(len(seen))
+            if step is not None:
+                raise step
+        return real(src, dst, *a, **k)
+    return fake
+
+
+def winerr(code):
+    e = PermissionError(13, "Permission denied")
+    e.winerror = code
+    return e
+
+
+def case_lk07():
+    notes = []
+    real = os.replace
+    real_sleep, real_mono = getattr(eng, "_sleep", None), getattr(eng, "_mono", None)
+    eng._sleep = lambda s: None
+    try:
+        # (a) two failures, then success on the third try
+        d = fixture("lk07a")
+        seen = []
+        os.replace = replace_spy(lambda n: winerr(32) if n <= 2 else None, seen, real)
+        try:
+            rc, out, err, exc = inproc(d, ["review-start"] + ADD + ["--iteration", "1"])
+        finally:
+            os.replace = real
+        stray = glob.glob(os.path.join(d, "QA-LEDGER.json*.tmp")) + glob.glob(os.path.join(d, "QA-LEDGER.json.tmp"))
+        a_ok = exc is None and rc == 0 and len(seen) == 3 and not stray and len(led(d).get("reviews") or []) == 1
+        notes.append("a: rc=%s exc=%s replace calls=%d stray=%d" % (rc, type(exc).__name__ if exc else None, len(seen), len(stray)))
+        # (b) always failing, the budget clock runs out at once
+        d = fixture("lk07b")
+        before = sha(os.path.join(d, "QA-LEDGER.json"))
+        seen = []
+        ticks = [0.0]
+
+        def mono():
+            ticks[0] += 1000.0
+            return ticks[0]
+        eng._mono = mono
+        os.replace = replace_spy(lambda n: winerr(32), seen, real)
+        try:
+            rc, out, err, exc = inproc(d, ["review-start"] + ADD + ["--iteration", "1"])
+        finally:
+            os.replace = real
+            if real_mono is not None:
+                eng._mono = real_mono
+            else:
+                del eng._mono
+        stray = glob.glob(os.path.join(d, "QA-LEDGER.json*.tmp")) + glob.glob(os.path.join(d, "QA-LEDGER.json.tmp"))
+        msg = out + err
+        b_ok = (exc is None and rc == 2 and "a reader holds QA-LEDGER.json open (winerror 32)" in msg
+                and not stray and sha(os.path.join(d, "QA-LEDGER.json")) == before)
+        notes.append("b: rc=%s exc=%s stray=%d unchanged=%s | %s" % (
+            rc, type(exc).__name__ if exc else None, len(stray), sha(os.path.join(d, "QA-LEDGER.json")) == before,
+            msg[-120:].replace(NL, " ")))
+        # (c) two saves never share a tmp name, and none is the old shared one
+        d = fixture("lk07c")
+        seen = []
+        os.replace = replace_spy(lambda n: None, seen, real)
+        try:
+            inproc(d, ["review-start"] + ADD + ["--iteration", "1"])
+            inproc(d, ["review-start"] + ADD + ["--iteration", "2"])
+        finally:
+            os.replace = real
+        shared = os.path.join(d, "QA-LEDGER.json.tmp")
+        c_ok = (len(seen) == 2 and len(set(seen)) == 2
+                and all(os.path.normcase(os.path.abspath(s)) != os.path.normcase(shared) for s in seen))
+        notes.append("c: tmp names=%s" % [os.path.basename(s) for s in seen])
+    finally:
+        os.replace = real
+        if real_sleep is not None:
+            eng._sleep = real_sleep
+        elif hasattr(eng, "_sleep"):
+            del eng._sleep
+    return a_ok and b_ok and c_ok, "; ".join(notes)
+
+
+def savers_of_engine():
+    """the subcommands whose body reaches _save, read off the engine source: a call graph over
+    the module-level functions that never follows a cmd_ function (dashboard calls readiness)"""
+    with io.open(IMPL, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    calls = {k: {c.func.id for c in ast.walk(n) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+             for k, n in funcs.items()}
+
+    def reaches(name, seen):
+        if name in seen:
+            return False
+        seen.add(name)
+        if "_save" in calls.get(name, ()):
+            return True
+        return any(reaches(c, seen) for c in calls.get(name, ()) if c in funcs and not c.startswith("cmd_"))
+    import argparse
+    sub = [a for a in eng.build_parser()._actions if isinstance(a, argparse._SubParsersAction)][0]
+    out = set()
+    for name, sp in sub.choices.items():
+        fn = sp.get_default("func")
+        if fn is not None and fn.__name__ in funcs and reaches(fn.__name__, set()):
+            out.add(name)
+    return out
+
+
+def case_lk08():
+    d = fixture("lk08")
+    path = os.path.join(d, "QA-LEDGER.json")
+    notes = []
+    before = sha(path)
+    data = led(d)
+    data["step_counter"] = 99
+    try:
+        eng._save(path, data)
+        a_ok = False
+        notes.append("a: _save without the lock wrote")
+    except Exception as exc:
+        a_ok = sha(path) == before
+        notes.append("a: raised %s, unchanged=%s" % (type(exc).__name__, a_ok))
+    orig = getattr(eng, "_SHORT_WRITERS", None)
+    eng._SHORT_WRITERS = frozenset(set(orig or ()) - {"review-start"})
+    before = sha(path)
+    try:
+        rc, out, err, exc = inproc(d, ["review-start"] + ADD + ["--iteration", "1"])
+    finally:
+        if orig is not None:
+            eng._SHORT_WRITERS = orig
+        else:
+            del eng._SHORT_WRITERS
+    b_ok = exc is not None and "review-start" in str(exc) and sha(path) == before
+    notes.append("b: unclassified review-start exc=%s unchanged=%s" % (type(exc).__name__ if exc else None, sha(path) == before))
+    short = set(getattr(eng, "_SHORT_WRITERS", ()))
+    long_ = set(getattr(eng, "_LONG_WRITERS", ()))
+    savers = savers_of_engine()
+    c_ok = bool(short) and bool(long_) and not (short & long_) and (short | long_) == savers
+    notes.append("c: savers=%d classified=%d (short %d, long %d) missing=%s extra=%s" % (
+        len(savers), len(short | long_), len(short), len(long_), sorted(savers - short - long_)[:4],
+        sorted((short | long_) - savers)[:4]))
+    return a_ok and b_ok and c_ok, "; ".join(notes)
+
+
+def case_lk09():
+    notes, oks = [], []
+    # the generated .gitignore, and an existing one left alone
+    repo = os.path.join(tmp("lk09a"), "backend-api")
+    write(os.path.join(repo, "pyproject.toml"), "[project]" + NL + "name = 1" + NL)
+    p = subprocess.run([sys.executable, INST, "init", "--repo", repo, "--json"], cwd=repo, env=ENV,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    gi = os.path.join(repo, ".gitignore")
+    body = io.open(gi, encoding="utf-8").read() if os.path.isfile(gi) else ""
+    pats = ("QA-LEDGER*.json.lock", "QA-LEDGER*.json.*.tmp", "QA-LEDGER*.json.recovery-*")
+    lines = [ln.strip() for ln in body.split(NL)]
+    oks.append(p.returncode == 0 and all(x in lines for x in pats))
+    notes.append("generated lists=%s" % [x for x in pats if x in lines])
+    repo2 = os.path.join(tmp("lk09b"), "backend-api")
+    write(os.path.join(repo2, "pyproject.toml"), "[project]" + NL + "name = 1" + NL)
+    write(os.path.join(repo2, ".gitignore"), "custom-content" + NL)
+    subprocess.run([sys.executable, INST, "init", "--repo", repo2, "--json"], cwd=repo2, env=ENV,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    oks.append(io.open(os.path.join(repo2, ".gitignore"), encoding="utf-8").read() == "custom-content" + NL)
+    # the review exclusions name the footprint
+    d = fixture("lk09c", gitignore="QA-LEDGER.json" + NL + "reports/" + NL + "started-*" + NL + "go-*" + NL)
+    lp = os.path.join(d, "QA-LEDGER.json")
+    foot = [lp + ".lock", lp + ".abc123.tmp", lp + ".recovery-test-run-20261126T000000Z-1.json"]
+    for f in foot:
+        write(f, "x")
+    work = eng._repo_git_toplevel(d)
+    ex = eng._review_exclusions(d, "python", lp, work)
+    names = [os.path.basename(f) for f in foot]
+    oks.append(all(n in ex for n in names))
+    notes.append("exclusions=%s" % sorted(n for n in names if n in ex))
+    # this repo's own .gitignore
+    rgi = os.path.join(root, ".gitignore")
+    if os.path.isfile(rgi):
+        rl = [ln.strip() for ln in io.open(rgi, encoding="utf-8").read().split(NL)]
+        oks.append(all(x in rl for x in pats))
+        notes.append("repo .gitignore carries=%s" % [x for x in pats if x in rl])
+    # the footprint moves neither a review tree nor the origin nor the seal
+    d = fixture("lk09d", gitignore="QA-LEDGER.json" + NL + "reports/" + NL + "started-*" + NL + "go-*" + NL)
+    q(d, "review-start", *ADD, "--iteration", "1")
+    lock = os.path.join(d, "QA-LEDGER.json.lock")
+    made = os.path.isfile(lock)
+    oks.append(made)
+    stamp_with = eng._review_stamp(d, "python", os.path.join(d, "QA-LEDGER.json"))
+    saved = io.open(lock, "rb").read() if made else b""
+    if made:
+        os.remove(lock)
+    stamp_without = eng._review_stamp(d, "python", os.path.join(d, "QA-LEDGER.json"))
+    if made:
+        with open(lock, "wb") as fh:
+            fh.write(saved)
+    oks.append(stamp_with == stamp_without)
+    q(d, "snapshot", "--repo", "backend-api", "--phase", "pre")
+    origin = led(d)["repos"]["backend-api"]["snapshots"][-1].get("origin") or {}
+    seal = q(d, "check-terminado", "--json")
+    oks.append(origin.get("dirty") is False and ".lock" not in text(seal))
+    notes.append("lock created=%s stamp equal=%s origin.dirty=%s seal mentions lock=%s" % (
+        made, stamp_with == stamp_without, origin.get("dirty"), ".lock" in text(seal)))
+    return all(oks), "; ".join(notes) + " | oks=%s" % oks
+
+
+def read_recovery(d, command):
+    found = sorted(glob.glob(os.path.join(d, "QA-LEDGER.json.recovery-" + command + "-*.json")))
+    if not found:
+        return None, None
+    with io.open(found[-1], encoding="utf-8") as fh:
+        return found[-1], json.load(fh)
+
+
+def case_lk10():
+    d = fixture("lk10")
+    path = os.path.join(d, "QA-LEDGER.json")
+    proc, log = start_run(d, "a")
+    wait_for(os.path.join(d, "started-a"), proc)
+    make = getattr(eng, "_ledger_lock", None)
+    cm = make(path, "helper") if make else contextlib.nullcontext()
+    with cm:
+        L = eng._load(path)
+        del L["repos"]["backend-api"]
+        eng._save(path, L)
+    release_run(d, "a")
+    rc, out = finish_run(proc, log, d, "a")
+    after = led(d)
+    rpath, rec = read_recovery(d, "test-run")
+    record = (rec or {}).get("record") or {}
+    # a failure AFTER the record was appended (the snapshot) must not leave a TR in the ledger AND a
+    # recovery file claiming it did not land: the run lands once, or not at all
+    d2 = fixture("lk10b")
+    write(os.path.join(d2, "rep.py"), REPSRC)
+    conf = json.load(io.open(os.path.join(d2, "uscha.config.json"), encoding="utf-8"))
+    conf["repos"][0]["test_command"] = [EXE, "rep.py"]
+    write(os.path.join(d2, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
+    real_snap = eng._snapshot
+
+    def exploding(L, n):
+        raise SystemExit("[qa_ledger] snapshot exploded")
+    eng._snapshot = exploding
+    try:
+        rc2, out2, err2, exc2 = inproc(d2, ["test-run", "--repo", "backend-api"])
+    finally:
+        eng._snapshot = real_snap
+    after2 = led(d2)
+    rp2, _rec2 = read_recovery(d2, "test-run")
+    once = exc2 is None and rc2 == 2 and rp2 is not None and not after2.get("test_runs")
+    ok = (once and rc == 2 and "backend-api" in out and "unknown repo" in out and not after.get("test_runs")
+          and not [s for s in after.get("steps") or [] if s.get("kind") == "snapshot"]
+          and rpath is not None and "id" not in record and record.get("exit_code") == 0
+          and bool(record.get("reports")))
+    return ok, "failure after the append: rc=%s recovery=%s runs in ledger=%d; rc=%s runs=%s snapshot steps=%d recovery=%s record keys=%s | %s" % (
+        rc2, bool(rp2), len(after2.get("test_runs") or []), rc, len(after.get("test_runs") or []), len([s for s in after.get("steps") or [] if s.get("kind") == "snapshot"]),
+        os.path.basename(rpath) if rpath else None, sorted(record)[:6], out[-140:].replace(NL, " "))
+
+
+def case_lk11():
+    d = fixture("lk11")
+    proc, log = start_run(d, "a", timeout=0)
+    wait_for(os.path.join(d, "started-a"), proc)
+    holder, flag = hold(d, "log-step")
+    before = sha(os.path.join(d, "QA-LEDGER.json"))
+    release_run(d, "a")
+    rc, out = finish_run(proc, log, d, "a")
+    same = sha(os.path.join(d, "QA-LEDGER.json")) == before
+    release_hold(holder, flag)
+    rpath, rec = read_recovery(d, "test-run")
+    record = (rec or {}).get("record") or {}
+    # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses at the START of a long command (before minutes of work)
+    d3 = fixture("lk11b")
+    proc3, log3 = start_run(d3, "a", mode="nested", timeout="abc")
+    rc3, out3 = finish_run(proc3, log3, d3, "a")
+    early = (rc3 == 2 and "USCHA_LEDGER_LOCK_TIMEOUT" in out3 and not os.path.exists(os.path.join(d3, "nested.json"))
+             and read_recovery(d3, "test-run")[0] is None and not led(d3).get("test_runs"))
+    cr = q(d3, "cleanroom", "--repo", "backend-api", "--run", "echo x", env={"USCHA_LEDGER_LOCK_TIMEOUT": "abc"})
+    early_cr = (cr.returncode == 2 and "USCHA_LEDGER_LOCK_TIMEOUT" in text(cr) and "NOT land" not in text(cr)
+                and read_recovery(d3, "cleanroom")[0] is None)
+    ok = early and early_cr and (rc == 2 and ("pid %d" % holder.pid) in out and "recovery" in out and same and rpath is not None
+          and os.path.basename(rpath) in out.replace(NL, " ") and "id" not in record and "n" not in record
+          and record.get("exit_code") == 0)
+    return ok, "bad timeout refuses early: test-run=%s cleanroom=%s (rc %s/%s); rc=%s names holder=%s unchanged=%s recovery=%s | %s" % (
+        early, early_cr, rc3, cr.returncode, rc, ("pid %d" % holder.pid) in out, same, os.path.basename(rpath) if rpath else None,
+        out[-200:].replace(NL, " "))
+
+
+def case_lk12():
+    d = fixture("lk12")
+    emp = tmp("lk12-empty")
+    old = tmp("lk12-old")
+    write(os.path.join(old, "uscha-devloop", "SKILL.md"), "<!-- uscha kit: 2.17.0 -->" + NL)
+    plain = q(d, "doctor", "--installed", emp)
+    rx = re.compile(r"engines at 2\.18\.3 or older take no lock")
+    n_plain = len(rx.findall(text(plain)))
+    outd = q(d, "doctor", "--installed", old)
+    n_out = len(rx.findall(text(outd)))
+    names_root = old in text(outd) or os.path.normcase(old) in os.path.normcase(text(outd))
+    same_rc = plain.returncode == outd.returncode
+    # the gitignore advice: the lock exists, the project .gitignore does not ignore it
+    q(d, "review-start", *ADD, "--iteration", "1")
+    write(os.path.join(d, ".gitignore"), "QA-LEDGER.json" + NL + "reports/" + NL)
+    adv = q(d, "doctor", "--installed", emp)
+    advised = ".gitignore" in text(adv) and "QA-LEDGER" in text(adv) and ".lock" in text(adv)
+    write(os.path.join(d, ".gitignore"), "QA-LEDGER*" + NL + "reports/" + NL)
+    quiet = q(d, "doctor", "--installed", emp)
+    not_advised = text(quiet).count("does not ignore") == 0
+    ok = n_plain == 1 and n_out == 1 and names_root and same_rc and advised and not_advised
+    return ok, "line once=%s/%s names outdated root=%s same exit=%s advises=%s quiet when ignored=%s" % (
+        n_plain, n_out, names_root, same_rc, advised, not_advised)
+
+
+def measure():
+    res["AC-LK-01"], why["AC-LK-01"] = run_case(case_lk01)
+    res["AC-LK-02"], why["AC-LK-02"] = run_case(case_lk02)
+    res["AC-LK-03"], why["AC-LK-03"] = run_case(case_lk03)
+    res["AC-LK-04"], why["AC-LK-04"] = run_case(case_lk04)
+    res["AC-LK-05"], why["AC-LK-05"] = run_case(case_lk05)
+    res["AC-LK-06"], why["AC-LK-06"] = run_case(case_lk06)
+    res["AC-LK-07"], why["AC-LK-07"] = run_case(case_lk07)
+    res["AC-LK-08"], why["AC-LK-08"] = run_case(case_lk08)
+    res["AC-LK-09"], why["AC-LK-09"] = run_case(case_lk09)
+    res["AC-LK-10"], why["AC-LK-10"] = run_case(case_lk10)
+    res["AC-LK-11"], why["AC-LK-11"] = run_case(case_lk11)
+    res["AC-LK-12"], why["AC-LK-12"] = run_case(case_lk12)
+
+
+try:
+    measure()
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".lk-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+PY
+)
+case "$T187" in
+  OK*) PASS=$((PASS+1)); echo "  ok   concurrent ledger writers (AC-LK-01..12): $T187";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T187";;
+esac
+}
+pj_unit T187 pj_t187
+
+pj_t188() {
+echo "== T188 (ADR-066, 2.19.0): a report is born of a test-run by its OWN stat -- bytes, file id (st_ino, both nonzero) or mtime_ns changed between before and after, never against a clock =="
+# RED cases written BEFORE the engine (ADR-066 has no model: the born rule is a pure per-file function of
+# two stat-plus-hash observations). Every rewrite sets an explicit, different mtime_ns with os.utime, so a
+# case means the same on NTFS, ext and APFS (no dependence on the filesystem tick or on inode reuse). The
+# one case that needs st_ino == 0 patches os.stat in-process. AC-BR-03 and AC-BR-04 are GUARDS: the
+# protection AC-GI-10 exists for (a command that touches nothing) holds on 2.18.3 and must keep holding,
+# so they cannot be RED today. The rest are RED against 2.18.3 (B1 stamps the green report with TR-1 and the
+# gate prints the exit 1 of an older run; B2 reads NO_REPORT forever; the NO_REPORT message names no
+# workaround).
+#   BORN -- a report in the inventory after the run is born iff it was absent before, or its sha256
+#     changed, or st_ino changed (both nonzero), or mtime_ns changed.
+#   MESSAGE -- the NO_REPORT message names the workaround: clean the report directory before the run (or
+#     declare a test command that does).
+T188=$(pyin "$KIT" <<'PY'
+import contextlib, glob, io, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+root = os.path.dirname(kit)
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+ENGDIR = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(ENGDIR, "qa_ledger.py")
+NL = chr(10)
+EXE = sys.executable.replace(chr(92), "/")
+TMPS = []
+res, why = {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-br-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER_LOCK_TIMEOUT", "USCHA_LEDGER"):
+    ENV.pop(_k, None)
+STAMP0 = 1700000000
+RED_LINE = "exited 1 while its reports read green"
+
+# A clean build: delete the report directory, regenerate fixed bytes, then give every report an
+# EXPLICIT mtime_ns taken from the stamp file (the harness changes it before each run), so the
+# recreated file differs from the old one in mtime_ns by construction on NTFS, ext and APFS.
+SUITE = r"""
+import os, sys
+mode = open("mode").read().strip()
+stamp = int(open("stamp").read())
+d = os.path.join("reports", "junit")
+if os.path.isdir(d):
+    for f in os.listdir(d):
+        os.remove(os.path.join(d, f))
+os.makedirs(d, exist_ok=True)
+GREEN = '<testsuite name="g" tests="1" failures="0"><testcase classname="c" name="g"/></testsuite>'
+made = []
+def put(name, body):
+    p = os.path.join(d, name)
+    open(p, "w").write(body)
+    made.append(p)
+put("TEST-green.xml", GREEN)
+if mode == "red":
+    put("TEST-flaky.xml", '<testsuite name="f" tests="1" failures="1"><testcase classname="c" name="f"><failure message="x"/></testcase></testsuite>')
+else:
+    put("TEST-flaky.xml", '<testsuite name="f" tests="1" failures="0"><testcase classname="c" name="f"/></testsuite>')
+for p in made:
+    os.utime(p, ns=(stamp * 10**9, stamp * 10**9))
+sys.exit(1 if mode == "red" else 0)
+"""
+
+# One mutator, several shapes. noop touches nothing; inplace-new rewrites the green report in
+# place with its own bytes and a new explicit mtime_ns; inplace-restore does the same and puts the
+# old mtime_ns back; recreate-restore deletes and recreates it and restores the old mtime_ns;
+# inplace-new-fail is inplace-new on every report, then exit 1.
+MUTATE = r"""
+import os, sys
+mode = sys.argv[1]
+stamp = int(open("stamp").read())
+d = os.path.join("reports", "junit")
+for name in sorted(os.listdir(d)):
+    p = os.path.join(d, name)
+    if mode == "noop" or (name != "TEST-green.xml" and mode != "inplace-new-fail"):
+        continue
+    st = os.stat(p)
+    body = open(p, "rb").read()
+    if mode == "recreate-restore":
+        os.remove(p)
+    with open(p, "wb") as fh:
+        fh.write(body)
+    if mode in ("inplace-restore", "recreate-restore"):
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+    else:
+        os.utime(p, ns=(stamp * 10**9, stamp * 10**9))
+sys.exit(1 if mode == "inplace-new-fail" else 0)
+"""
+
+
+def tmp(prefix):
+    d = tempfile.mkdtemp(prefix="uscha-br-" + prefix + "-")
+    TMPS.append(d)
+    return d
+
+
+def write(path, body):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(body)
+
+
+def sh(d, *argv):
+    return subprocess.run(list(argv), cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace", env=ENV)
+
+
+def q(d, *argv):
+    return subprocess.run([sys.executable, ENG] + list(argv), cwd=d, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                          env=ENV, timeout=240, stdin=subprocess.DEVNULL)
+
+
+def text(p):
+    return (p.stdout or "") + (p.stderr or "")
+
+
+def led(d):
+    with io.open(os.path.join(d, "QA-LEDGER.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def set_config(d, command):
+    path = os.path.join(d, "uscha.config.json")
+    with io.open(path, encoding="utf-8") as fh:
+        conf = json.load(fh)
+    conf["repos"][0]["test_command"] = command
+    write(path, json.dumps(conf, indent=2) + NL)
+
+
+def fixture(prefix):
+    d = tmp(prefix)
+    write(os.path.join(d, "src", "app.py"), "x = 1" + NL)
+    write(os.path.join(d, "suite.py"), SUITE)
+    write(os.path.join(d, "mutate.py"), MUTATE)
+    write(os.path.join(d, "mode"), "green")
+    write(os.path.join(d, "stamp"), str(STAMP0))
+    conf = {"project": "fx", "defaults": {"acceptance_file": "ACCEPTANCE.md"},
+            "repos": [{"name": "backend-api", "path": ".", "type": "python",
+                       "test_command": [EXE, "suite.py"]}],
+            "integration": {"enabled": False}}
+    write(os.path.join(d, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
+    write(os.path.join(d, "ACCEPTANCE.md"), "# A" + NL + NL + "- [ ] AC-01 - a" + NL)
+    write(os.path.join(d, ".gitignore"), "QA-LEDGER*" + NL + "reports/" + NL + "mode" + NL + "stamp" + NL)
+    for argv in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+        sh(d, "git", *argv)
+    p = q(d, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+    if p.returncode != 0:
+        raise RuntimeError("init failed: " + text(p)[-200:])
+    for argv in (["add", "-A"], ["commit", "-qm", "base"]):
+        sh(d, "git", *argv)
+    return d
+
+
+def bump(d, n):
+    write(os.path.join(d, "stamp"), str(STAMP0 + 10 * n))
+
+
+def set_mode(d, mode):
+    write(os.path.join(d, "mode"), mode)
+
+
+def build_by_hand(d):
+    p = sh(d, sys.executable, "suite.py")
+    return p.returncode
+
+
+def last_run(d):
+    return (led(d).get("test_runs") or [None])[-1]
+
+
+def paths(items):
+    return sorted(x.get("path") if isinstance(x, dict) else x for x in items or [])
+
+
+def run_report(d):
+    r = last_run(d) or {}
+    return "%s %s born=%s unchanged=%s" % (r.get("id"), r.get("status"), paths(r.get("reports")), paths(r.get("unchanged")))
+
+
+def run_case(fn):
+    try:
+        ok, note = fn()
+        return bool(ok), note
+    except Exception as exc:
+        return False, "raised %s: %s" % (type(exc).__name__, str(exc)[:200])
+
+
+def case_br01():
+    d = fixture("br01")
+    set_mode(d, "red")
+    bump(d, 1)
+    r1 = q(d, "test-run", "--repo", "backend-api")
+    set_mode(d, "green")
+    bump(d, 2)
+    r2 = q(d, "test-run", "--repo", "backend-api")
+    L = led(d)
+    runs = L.get("test_runs") or []
+    tr2 = runs[-1] if len(runs) == 2 else {}
+    both = paths(tr2.get("reports")) == ["reports/junit/TEST-flaky.xml", "reports/junit/TEST-green.xml"]
+    tests = L["repos"]["backend-api"]["snapshots"][-1].get("tests") or {}
+    stamped = [x.get("run") for x in tests.get("reports") or [] if str(x.get("path")).endswith("TEST-green.xml")]
+    seal = q(d, "check-terminado")
+    ok = (r1.returncode == 1 and r2.returncode == 0 and both and not tr2.get("unchanged")
+          and stamped == ["TR-2"] and RED_LINE not in text(seal))
+    return ok, "rc=%s/%s TR-2 born=%s unchanged=%s snapshot stamps green with %s; seal prints the red line=%s" % (
+        r1.returncode, r2.returncode, paths(tr2.get("reports")), paths(tr2.get("unchanged")), stamped, RED_LINE in text(seal))
+
+
+def case_br02():
+    d = fixture("br02")
+    built = build_by_hand(d)
+    bump(d, 1)
+    r = q(d, "test-run", "--repo", "backend-api")
+    run = last_run(d) or {}
+    ok = (built == 0 and r.returncode == 0 and run.get("status") == "PASSED" and not run.get("unchanged")
+          and len(run.get("reports") or []) == 2)
+    return ok, "hand build rc=%s test-run rc=%s %s" % (built, r.returncode, run_report(d))
+
+
+def case_br03():
+    d = fixture("br03")
+    build_by_hand(d)
+    set_config(d, [EXE, "mutate.py", "noop"])
+    r = q(d, "test-run", "--repo", "backend-api")
+    run = last_run(d) or {}
+    ok = r.returncode == 2 and run.get("status") == "NO_REPORT" and not run.get("reports") and len(run.get("unchanged") or []) == 2
+    return ok, "rc=%s %s" % (r.returncode, run_report(d))
+
+
+def case_br04():
+    d = fixture("br04")
+    build_by_hand(d)
+    future = (STAMP0 + 10 * 86400) * 10**9
+    for p in glob.glob(os.path.join(d, "reports", "junit", "*.xml")):
+        os.utime(p, ns=(future, future))
+    set_config(d, [EXE, "mutate.py", "noop"])
+    r = q(d, "test-run", "--repo", "backend-api")
+    run = last_run(d) or {}
+    ok = r.returncode == 2 and run.get("status") == "NO_REPORT" and not run.get("reports") and len(run.get("unchanged") or []) == 2
+    return ok, "rc=%s %s" % (r.returncode, run_report(d))
+
+
+def case_br05():
+    d = fixture("br05")
+    build_by_hand(d)
+    set_config(d, [EXE, "mutate.py", "inplace-new"])
+    bump(d, 1)
+    r = q(d, "test-run", "--repo", "backend-api")
+    run = last_run(d) or {}
+    ok = (r.returncode == 0 and run.get("status") == "PASSED"
+          and paths(run.get("reports")) == ["reports/junit/TEST-green.xml"])
+    return ok, "rc=%s %s" % (r.returncode, run_report(d))
+
+
+def case_br06():
+    notes, oks = [], []
+    # (a) in place, identical bytes, the old mtime_ns restored
+    d = fixture("br06a")
+    build_by_hand(d)
+    set_config(d, [EXE, "mutate.py", "inplace-restore"])
+    r = q(d, "test-run", "--repo", "backend-api")
+    run = last_run(d) or {}
+    named = "clean the report directory" in text(r)
+    oks.append(r.returncode == 2 and run.get("status") == "NO_REPORT" and not run.get("reports")
+               and len(run.get("unchanged") or []) == 2 and named)
+    notes.append("a: rc=%s %s names the workaround=%s" % (r.returncode, run_report(d), named))
+    # (b) delete and recreate, st_ino reads 0 (patched in this process), old mtime_ns restored
+    d = fixture("br06b")
+    build_by_hand(d)
+    set_config(d, [EXE, "mutate.py", "recreate-restore"])
+    sys.path.insert(0, ENGDIR)
+    import qa_ledger as eng
+    real_stat = os.stat
+
+    class ZeroIno(object):
+        def __init__(self, st):
+            self._st = st
+
+        def __getattr__(self, name):
+            return 0 if name == "st_ino" else getattr(self._st, name)
+
+        def __getitem__(self, i):
+            return self._st[i]
+
+    def stat0(*a, **k):
+        return ZeroIno(real_stat(*a, **k))
+    old = os.getcwd()
+    os.chdir(d)
+    out, err = io.StringIO(), io.StringIO()
+    rc = 0
+    os.stat = stat0
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            eng.main(["test-run", "--repo", "backend-api"])
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else 0
+    finally:
+        os.stat = real_stat
+        os.chdir(old)
+    run = last_run(d) or {}
+    named = "clean the report directory" in out.getvalue() + err.getvalue()
+    oks.append(rc == 2 and run.get("status") == "NO_REPORT" and not run.get("reports")
+               and len(run.get("unchanged") or []) == 2 and named)
+    notes.append("b: rc=%s %s names the workaround=%s" % (rc, run_report(d), named))
+    return all(oks), "; ".join(notes)
+
+
+def case_br07():
+    d = fixture("br07")
+    set_mode(d, "green")
+    r1 = q(d, "test-run", "--repo", "backend-api")
+    set_config(d, [EXE, "mutate.py", "inplace-new-fail"])
+    bump(d, 1)
+    r2 = q(d, "test-run", "--repo", "backend-api")
+    seal = q(d, "check-terminado")
+    t = text(seal)
+    ok = r1.returncode == 0 and r2.returncode == 1 and RED_LINE in t and "run TR-2" in t
+    return ok, "rc=%s/%s gate names TR-2 exit 1=%s | %s" % (
+        r1.returncode, r2.returncode, RED_LINE in t and "run TR-2" in t, t[-240:].replace(NL, " "))
+
+
+def measure():
+    res["AC-BR-01"], why["AC-BR-01"] = run_case(case_br01)
+    res["AC-BR-02"], why["AC-BR-02"] = run_case(case_br02)
+    res["AC-BR-03"], why["AC-BR-03"] = run_case(case_br03)
+    res["AC-BR-04"], why["AC-BR-04"] = run_case(case_br04)
+    res["AC-BR-05"], why["AC-BR-05"] = run_case(case_br05)
+    res["AC-BR-06"], why["AC-BR-06"] = run_case(case_br06)
+    res["AC-BR-07"], why["AC-BR-07"] = run_case(case_br07)
+
+
+try:
+    measure()
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".br-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+PY
+)
+case "$T188" in
+  OK*) PASS=$((PASS+1)); echo "  ok   report born by its own stat (AC-BR-01..07): $T188";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T188";;
+esac
+}
+pj_unit T188 pj_t188
 
 # Barrier: every post-teardown unit has counted before the acceptance emitter reads $FAIL
 # and before RESULTADO is printed (ADR-053).
@@ -26933,6 +28079,13 @@ FAMILIES = (
     # None = UNMEASURED, never a silent pass.
     (".perf-pyc-cases.json", "bytecode-cache", "T186",                    # 2.18.3
      _seq("AC-PF", 16, 22)),
+    # AC-LK-05 kills a lock holder (taskkill /F on Windows, SIGKILL elsewhere) and the POSIX half of the
+    # lock is flock: the CI cells measure what the local Windows run cannot.
+    (".lk-cases.json", "ledger-writers", "T187",                          # ADR-065, 2.19.0
+     _seq("AC-LK", 1, 12)),
+    # AC-BR-03 and AC-BR-04 are guards (green on 2.18.3 by construction); the rest drive the engine.
+    (".br-cases.json", "born-by-stat", "T188",                            # ADR-066, 2.19.0
+     _seq("AC-BR", 1, 7)),
 )
 
 for _sidecar, _label, _tref, _ids in FAMILIES:

@@ -880,8 +880,10 @@ not directly comparable on that axis.
 the methodology bounds the blast radius (advisory by default,
 evidence-or-nothing, human-declared gating) but does not eliminate variance.
 \textbf{Scope.} The loop targets a single operator driving one non-trivial
-change; multi-operator concurrency is out of scope, and the ledger is
-single-writer by design.
+change; concurrent writers on one ledger are serialized by an OS lock and a long
+command lands only what it reloads under it (ADR-065); an engine at 2.18.3 or
+older writing the same ledger takes no lock, so protection is complete only when
+every writer is current.
 \textbf{Heuristic residue.} Some gates carry documented approximations; each is
 disclosed at the point of use, but disclosure is not elimination. Three are worth
 naming. Path-based test classification and stale-report windows are approximations

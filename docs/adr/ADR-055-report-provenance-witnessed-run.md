@@ -37,6 +37,8 @@ attested gate reads; rules a/b remain for unattested and no-git reads) and ADR-0
 2. **Born of the run.** The report set (`_junit_files_for` ∪ the coverage paths `coverage()`
    probes) is hashed before and after. A report is born of the run iff it was absent before or
    its bytes changed. Unchanged bytes are not, fail-closed.
+   *Amended by ADR-066 (shipped in 2.19.0): "or its file id (`st_ino`, both nonzero) or its
+   `mtime_ns` changed" -- the file's own stat before vs after, never against a clock.*
 3. **Record** `ledger["test_runs"][]`: `id, repo, started_at, ended_at, wall_ms, command,
    command_origin, shell (sh|cmd|argv), platform, commit, dirty, tree, exit_code, status
    (PASSED|FAILED|TIMEOUT|NO_REPORT), reports[{path, kind, sha256, sha256_eol}], unchanged[]`.

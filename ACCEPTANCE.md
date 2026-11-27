@@ -1876,10 +1876,11 @@ the human-act flags and the PR hook) is proposed for 2.11.0 and has no criterion
   changed since snapshot", acceptance closes nothing, and the seal exits 1 "altered after ingest".
 - [ ] AC-GI-09 - a command that exits non-zero while its reports read green: `test-run` exits 1
   (FAILED) and `phase` exits 1 with "the reports do not explain the failure".
-- [ ] AC-GI-10 - nothing is guessed: a command that writes nothing, or rewrites byte-identical
-  XML, records NO_REPORT and exits 2 (the identical file listed as `unchanged`); with no declared
-  command `test-run` exits 2 "no test command declared for backend-api", records no run and runs
-  nothing.
+- [ ] AC-GI-10 - nothing is guessed: a command that writes nothing records NO_REPORT and exits 2
+  (every report listed as `unchanged`); with no declared command `test-run` exits 2 "no test command
+  declared for backend-api", records no run and runs nothing. (Amended by ADR-066, 2.19.0: a command
+  that rewrites byte-identical XML in place is no longer here -- the rewrite moves `mtime_ns`, so the
+  file is born and the run reads PASSED, exit 0, AC-BR-05; the no-op protection is AC-BR-03.)
 - [ ] AC-GI-11 - `test-run` has no `--run` (argparse refuses it); the LIVE config's command is the
   one run and recorded (`command_origin: live-config`), operability reads the same derivation,
   and with the live file gone the frozen copy is used (`frozen`).
@@ -2512,3 +2513,90 @@ changelog, never gated. T186 runs in a sandbox that sets `PYTHONDONTWRITEBYTECOD
   the shim hands the impl its own entry path and `doctor` starts from it, not from the impl realpath.
   While `uscha-kit/VERSION` is 2.18.3 the report also equals the v2.18.2 engine's through the same link
   (link target masked). A host that cannot create a link reads UNMEASURED.
+
+## Concurrent writers on the ledger (2.19.0) - closes on green `AC-LK-nn` smoke assertions
+
+The gap: a field project (Windows) lost evidence silently. `test-run` loaded the ledger, ran the declared
+command for minutes, then saved the copy it loaded before the run: three `review-start` and three `log-step`
+written meanwhile vanished, the snapshot step reused a number a `log-step` had taken, and every command
+exited 0. Every one of the 34 commands that save loads, changes and replaces the whole file with no lock,
+the tmp name was shared, ids came from the loaded copy, and `os.replace` died on Windows while any reader
+held the file open. A TLA+ model written before the code (`docs/ledger-writes/models/`) fixed the protocol
+(an OS lock around every short command; a long command runs its process unlocked, then reloads, re-validates,
+allocates and saves under the lock, or writes a recovery file; `_save` asserts the lock and refuses a file
+that moved); its counterexamples are replayed here as RED cases against the real engine. Measured by T187
+over temp git repos (`backend-api`, a handshake file where an external process must wait, never a sleep).
+Protection is complete only when every writer is 2.19.0 or later (ADR-065 decision 6); POSIX `flock` and a
+`SIGKILL` crash are measured by the CI cells, the Windows lock by the local run.
+
+- [ ] AC-LK-01 - field replay: while one `test-run` is held on a handshake, three `review-start` and three
+  `log-step` complete with exit 0; after the run all six records, the run record and the snapshot are in the
+  ledger, every step `n` is unique and the snapshot step is the last (2.18.3: `reviews=0 qa-steps=0`, step 1
+  reused).
+- [ ] AC-LK-02 - two `test-run` on one ledger, both held on handshakes and released in turn, record distinct
+  `TR` ids and two snapshot steps with distinct `n`; neither run is lost.
+- [ ] AC-LK-03 - a declared test command that runs `review-start` and `log-step` on the same ledger
+  completes at once (no wait line), `test-run` completes too, and the nested records survive the run's save.
+- [ ] AC-LK-04 - with `USCHA_LEDGER_LOCK_TIMEOUT=0` and the lock held by another process, a writer exits 2,
+  names the holder (pid and command) and leaves the ledger byte-identical; after the release the same command
+  succeeds. A mistyped `--ledger` leaves no lock file behind, a filesystem that refuses locking (ENOLCK) refuses
+  the writer naming the errno and saying the filesystem does not support locking, and on POSIX the lock file is
+  created `0666` minus the umask.
+- [ ] AC-LK-05 - a holder killed without cleanup leaves a lock the next writer takes at once, with timeout
+  0; the lock file is never deleted.
+- [ ] AC-LK-06 - a foreign write between `_load` and `_save` (different bytes, a valid integrity field) makes
+  `_save` refuse, exit 2, naming a writer outside the lock protocol; the foreign bytes are kept.
+- [ ] AC-LK-07 - `os.replace` raising `PermissionError` (winerror 32) k times saves on try k+1; past the
+  budget it refuses naming "a reader holds QA-LEDGER.json open (winerror N)", exit 2, no tmp left and the
+  ledger byte-identical; two saves never share a tmp name and none is `QA-LEDGER.json.tmp`.
+- [ ] AC-LK-08 - `_save` called without the lock raises (an engine bug, never a user state), naming the
+  command, and leaves the ledger unchanged; every command whose body reaches `_save` is classified as a
+  short writer (wrapped by `main()`) or a long one (two-phase), so none can reach it unlocked.
+- [ ] AC-LK-09 - hygiene: the generated `.gitignore` lists `QA-LEDGER*.json.lock`, `QA-LEDGER*.json.*.tmp`
+  and `QA-LEDGER*.json.recovery-*` and an existing one is byte-identical after `init`; `_review_exclusions`
+  lists the lock, a tmp and a recovery path; this repo's `.gitignore` carries them; creating the lock file
+  moves neither a review's tree nor the origin's dirtiness.
+- [ ] AC-LK-10 - phase B re-validates on the fresh copy: a locked engine write that removes the repo node
+  during the run makes `test-run` refuse naming it, land nothing (no `TR` record, no snapshot step), write
+  the recovery file and exit 2; a failure after the record was appended (the snapshot) lands nothing either, so
+  a recovery file never sits beside a `TR` that is in the ledger.
+- [ ] AC-LK-11 - phase B cannot take the lock (held by another process, timeout 0): `test-run` exits 2
+  naming the holder and the recovery file, the ledger is byte-identical, and the recovery file holds the
+  computed record with no `TR` id and no step number. An invalid `USCHA_LEDGER_LOCK_TIMEOUT` makes
+  `test-run` and `cleanroom` refuse (exit 2) at their start, before the external process runs and without a
+  recovery file.
+- [ ] AC-LK-12 - `doctor` prints, as one advisory line that does not move its exit code, that engines at
+  2.18.3 or older take no lock and protection is complete only when every writer is current, and names any
+  outdated install root it already detects; a `.gitignore` that does not ignore the lock is advised once.
+
+## A report is born by its own stat (2.19.0) - closes on green `AC-BR-nn` smoke assertions
+
+The gap: ADR-055 called a report born of a `test-run` only when its bytes changed. A clean build that deletes
+and regenerates deterministic reports writes the same bytes every time, so the second run read `unchanged`:
+the green report was credited to the older failing run (`check-terminado` named `TR-1`'s exit 1 and the
+printed cure did not cure it), and reports already present before the first run made `test-run` read
+`NO_REPORT` forever. A report is now born iff it was absent, or its sha256, its file id (`st_ino`, both
+nonzero) or its `mtime_ns` changed -- the file's OWN stat before the run against after it, never a clock or
+the run window. Measured by T188 over temp git repos; every rewrite sets an explicit, different `mtime_ns`
+with `os.utime`, so a case means the same on NTFS, ext and APFS. Coarse mtime with a reused id, or a restored
+mtime, falls back to `unchanged` (fail closed) and the NO_REPORT message names the workaround.
+
+- [ ] AC-BR-01 - the B1 replay: run 1 exits 1 with a red and a green report; run 2 deletes and recreates both
+  (the red one now green, the green one byte-identical with a different `mtime_ns`) and exits 0; `TR-2` holds
+  both reports with `unchanged` empty, the last snapshot stamps the green report `run: TR-2`, and
+  `check-terminado` prints no "the test command exited 1 while its reports read green" line (2.18.3 stamped
+  `TR-1` and printed it).
+- [ ] AC-BR-02 - the B2 replay: reports present with identical bytes before the first recorded run; a command
+  that deletes and recreates them (different `mtime_ns`) gives PASSED, exit 0, every report born (2.18.3:
+  NO_REPORT, exit 2).
+- [ ] AC-BR-03 - a no-op command (writes nothing, touches nothing) still records NO_REPORT and exits 2 with
+  every report `unchanged`: the protection AC-GI-10 exists for.
+- [ ] AC-BR-04 - no clock: a report future-dated with `os.utime` BEFORE the run and untouched during it stays
+  `unchanged` (NO_REPORT).
+- [ ] AC-BR-05 - an in-place rewrite with identical bytes and a different `mtime_ns` is born (PASSED, exit 0),
+  and so is AC-GI-10's old identical-rewrite run.
+- [ ] AC-BR-06 - the fail-closed limits each read `unchanged` and NO_REPORT, and the message names cleaning
+  the report directory: an in-place rewrite with identical bytes that restores the old `mtime_ns`, and a
+  delete-and-recreate whose `st_ino` reads 0 (patched) with the old `mtime_ns` restored.
+- [ ] AC-BR-07 - the upgrade flip: a run that exits 1 and rewrites a green report byte-identical makes the gate
+  report that run's exit code, where 2.18.3 reads the report green through an older exit-0 run.

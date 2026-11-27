@@ -17,6 +17,7 @@ precise XML shape), so this helper makes the hand-placed bytes the OUTPUT of a d
 The block then runs `qa_ledger.py test-run`, which hashes before (reports absent) and after
 (reports present): born of the run, by the engine's rule, not by this helper's say-so.
 """
+import contextlib
 import hashlib
 import importlib.util
 import os
@@ -70,7 +71,10 @@ def prepare(ql, ledger_path, repo):
             for r in ledger["config"].get("repos", []):
                 if r.get("name") == repo:
                     r["test_command"] = declared
-        eng._save(ledger_path, ledger)
+        # since 2.19.0 (ADR-065) a writer holds the ledger lock; an older engine has no helper
+        lock = getattr(eng, "_ledger_lock", None)
+        with (lock(ledger_path, "witness-prepare") if lock else contextlib.nullcontext()):
+            eng._save(ledger_path, ledger)
 
 
 def emit(stash):

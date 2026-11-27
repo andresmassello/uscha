@@ -13,6 +13,12 @@ mirador.html
 # workspace locale
 # (throwaway ledgers from sandboxes/experiments stay ignored...)
 QA-LEDGER.json
+# the ledger's write protocol (ADR-065, 2.19.0): the lock, a unique tmp while a save is in flight, and a
+# recovery file when a long command could not land -- never evidence, never committed. (`QA-LEDGER.json`
+# above names the file only; the lock beside the VERSIONED root ledger needs its own patterns.)
+QA-LEDGER*.json.lock
+QA-LEDGER*.json.*.tmp
+QA-LEDGER*.json.recovery-*
 # ...but THIS repo now measures itself, so its own root ledger is versioned on
 # purpose: uscha's readiness gets a history like any project it governs.
 !/QA-LEDGER.json
