@@ -62,4 +62,4 @@ snapshot read once.
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 483 checks · 0 fail; acceptance 634/635.
