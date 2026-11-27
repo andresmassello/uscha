@@ -112,4 +112,4 @@ also require a control run to prove profiling is live, so they cannot go green w
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 482 checks · 0 fail; acceptance 627/628.
