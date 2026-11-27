@@ -2705,3 +2705,34 @@ against a real clock. Concurrent appends on Windows can tear a line (the reader 
 - [ ] AC-PROF-19 - `dashboard --json`, `top --json`, `profile --last` and `cycle start F` append no `call` line
   (`cycle` only its marker), even when argparse refuses them (`profile --bogus`, `cycle badop`), while `phase`
   and `pr-gate` each append one.
+
+## The read-only commands share the memo, the review scans are linear (2.20.1) - closes on green `AC-PF-nn` smoke assertions
+
+The gap: 2.19.1 kept the git and report reads of `phase`, `converged`, `dashboard` and `readiness` for the length
+of the command, but `check-terminado`, `pr-gate` and `top` still asked again for every gate; the review
+convergence checks compared every review with the tree, and every clean review with every later one for every
+changed path; and `facts --write` died on a gated README that a file watcher held for a moment (Windows). Counted,
+never timed (T192).
+
+- [ ] AC-PF-30 - `check-terminado`, `pr-gate`, `summary` and `top` open the per-command memo scope, as `phase`,
+  `converged`, `dashboard` and `readiness` without `--record` do; none of the four reaches `_save` or the
+  ledger lock through any function it can call (derived from the engine source), none is a short or long writer,
+  and the scope is closed again after each command, so `snapshot`, `readiness --record` and `test-run` run with
+  none open.
+- [ ] AC-PF-31 - on a maven fixture with a recorded test-run, a snapshot and one clean review per QA tool, clean
+  and dirty, `check-terminado`, `pr-gate` and `top` launch fewer git processes than with the 2.20.0 scope (switched
+  back in-process) and list no more directories; `summary` costs no more (it reads neither git nor the tree).
+- [ ] AC-PF-32 - the four commands print byte-identical stdout, stderr and exit code with the scope open and with
+  the 2.20.0 scope (a clock field masked), clean and dirty.
+- [ ] AC-PF-33 - the four commands print byte-identical stdout, stderr and exit code to the v2.20.0 engine in a
+  child process, clean and dirty. UNMEASURED without the tag in git.
+- [ ] AC-PF-34 - `_tier_verdicts` names the same files as the nested scan it replaces (an oracle written in the
+  test, 120 random ledgers) and compares each clean review with the tree once: on 60 reviews over 200 paths 46
+  comparisons for 46 clean reviews, where the nested scan made 204.
+- [ ] AC-PF-35 - `_review_verdicts` finds the position of a step once instead of with `list.index` per pair: 0
+  step comparisons on 60 reviews where 2.20.0 made 24,780, and the same reasons and info as the v2.20.0 engine on
+  120 random ledgers. UNMEASURED without the tag in git.
+- [ ] AC-PF-36 - `_write_claims` retries the WRITE (not the read) a bounded number of times, with short sleeps,
+  when it fails with EINVAL or EACCES: three injected failures of either errno end in the rewritten file; a
+  permanent failure raises the same OSError after `_WRITE_RETRIES + 1` attempts and under two seconds of waiting;
+  any other errno is raised at the first attempt; a failing read is reported as before and never retried.

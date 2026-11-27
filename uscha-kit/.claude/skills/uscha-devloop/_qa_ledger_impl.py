@@ -4454,10 +4454,11 @@ def _review_verdicts(agent, cycle_tools, wit, tiers=None):
         steps = [s for s in agent if s.get("tool") == t]
         witnessed = [s for s in steps if isinstance(s.get("reviewed"), dict)]
         # the debt
+        at = {id(s): k for k, s in enumerate(steps)}      # 2.20.1: one pass, not steps.index per pair
         for i, g in enumerate(steps):
             if (g.get("gated_reported") or 0) <= 0:
                 continue
-            later = [c for c in witnessed if steps.index(c) > i
+            later = [c for c in witnessed if at[id(c)] > i
                      and (c.get("gated_reported") or 0) == 0]
             gs = state(g)
             if is_new(g) and gs is not None:
@@ -4662,22 +4663,27 @@ def _tier_verdicts(agent, tiers, wit):
         if not isinstance(now, dict):
             continue
         stale, first = [], None
-        for i, c in enumerate(wsteps):
-            if (c.get("gated_reported") or 0) != 0:
+        # 2.20.1: each clean step is compared with the tree now ONCE (scope and moved as sets), and a
+        # file is cleared by "the last step that re-reviewed it clean", not by a scan of every later one
+        clean = [(k, c) for k, c in enumerate(wsteps) if (c.get("gated_reported") or 0) == 0]
+        moved_of = {k: wit.between(c["reviewed"].get("tree"), now) for k, c in clean}
+        last_ok, seen_f = {}, set()
+        for k, c in clean:
+            seen_f.update(moved_of[k] or [])
+        for k, d in clean:
+            scope, mv = d["reviewed"].get("scope"), moved_of[k]
+            if mv is None:
                 continue
-            moved = wit.between(c["reviewed"].get("tree"), now)
-            for f in moved or []:
-                again = False
-                for d in wsteps[i + 1:]:
-                    if (d.get("gated_reported") or 0) != 0:
-                        continue
-                    scope = d["reviewed"].get("scope")
-                    mv = wit.between(d["reviewed"].get("tree"), now)
-                    if (not isinstance(scope, list) or f in scope) and mv is not None \
-                            and f not in mv:
-                        again = True
-                        break
-                if not again and f not in stale:
+            # strings only: a path never equals a non-string element, and a hand-edited unhashable one
+            # must not turn a verdict into a traceback (the old list scan tolerated it)
+            scope = {s for s in scope if isinstance(s, str)} if isinstance(scope, list) else None
+            mv = set(mv)
+            for f in seen_f:
+                if (scope is None or f in scope) and f not in mv:
+                    last_ok[f] = k
+        for k, c in clean:
+            for f in moved_of[k] or []:
+                if not last_ok.get(f, -1) > k and f not in stale:
                     stale.append(f)
                     first = first or c
         if stale:
@@ -12677,6 +12683,25 @@ def _iter_claims(line):
     return out
 
 
+_WRITE_RETRIES = 5
+_WRITE_RETRY_ERRNOS = (22, 13)       # EINVAL, EACCES: a file watcher momentarily holds the file (Windows)
+
+
+def _write_retrying(path, body):
+    """Write `body` to `path` (no newline translation); on EINVAL / EACCES retry a few times with a
+    short sleep, then let the last error escape exactly as an unretried write would. Only the write:
+    the read of the file is not retried."""
+    for attempt in range(_WRITE_RETRIES + 1):
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(body)
+            return
+        except OSError as exc:
+            if getattr(exc, "errno", None) not in _WRITE_RETRY_ERRNOS or attempt >= _WRITE_RETRIES:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
 def _write_claims(facts, paths):
     """Rewrite every recognised STALE claim in `paths` to the derived fact, byte for byte
     otherwise. Line endings are preserved PER FILE (newline="" on both ends): the gated set mixes
@@ -12724,8 +12749,7 @@ def _write_claims(facts, paths):
             lines[i] = line
         if not n:
             continue
-        with open(path, "w", encoding="utf-8", newline="") as fh:
-            fh.write("\n".join(lines))
+        _write_retrying(path, "\n".join(lines))
         print("%s: %d claim(s) rewritten" % (path, n))
         changed += 1
         total += n
@@ -21059,6 +21083,14 @@ def cmd_profile(args):
         print("unreadable lines: %d  clock anomalies: %d  unmatched cycle end: %d" % (bad, anomalies, unmatched))
 
 
+# 2.20.1: the commands whose body never reaches _save or the ledger lock keep their git and report
+# reads for the length of the command (the memo scope of 2.18.2 / 2.19.1). `readiness` joins them
+# only without --record. T192 derives from the source that none of them reaches _save or the ledger lock.
+def _read_scope_funcs():
+    return (cmd_phase, cmd_converged, cmd_dashboard,
+            cmd_check_terminado, cmd_pr_gate, cmd_summary, cmd_top)
+
+
 def _main_run(argv=None):
     # Windows console defaults to a legacy codepage (cp1252); force UTF-8 so the
     # ledger's own output (accents, em-dashes) prints cleanly instead of mojibake.
@@ -21075,7 +21107,7 @@ def _main_run(argv=None):
         print(exc, file=sys.stderr)
         sys.exit(2)
     global _GIT_READS
-    _GIT_READS = ({} if args.func in (cmd_phase, cmd_converged, cmd_dashboard)
+    _GIT_READS = ({} if args.func in _read_scope_funcs()
                   or (args.func is cmd_readiness and not getattr(args, "record", False))
                   else None)
     _CMD[0] = getattr(args, "cmd", None)
