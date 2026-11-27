@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="657" failures="0" errors="0" skipped="1" timestamp="2026-11-27T17:58:59.984536Z">
-  <testcase classname="uscha.acceptance" name="AC-01_twins_byte_identical">
+<testsuite name="uscha-acceptance" tests="690" failures="0" errors="0" skipped="1" timestamp="2026-11-27T20:50:08.141681Z">
+  <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
   </testcase>
@@ -1311,6 +1311,72 @@
   <testcase classname="uscha.acceptance" name="AC-SM-23_repo-tools-under-test">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SM-24_repo-tools-under-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-01_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-02_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-03_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-04_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-05_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-06_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-07_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-08_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-09_ux-refusals-json-ladder">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-DOC-01_docs-progressive-disclosure">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-DOC-02_docs-progressive-disclosure">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-DOC-03_docs-progressive-disclosure">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-DOC-04_docs-progressive-disclosure">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-20_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-21_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-22_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-23_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-24_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-25_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-26_doctor-config-and-hooks">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-10_english-engine-messages">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-11_english-engine-messages">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-12_english-engine-messages">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-30_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-31_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-32_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-33_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-34_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-35_codex-skills-mirror-gone">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-40_guard-engine-layouts">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-41_guard-engine-layouts">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-42_guard-engine-layouts">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UX-43_guard-engine-layouts">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
     <skipped message="shallow clone or no git: ancestry unmeasurable"/>

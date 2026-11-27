@@ -258,4 +258,4 @@ starting Codex. Historical documents (ADRs, older changelogs, the ledger's recor
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 493 checks · 0 fail; acceptance 689/690.
