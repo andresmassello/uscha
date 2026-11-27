@@ -198,4 +198,4 @@ the two arms render, not what either model CLI does with it; the CLIs are not ru
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 488 checks · 0 fail; acceptance 656/657.
