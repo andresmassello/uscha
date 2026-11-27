@@ -67,7 +67,8 @@ itself.
    (the kit's hook applies to this repo like any other).
 11. **The orientation block of every `SKILL.md` is a GENERATED region** (1.97.0). Seven of the
    nine skills carry a byte-identical "First contact" + "Orientation markers" block and the two
-   short ones a second copy: 18 runtime files across the two skill trees. They must stay whole --
+   short ones a second copy: 9 runtime files in the one skill tree (18 across two until 2.21.0 removed
+   the Codex mirror `uscha-kit/skills/`; the manifest now points at `.claude/skills/`). They must stay whole --
    an agent loads one `SKILL.md` and nothing else, so there is no include to lean on -- but the
    SOURCE lives once in `tools/skill-blocks/` (`orientation-block.md`, `orientation-block-short.md`,
    `skills.json`). Edit the TEMPLATE, run `python tools/gen-skill-blocks.py`, never the block by
@@ -76,7 +77,7 @@ itself.
    Since 2.2.0 (ADR-045) the block also carries `<!-- uscha kit: X.Y.Z -->` rendered from
    `uscha-kit/VERSION`, so an installed skill can be DATED (`doctor` compares it against the kit
    and reports `current` / `outdated` / `not installed` -- advisory, exit code unchanged). A bump
-   therefore drifts all 18 regions: `tools/release.py` re-renders them in step 2, right after the
+   therefore drifts all 9 regions: `tools/release.py` re-renders them in step 2, right after the
    six surfaces move and before the facts gate, and `--check` stays red until it has.
 12. **A design with state and rules is model-checked, and the decision is written** (2.13.0,
    ADR-059). Every ADR numbered 059 or higher declares in its frontmatter `model: required` (with

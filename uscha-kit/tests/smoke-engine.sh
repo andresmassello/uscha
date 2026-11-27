@@ -20,7 +20,7 @@
 # y golden scrub (v1.15.0): volatiles declarados enmascaran con masking visible —
 # y regression-capture (v1.16.0): cierre sin test = narrado; escape-analysis
 # obligatoria al resolver blockers — y procedencia de umbrales (v1.17.0):
-# requerimiento (config) vs default del kit, etiquetado en cada gate —
+# requirement (config) vs default del kit, etiquetado en cada gate —
 # y phase (v1.18.0): FSM derivada del ledger, el estado se computa —
 # y spikes (v1.19.0): rama spike/* jamas pasa el gate de PR —
 # y doctor (v1.22.0): diagnostico de la instalacion, ledger corrupto = error —
@@ -295,9 +295,8 @@ if [ "${USCHA_COVERAGE:-0}" = "1" ]; then
   #     comma-joined list arrives at Windows Python as C:/... , /c/... , /c/... -- the tail
   #     entries are unresolvable and coverage warns once per call;
   # (2) an extra root buys nothing that a second single-source call does not buy better.
-  # What gets measured is what the suite EXECUTES through this seam: the engine. The twin
-  # tree (uscha-kit/skills) is absent from the report because the suite never runs it --
-  # $QL points at .claude/skills -- not because a flag excluded it.
+  # What gets measured is what the suite EXECUTES through this seam: the engine. There
+  # is one skill tree (2.21.0 removed the uscha-kit/skills mirror); $QL points at it.
   # Correction (1.90.0), because this comment used to claim the opposite: coverage.py DOES
   # report a never-imported file that sits under a --source directory, and it reports it at
   # 0%. That is why `uscha_top.py` and `telemetry-extract.py` were dragging the total down
@@ -897,12 +896,12 @@ run readiness 2>/dev/null | grep -q "narrated-only: AC-2" \
 run readiness --json 2>/dev/null | "$PY" -c "import json,sys; sys.exit(0 if json.load(sys.stdin)['acceptance']['measured_pct']==33.3 else 1)" \
   && { PASS=$((PASS+1)); echo "  ok   acceptance.measured_pct = 33.3% en --json (1 de 3 medido)"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL measured_pct mal computado"; }
-run readiness 2>/dev/null | grep -q "acceptance medido: 33.3%" \
+run readiness 2>/dev/null | grep -q "acceptance measured: 33.3%" \
   && { PASS=$((PASS+1)); echo "  ok   '% terminado' medido visible en la vista default"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL linea de acceptance medido ausente"; }
 # sin trazabilidad AC-n NO hay % honesto: la linea no debe aparecer
 printf -- "# ACCEPTANCE\n\n- [x] criterio uno\n- [ ] criterio dos\n" > ACCEPTANCE.md
-run readiness 2>/dev/null | grep -q "acceptance medido:" \
+run readiness 2>/dev/null | grep -q "acceptance measured:" \
   && { FAIL=$((FAIL+1)); echo "  FAIL muestra % medido sin AC-IDs (deshonesto)"; } \
   || { PASS=$((PASS+1)); echo "  ok   sin AC-IDs no muestra % medido (honesto)"; }
 printf -- "# ACCEPTANCE\n\n- [x] AC-01 alta de cliente valida\n- [x] AC-02 rechazo de duplicado\n- [ ] AC-03 baja logica\n" > ACCEPTANCE.md
@@ -1147,7 +1146,7 @@ run regression-check --repo repo-a --fixed 2 --diff fix-weak.diff 2>/dev/null | 
   && { PASS=$((PASS+1)); echo "  ok   evidencia debil (sin testdef/assert) marcada para el ojo humano"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL evidencia debil invisible"; }
 
-echo "== T39 procedencia de umbrales: requerimiento (config) vs default del kit =="
+echo "== T39 procedencia de umbrales: requirement (config) vs default del kit =="
 # cap DECLARADO en config (tests_red: 1 — siempre muerde con el junit rojo de repo-c)
 printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "readiness_caps": {"tests_red": 1} },\n  "repos": [ {"name":"solo","path":"repo-c","type":"python"} ], "integration": {"enabled": false} }\n' > c-caps.json
 run init --config c-caps.json --out L-caps.json >/dev/null 2>&1
@@ -1157,13 +1156,13 @@ echo "$RDY" | "$PY" -c "
 import json, sys
 d = json.load(sys.stdin)
 td = d['thresholds_declared']
-ok = (d['cap_source'] == 'requerimiento (config)'
+ok = (d['cap_source'] == 'requirement (config)'
       and td['readiness_caps'] == ['tests_red']
       and td['coverage_threshold'] is False)
 sys.exit(0 if ok else 1)" \
-  && { PASS=$((PASS+1)); echo "  ok   cap declarado en config etiquetado 'requerimiento (config)'"; } \
+  && { PASS=$((PASS+1)); echo "  ok   cap declarado en config etiquetado 'requirement (config)'"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL procedencia en readiness ($(echo "$RDY" | "$PY" -c 'import json,sys;d=json.load(sys.stdin);print(d.get("cap_source"),d.get("thresholds_declared"))' 2>/dev/null))"; }
-run readiness --ledger L-caps.json 2>/dev/null | grep -q "requerimiento (config)" \
+run readiness --ledger L-caps.json 2>/dev/null | grep -q "requirement (config)" \
   && { PASS=$((PASS+1)); echo "  ok   etiqueta de procedencia visible en el texto del cap"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL etiqueta de procedencia ausente en texto"; }
 # el sandbox principal no declara caps: la lista de declarados queda vacia
@@ -1781,8 +1780,8 @@ run log-gate --ledger L-mir.json --repo backend-api --iteration 1 --kind simplic
 run dashboard --ledger L-mir.json --adr-dir docs/adr-mir --json 2>/dev/null | "$PY" -c "
 import json, sys
 inv = {i['name']: i['status'] for i in json.load(sys.stdin)['inv']}
-sys.exit(0 if inv.get('Tests efectivos') == 'miss' and inv.get('Simplicidad') == 'ok' else 1)" \
-  && { PASS=$((PASS+1)); echo "  ok   inv mapea el gate por su kind real (pit-check->Tests efectivos miss, simplicity->ok)"; } \
+sys.exit(0 if inv.get('Effective tests') == 'miss' and inv.get('Simplicity') == 'ok' else 1)" \
+  && { PASS=$((PASS+1)); echo "  ok   inv mapea el gate por su kind real (pit-check->Effective tests miss, simplicity->ok)"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL inv no mapea el gate persistido (kind mal escrito?)"; }
 
 echo "== T54 telemetry-extract (1.33.0): transcript CC -> sidecar (vendor adapter, FUERA del engine) =="
@@ -2147,9 +2146,7 @@ ok = (d['source_version'] == '$KIT_VERSION' and d['targets']['codex']['installed
 sys.exit(0 if ok else 1)" \
   && { PASS=$((PASS+1)); echo "  ok   doctor detecta Codex instalado y version match"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL doctor no detecta install Codex"; }
-diff -qr "$KIT/.claude/skills" "$KIT/skills" -x __pycache__ >/dev/null 2>&1 \
-  && { PASS=$((PASS+1)); echo "  ok   Codex plugin skills mirror stays synced with canonical skills"; } \
-  || { FAIL=$((FAIL+1)); echo "  FAIL uscha-kit/skills drifted from .claude/skills"; }
+# (2.21.0: the byte-identical uscha-kit/skills mirror and its drift check are gone -- see T202.)
 
 
 echo "== T67 npm router (1.41.0): npx package delegates to canonical installer =="
@@ -2197,7 +2194,7 @@ ok = (d['name'] == '@andresmassello/uscha' and d['version'] == '$KIT_VERSION'
       # NOTE: no backticks in this block -- it lives inside a double-quoted shell string,
       # where a backtick would run command substitution and silently truncate the code.
       and 'uscha-kit/.claude/skills/uscha-devloop/SKILL.md' in files
-      and 'uscha-kit/skills/uscha-devloop/SKILL.md' in files
+      and not any(f.startswith('uscha-kit/skills/') for f in files)
       and 'uscha-kit/templates/CONSTITUTION.md' in files
       and 'uscha-kit/README.md' in files)
 sys.exit(0 if ok else 1)" \
@@ -2921,7 +2918,7 @@ import json, sys
 r = json.load(sys.stdin)['readiness']
 t = r['title'] or ''
 sys.exit(0 if (r['band'] == 'NOT READY' and (r['score'] or 0) == 0
-               and 'arranca' not in t and 'sin evidencia' in t) else 1)" \
+               and 'arranca' not in t and 'no measured evidence' in t) else 1)" \
     && { PASS=$((PASS+1)); echo "  ok   score 0 -> 'sin evidencia medida' (no 'no arranca')"; } \
     || { FAIL=$((FAIL+1)); echo "  FAIL titulo virgen incorrecto"; }
   # B: one passing gate -> score >0 but still NOT READY -> "en construccion", never "no arranca"
@@ -2932,7 +2929,7 @@ import json, sys
 r = json.load(sys.stdin)['readiness']
 t = r['title'] or ''
 sys.exit(0 if (r['band'] == 'NOT READY' and 0 < (r['score'] or 0) < 50
-               and 'arranca' not in t and 'construccion' in t) else 1)" \
+               and 'arranca' not in t and 'construction' in t) else 1)" \
     && { PASS=$((PASS+1)); echo "  ok   score >0 NOT READY -> 'en construccion' (no 'no arranca')"; } \
     || { FAIL=$((FAIL+1)); echo "  FAIL titulo iniciado incorrecto"; }
   echo "$PASS $FAIL" > title-counts.txt )
@@ -3156,8 +3153,8 @@ R_E=$(t87 ', "risk_profile": "E"')                              # perfil E, sin 
 R_G=$(t87 ', "risk_profile": "E"' golden)                       # perfil E, con golden aprobado
 R_C=$(t87 ', "golden_required": true')                          # declarado directo, sin golden
 R_O=$(t87 ', "risk_profile": "E", "golden_required": false')    # override explicito
-if [ "$R_E" = "49|requerimiento (perfil E)" ] && [ "${R_G%%|*}" = "100.0" ] \
-   && [ "$R_C" = "49|requerimiento (config)" ] && [ "${R_O%%|*}" = "100.0" ]; then
+if [ "$R_E" = "49|requirement (profile E)" ] && [ "${R_G%%|*}" = "100.0" ] \
+   && [ "$R_C" = "49|requirement (config)" ] && [ "${R_O%%|*}" = "100.0" ]; then
   PASS=$((PASS+1)); echo "  ok   sin golden -> cap 49 (perfil E / config); con golden o override -> no capea"; \
 else FAIL=$((FAIL+1)); echo "  FAIL golden cap: E=$R_E G=$R_G C=$R_C O=$R_O"; fi
 
@@ -3339,7 +3336,7 @@ T93_SRC="${T93_RES%%|*}"; T93_R="${T93_RES#*|}"
 T93_BADGE="${T93_R%%|*}"; T93_R="${T93_R#*|}"
 T93_ODO="${T93_R%%|*}"; T93_R="${T93_R#*|}"
 T93_NARR="${T93_R%%|*}"; T93_LINE="${T93_R#*|}"
-if [ "$T93_SRC" = "narrated" ] && printf '%s' "$T93_LINE" | grep -q "narrado" \
+if [ "$T93_SRC" = "narrated" ] && printf '%s' "$T93_LINE" | grep -q "narrated" \
    && [ "$T93_NARR" != "converged" ] \
    && [ "$T93_BADGE" = "escalated" ] && [ "$T93_ODO" = "escalated" ]; then
   PASS=$((PASS+1)); echo "  ok   checkbox fallback labeled 'narrado' · narrated tests never read 'convergido' · spec-doubt escalates mirador AND odometer"; \
@@ -3440,12 +3437,12 @@ ok = ('spec' in ev and 'build' in ev and 'prod' in ev
       and 'idea' not in ev                                   # no facts -> no key (honest)
       and 'AC-01_green_case' in ev['ac:AC-1']['pre']         # receipt cites the testcase
       and 'reports/junit/TEST.xml' in ev['ac:AC-1']['pre']   # ...and its report
-      and 'tildado a mano' in ev['ac:AC-2']['pre']           # narrated says so
+      and 'ticked by hand' in ev['ac:AC-2']['pre']           # narrated says so
       and 'reports/coverage.xml' in ev['build']['pre']       # coverage cites its file
       and it['AC-1']['cases'] and it['AC-1']['cases'][0]['test'] == 'AC-01_green_case'
       # mixed green+red: fail-closed veto, and the receipt shows BOTH cases + names it
       and it['AC-3']['status'] != 'measured'
-      and 'veto rojo' in ev['ac:AC-3']['pre']
+      and 'red veto' in ev['ac:AC-3']['pre']
       and 'AC-03_green_but_vetoed' in ev['ac:AC-3']['pre']
       and 'AC-03_red_case' in ev['ac:AC-3']['pre']
       and d['adrs'] and d['adrs'][0].get('file', '').endswith('ADR-001.md'))
@@ -4651,14 +4648,21 @@ res["AC-SF-03"] = r.returncode == 1 and "stale" in r.stdout
 r = eng("facts", "--check", "right.md", "--out", "f1.json")
 res["AC-SF-04"] = r.returncode == 0
 
-# --- AC-SF-05: the CODEX TWIN derives identical facts. The twins are byte-identical files,
-# but a fixed-depth root walk made runtime behavior diverge by install location (fresh
-# review, reproduced): version None and 0 skills from skills/uscha-devloop/.
-TWIN = os.path.join(kit, "skills", "uscha-devloop", "qa_ledger.py")
+# --- AC-SF-05: the engine STAGED in the Codex layout (<plugin>/skills/uscha-devloop, VERSION at
+# the plugin root) derives the same version, subcommands and skills. A fixed-depth root walk made
+# runtime behavior diverge by install location (fresh review, reproduced): version None and 0
+# skills from skills/uscha-devloop/. (2.21.0: the staged tree is built here; the repo no longer
+# carries a committed copy. The bench fact is None outside the repo, so it is not compared.)
+import shutil
+stage = os.path.join(w, "codex-layout")
+shutil.copytree(os.path.join(kit, ".claude", "skills"), os.path.join(stage, "skills"),
+                ignore=shutil.ignore_patterns("__pycache__"))
+shutil.copy2(os.path.join(kit, "VERSION"), os.path.join(stage, "VERSION"))
+TWIN = os.path.join(stage, "skills", "uscha-devloop", "qa_ledger.py")
 rt = subprocess.run([sys.executable, TWIN, "facts", "--out", "ftwin.json"],
                     cwd=w, capture_output=True, text=True)
-tb = io.open(os.path.join(w, "ftwin.json"), "rb").read() if rt.returncode == 0 else b""
-res["AC-SF-05"] = rt.returncode == 0 and tb == b1
+tb = json.loads(io.open(os.path.join(w, "ftwin.json"), "rb").read()) if rt.returncode == 0 else {}
+res["AC-SF-05"] = (rt.returncode == 0 and all(tb.get(k) == d[k] for k in ("version", "subcommands", "skills")))
 
 sidecar(kit, ".facts-cases.json", res)
 bad = [k for k, v in res.items() if not v]
@@ -4894,7 +4898,7 @@ res["review-h1"] = (rh.returncode == 2 and "shape invalid" in rh.stderr
                     and rdash.returncode == 0
                     and "Traceback" not in rdash.stderr
                     and rph.returncode == 1 and "Traceback" not in rph.stderr
-                    and "CANDIDATE-DELTA invalido" in rph.stdout + rph.stderr)
+                    and "invalid CANDIDATE-DELTA" in rph.stdout + rph.stderr)
 
 sidecar(kit, ".delta-cases.json", res)
 bad = [k for k, v in res.items() if not v]
@@ -4990,11 +4994,12 @@ res["AC-FV-03"] = (rg.returncode == 2 and "INV-ADVISORY-01" in rg.stderr
 res["AC-FV-05"] = bool(res["AC-FV-05"])
 
 # --- regression: a config that cannot be PARSED cannot silently disable the refusal
-# door (fresh-review HIGH, reproduced pre-release)
+# door (fresh-review HIGH, reproduced pre-release); since 2.21.0 it is the one refusal of every
+# consumer of a config: exit 1, the file and the JSON error
 io.open(os.path.join(w, "broken.json"), "w").write("{ not json")
 rb = eng("fidelity", "--ledger", "L.json", "--repo", "r",
          "--config", os.path.join(w, "broken.json"))
-res["review-h2"] = rb.returncode == 2 and "unreadable" in rb.stderr
+res["review-h2"] = rb.returncode == 1 and "is corrupt (invalid JSON" in rb.stderr
 
 # --- AC-FV-06: fidelity respects the SAME --path bound the delta was produced with (user
 # decision, FR-001) -- unexplained_code measures only files under the bound, and the scope
@@ -7181,7 +7186,7 @@ from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 FIX = os.path.join(kit, "tests", "fixtures", "uscha-top")
 NAMES = ("healthy", "stale-quarantine", "honesty-negative")
-LADDER = ("UNMEASURED", "TRACED", "TAGGED", "MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE")
+LADDER = ("UNMEASURED", "MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE")
 res = {}
 
 
@@ -7234,7 +7239,7 @@ for n in NAMES:
     t = s.get("terminado") or {}
     want = {"machine": sum(1 for o in obs if o.get("state") == "MEASURED_FAIL"),
             "you": sum(1 for o in obs if o.get("state") == "QUARANTINE"),
-            "untagged": sum(1 for o in obs if o.get("state") in ("UNMEASURED", "TRACED"))}
+            "untagged": sum(1 for o in obs if o.get("state") == "UNMEASURED")}
     if d != want:
         ok = False
     if (t.get("done") or 0) + sum(want.values()) != len(obs):
@@ -7343,7 +7348,7 @@ res["AC-T-09"] = bool(ok and {"MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE",
                               "UNMEASURED"} <= seen)
 
 # AC-T-24: single derivation -- the contract carries every KPI, counts agree with the rows,
-# TRACED/TAGGED are zero (no source), and a real median comes from real timestamps.
+# the counts carry exactly the four rungs of the ladder, and a real median comes from real timestamps.
 ok = True
 KEYS = ("schema", "project", "spec_pin", "step", "generated_at", "obligations",
         "observations", "events_tail", "counts", "terminado", "debtors", "honesty",
@@ -7354,7 +7359,7 @@ for n in NAMES:
         ok = False
     c = s.get("counts") or {}
     obs = s.get("obligations") or []
-    if c.get("traced") != 0 or c.get("tagged") != 0:
+    if set(c) != {"measured_pass", "measured_fail", "quarantine", "unmeasured", "total"}:
         ok = False
     if c.get("total") != len(obs):
         ok = False
@@ -7674,7 +7679,7 @@ def golden(name, cols, rows):
 # project name, a full-width gate cell and a CJK feed line, so every width computation is
 # exercised in COLUMNS and not in codepoints. It travels with the others through the golden
 # oracle (AC-T-19) and the frame-geometry criterion (AC-T-21).
-NAMES = ("healthy", "stale-quarantine", "honesty-negative", "traced-tagged", "wide")
+NAMES = ("healthy", "stale-quarantine", "honesty-negative", "wide")
 SIZES = ((100, 32), (80, 24))
 
 # AC-T-19: pure and byte-identical against the committed frames, at both canonical sizes.
@@ -7833,25 +7838,29 @@ for cols, rows in SIZES:
         ok = False
 res["reg-top-c1-and-format-chars-stripped"] = bool(ok)
 
-# AC-T-08: TRACED and TAGGED wear the UNMEASURED gray, never the PASS green.
+# AC-T-08 (2.21.0): the ladder is the four states the engine assigns, and the palette and the hints carry
+# exactly those -- UNMEASURED wears the gray, never the PASS green, on every row that is not measured.
 P = uscha_top.PALETTE
-ok = (P["TRACED"] == P["UNMEASURED"] and P["TAGGED"] == P["UNMEASURED"]
+LADDER4 = ("UNMEASURED", "MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE")
+ok = (set(P) == set(LADDER4) and set(uscha_top.ACTIONS) == set(LADDER4)
       and P["UNMEASURED"] != P["MEASURED_PASS"])
-colored = uscha_top.render(state("traced-tagged"), (100, 32), sel=0, plain=False)
+colored = uscha_top.render(state("stale-quarantine"), (100, 32), sel=0, plain=False)
 green = "\x1b[" + P["MEASURED_PASS"] + "m"
 gray = "\x1b[" + P["UNMEASURED"] + "m"
+gray_rows = 0
 for ln in colored:
-    if "TRACED" in ln or "TAGGED" in ln:
+    if "UNMEASURED" in ln and "AC-" in ln:
+        gray_rows += 1
         if green in ln or gray not in ln:
             ok = False
-res["AC-T-08"] = bool(ok)
+res["AC-T-08"] = bool(ok and gray_rows >= 1)
 
 # AC-T-07: one row per obligation, stable by id, each state wearing ITS colour. Asserted on
 # the coloured render, because the golden frames are plain by design -- without this the
 # palette would be a claim no criterion measures.
 WANT_SGR = {"MEASURED_PASS": "32", "MEASURED_FAIL": "31", "QUARANTINE": "33",
             "UNMEASURED": "90"}
-ok = uscha_top.PALETTE == dict(WANT_SGR, TRACED="90", TAGGED="90")
+ok = uscha_top.PALETTE == WANT_SGR
 sq = state("stale-quarantine")
 coloured = uscha_top.render(sq, (100, 32), sel=0, plain=False)
 rows = [ln for ln in coloured if "AC-" in ln and "  ACTION" not in ln]
@@ -8290,7 +8299,7 @@ if gsh.returncode != 0 or not gsh.stdout or not os.path.isdir(FIX):
     res["AC-FA-03"] = None
 else:
     old = os.path.join(d, "old_engine.py")
-    io.open(old, "wb").write(gsh.stdout)
+    io.open(old, "wb").write(__import__("_legacy_en").to_english(gsh.stdout))
     def run_in_fix(engine, *a):
         r = subprocess.run([sys.executable, engine] + list(a), cwd=FIX,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -10323,7 +10332,7 @@ else:
     _oldd = tempfile.mkdtemp(prefix="uscha-fr-old-")
     TMPS.append(_oldd)
     old = os.path.join(_oldd, "old_engine.py")
-    io.open(old, "wb").write(gsh.stdout)
+    io.open(old, "wb").write(__import__("_legacy_en").to_english(gsh.stdout))
 
     def no_clock(s):
         """the payload minus its wall clock, and minus the ONE key 1.93.0 adds: `sealed.note`
@@ -10336,6 +10345,8 @@ else:
             return None
         j.pop("generated_at", None)
         j.pop("generated", None)
+        for gone in ("traced", "tagged"):         # the two always-zero counts 2.21.0 removed from the contract
+            (j.get("counts") or {}).pop(gone, None)
         seal_block = (j.get("terminado") or {}).get("sealed")
         if isinstance(seal_block, dict):
             if seal_block.pop("note", None) is not None:
@@ -10355,7 +10366,7 @@ else:
         narrated-only is still red, and every other line is still byte-compared.
         """
         head = "  ! narrated-only: "
-        acc_head = "  acceptance medido: "
+        acc_head = "  acceptance measured: "
         out = []
         for ln in s.split("\n"):
             if ln.startswith(head):
@@ -10860,17 +10871,17 @@ def measure():
     res["AC-AU-01"] = not hits
     why["AC-AU-01"] = "chk inside a subshell at line(s) " + ",".join(hits)
 
-    # --- AC-AU-02: the == T85 header must sit BEFORE the RESULTADO BASE line. That line is where
+    # --- AC-AU-02: the == T85 header must sit BEFORE the RESULT BASE line. That line is where
     # SMOKE_STATUS freezes the process exit code, and it also precedes the acceptance emitter,
     # so a block above it reaches BOTH readers of the verdict. Below it, T85 reached neither: it
-    # sat past the emitter too. ($FAIL itself keeps moving after RESULTADO BASE -- the P0 roll-ups
+    # sat past the emitter too. ($FAIL itself keeps moving after RESULT BASE -- the P0 roll-ups
     # increment it and the emitter does read those; only SMOKE_STATUS is frozen there.)
     i85 = next((n for n, ln in enumerate(lines)
                 if ln.startswith("echo ") and "== T85 " in ln), None)
     ibase = next((n for n, ln in enumerate(lines)
-                  if ln.startswith("echo ") and "RESULTADO BASE" in ln), None)
+                  if ln.startswith("echo ") and "RESULT BASE" in ln), None)
     res["AC-AU-02"] = bool(i85 is not None and ibase is not None and i85 < ibase)
-    why["AC-AU-02"] = "T85 at line %s, RESULTADO BASE at line %s" % (
+    why["AC-AU-02"] = "T85 at line %s, RESULT BASE at line %s" % (
         i85 if i85 is None else i85 + 1, ibase if ibase is None else ibase + 1)
 
     # --- AC-AU-03: one corrupt module report must not be read as a measured (0, 0). Two valid
@@ -11128,11 +11139,10 @@ ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 REL = os.path.join(root, "tools", "release.py")
 GEN = os.path.join(root, "tools", "gen-skill-blocks.py")
 DOT, BS, NL = chr(183), chr(92), chr(10)
-# the two SKILL.md files the fixture's generator renders -- since 2.2.0 the version lives in
-# 18 runtime files as well as the six surfaces, and step 2 must carry them into X
+# the SKILL.md file the fixture's generator renders -- since 2.2.0 the version lives in
+# 9 runtime files as well as the six surfaces, and step 2 must carry them into X
 FX_SKILL = "uscha-status"
-FX_SKILLS_MD = ("uscha-kit/.claude/skills/" + FX_SKILL + "/SKILL.md",
-                "uscha-kit/skills/" + FX_SKILL + "/SKILL.md")
+FX_SKILLS_MD = ("uscha-kit/.claude/skills/" + FX_SKILL + "/SKILL.md",)
 PLACEHOLDER = "Suite: __SUITE__ checks " + DOT + " 0 fail; acceptance __ACC__."
 FILLED = "Suite: 7 checks " + DOT + " 0 fail; acceptance 5/5."
 SURFACES = ("uscha-kit/VERSION", "uscha-kit/uscha.config.json",
@@ -11240,8 +11250,8 @@ def fixture():
           + "'<testsuite tests=" + chr(34) + "1" + chr(34) + " timestamp=" + chr(34)
           + "%r" + chr(34) + "><testcase name=" + chr(34) + "t" + chr(34)
           + "/></testsuite>' % time.time())" + NL
-          + "print('RESULTADO: 7 ok " + DOT + " 0 fail')" + NL
-          + "print('ACCEPTANCE: 5/5 criterios medidos en verde')" + NL)
+          + "print('RESULT: 7 ok " + DOT + " 0 fail')" + NL
+          + "print('ACCEPTANCE: 5/5 criteria measured green')" + NL)
     sh(d, sys.executable, os.path.join(d, "uscha-kit", ".claude", "skills", "uscha-devloop",
                                        "qa_ledger.py"),
        "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
@@ -11351,7 +11361,7 @@ def measure():
     # X = the six surfaces + the re-rendered orientation blocks + the regenerated facts +
     # WHATEVER WAS DIRTY (here src/app.py, the "feature" AC-RL-01 left uncommitted). A bump-only
     # X would fail this: the point of the redesign is that the code commit carries the code.
-    # The SKILL.md pair is the 2.2.0 half -- the version lives in 18 runtime files as well as
+    # The SKILL.md is the 2.2.0 half -- the version lives in 9 runtime files as well as
     # the six surfaces, and a marker the release forgot to re-render is a marker that lies about
     # which kit an install is running.
     stamped = [read(ok, rel) for rel in FX_SKILLS_MD]
@@ -11473,8 +11483,8 @@ pj_unit T151 pj_t151
 pj_t152() {
 echo "== T152 (1.97.0): the SKILL.md orientation block is a GENERATED region, and the generator is measured =="
 # Seven of the nine SKILL.md files carried a byte-identical "First contact" + "Orientation
-# markers" block, and the two short ones a second copy: 18 runtime files, across two skill trees,
-# kept in step by hand. They must stay WHOLE -- an agent loads one SKILL.md and nothing else, so
+# markers" block, and the two short ones a second copy: 18 runtime files, across two skill trees
+# until 2.21.0 (9 since the Codex mirror went), kept in step by hand. They must stay WHOLE -- an agent loads one SKILL.md and nothing else, so
 # there is no include mechanism to lean on -- but their SOURCE moved to tools/skill-blocks/, and
 # tools/gen-skill-blocks.py renders it into the region between the two markers.
 # A generator nobody runs is a suggestion. This block runs --check over the REAL repo (must be
@@ -11491,7 +11501,7 @@ from _harness import sidecar
 GEN = os.path.join(root, "tools", "gen-skill-blocks.py")
 BEGIN = "<!-- uscha:orientation-block:begin -->"
 MARK = "## Orientation markers (non-negotiable)"   # present in BOTH template variants
-TREES = (os.path.join("uscha-kit", ".claude", "skills"), os.path.join("uscha-kit", "skills"))
+TREES = (os.path.join("uscha-kit", ".claude", "skills"),)
 res, why, TMPS = {}, {}, []
 
 
@@ -11509,7 +11519,7 @@ def read(path):
 
 def copy_tree():
     """A throwaway root holding exactly what the generator reads: tools/skill-blocks/,
-    uscha-kit/VERSION (the block carries `uscha kit: X.Y.Z` since 2.2.0) and the 18 SKILL.md
+    uscha-kit/VERSION (the block carries `uscha kit: X.Y.Z` since 2.2.0) and the 9 SKILL.md
     files, at the same relative paths. Copying the trees whole would drag in every asset those
     skills ship for no gain -- the generator opens nothing else."""
     d = tempfile.mkdtemp(prefix="uscha-dc-")
@@ -12785,7 +12795,7 @@ def measure():
         os.makedirs(os.path.join(w, "repo"))
         old = os.path.join(w, "prev_engine.py")
         with io.open(old, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(prev_engine)
+            fh.write(__import__("_legacy_en").to_english(prev_engine))
         cfg = json.loads(prev_cfg)
         cfg["repos"] = [{"name": "p", "path": "repo", "type": "python"}]
         write_json(os.path.join(w, "uscha.config.json"), cfg)
@@ -13347,7 +13357,7 @@ def measure():
     else:
         d = project()
         old = os.path.join(d, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         p = []
         before = run([old, "simplicity-check", "--diff", "field.diff",
                       "--config", "uscha.config.json", "--json"], cwd=d)
@@ -13703,7 +13713,7 @@ def measure():
     else:
         d = project(marked=False)
         old = os.path.join(d, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         p = []
         a = run([old, "spec-check", "--spec", "SPEC.md", "--acceptance", "ACCEPTANCE.md"], cwd=d)
         b = spec_check(d)
@@ -13726,7 +13736,7 @@ def measure():
     else:
         d = project()
         old = os.path.join(d, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         p = []
         before = run([old, "spec-check", "--spec", "SPEC.md", "--acceptance", "ACCEPTANCE.md"],
                      cwd=d)
@@ -14330,7 +14340,7 @@ def measure():
     else:
         w = tmp()
         old = os.path.join(w, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         p = []
         # (1) a rename blocks as a deleted test
         d = monorepo()
@@ -14406,7 +14416,7 @@ MARK = re.compile(r"uscha kit:\s*(\d+\.\d+\.\d+)")
 COPY_NAME = ".uscha-kit-VERSION"
 BEGIN = "<!-- uscha:orientation-block:begin -->"
 END = "<!-- uscha:orientation-block:end -->"
-TREES = (os.path.join("uscha-kit", ".claude", "skills"), os.path.join("uscha-kit", "skills"))
+TREES = (os.path.join("uscha-kit", ".claude", "skills"),)
 NL = chr(10)
 res, why, TMPS = {}, {}, []
 
@@ -14455,7 +14465,7 @@ def doctor(cwd, argv, engine=None):
 
 def gen_root():
     """A throwaway root holding what the generator reads: the templates, uscha-kit/VERSION and
-    the 18 SKILL.md files. Same shape T152 uses -- the generator opens nothing else."""
+    the 9 SKILL.md files. Same shape T152 uses -- the generator opens nothing else."""
     d = tmp()
     write(os.path.join(d, "uscha-kit", "VERSION"), read(os.path.join(kit, "VERSION")))
     src_blocks = os.path.join(root, "tools", "skill-blocks")
@@ -14496,8 +14506,8 @@ def measure():
     kit_version = read(os.path.join(kit, "VERSION")).strip().split()[-1]
 
     # --- AC-SK-01: every rendered block carries the kit version, and it is RENDERED ---------
-    # The 18 runtime files must agree with uscha-kit/VERSION, and the stamp must come from the
-    # ONE template -- 18 hand-typed version strings would be the duplication 1.97.0 removed,
+    # The 9 runtime files must agree with uscha-kit/VERSION, and the stamp must come from the
+    # ONE template -- 9 hand-typed version strings would be the duplication 1.97.0 removed,
     # wearing a new hat.
     tpl = [read(os.path.join(root, "tools", "skill-blocks", n))
            for n in ("orientation-block.md", "orientation-block-short.md")]
@@ -14518,7 +14528,7 @@ def measure():
             elif m.group(1) != kit_version:
                 bad.append("%s: block says %s, VERSION says %s"
                            % (skill, m.group(1), kit_version))
-    res["AC-SK-01"] = bool(len(seen) == 18 and not bad
+    res["AC-SK-01"] = bool(len(seen) == 9 and not bad
                            and all("{{version}}" in t for t in tpl))
     why["AC-SK-01"] = "files=%d templated=%s %s" % (
         len(seen), [("{{version}}" in t) for t in tpl], "; ".join(bad[:3]) or "all in step")
@@ -14538,10 +14548,10 @@ def measure():
     green = gen("--check", "--root", d)
     res["AC-SK-02"] = bool(
         control.returncode == 0 and drift.returncode == 1
-        and "region(s) differ" in drift.stdout and len(rels) == 18
+        and "region(s) differ" in drift.stdout and len(rels) == 9
         and after == before                      # a checker that repaired it is not a checker
         and fix.returncode == 0 and green.returncode == 0
-        and stamped == ["99.0.0"] * 18)
+        and stamped == ["99.0.0"] * 9)
     why["AC-SK-02"] = "control=%s drift=%s fix=%s green=%s stamps=%s" % (
         control.returncode, drift.returncode, fix.returncode, green.returncode,
         sorted(set(stamped)))
@@ -14993,7 +15003,7 @@ kit = sys.argv[1]
 READOUT = {"mirador", "status"}
 LABELS = ("START]", "Method:", "Here:", "Output:", "Next:", "Stop:")
 bad = []
-for tree in (os.path.join(".claude", "skills"), "skills"):
+for tree in (os.path.join(".claude", "skills"),):
     root = os.path.join(kit, tree)
     for d in sorted(x for x in os.listdir(root) if x.startswith("uscha-")):
         short = d[len("uscha-"):]
@@ -15036,8 +15046,7 @@ T108=$("$PY" - "$KIT" <<'PY'
 import importlib.util, subprocess, sys, os
 kit = sys.argv[1]
 targets = [os.path.join(kit, "install-uscha.py"),
-           os.path.join(kit, ".claude", "skills", "uscha-mirador", "mirador-render.py"),
-           os.path.join(kit, "skills", "uscha-mirador", "mirador-render.py")]
+           os.path.join(kit, ".claude", "skills", "uscha-mirador", "mirador-render.py")]
 bad = []
 for path in targets:
     name = os.path.relpath(path, kit).replace("\\", "/")
@@ -15126,7 +15135,7 @@ echo "== T105 (1.52.0): every skill declares the orientation markers (breadcrumb
 # Field feedback: the operator got lost -- no in-flow signal of WHERE they were, and a phase
 # that converged and then went silent instead of saying what came next. The markers are a
 # CONVENTION, so they only work if all nine skills carry them identically; a skill that quietly
-# drops one is exactly the drift T57 mechanized for skill counts. Checked on BOTH twin trees.
+# drops one is exactly the drift T57 mechanized for skill counts. Checked on the one skill tree.
 T105=$("$PY" - "$KIT" <<'PY'
 import io, os, sys
 kit = sys.argv[1]
@@ -15135,7 +15144,7 @@ kit = sys.argv[1]
 # the skill it was added to. They carry the routing pair only.
 READOUT = {"mirador", "status"}
 bad = []
-for tree in (os.path.join(".claude", "skills"), "skills"):
+for tree in (os.path.join(".claude", "skills"),):
     root = os.path.join(kit, tree)
     skills = sorted(d for d in os.listdir(root) if d.startswith("uscha-"))
     if len(skills) != 9:
@@ -15294,7 +15303,7 @@ if [ "$T85_RC" -eq 1 ] && [ "$T85_CHECK" -eq 0 ]; then
 else FAIL=$((FAIL+1)); echo "  FAIL init still all-or-nothing (rc=$T85_RC check=$T85_CHECK)"; fi
 
 echo ""
-echo "RESULTADO BASE: $PASS ok · $FAIL fail"
+echo "RESULT BASE: $PASS ok · $FAIL fail"
 cd / && rm -rf "$SB"
 [ "$FAIL" -eq 0 ]
 SMOKE_STATUS=$?
@@ -15977,7 +15986,7 @@ def measure():
     else:
         w = tmp()
         old = os.path.join(w, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         d = project(ONE)
         p = []
         o = eng(d, ["corpus-run", "--ledger", "L.json", "--repo", "backend-api",
@@ -16430,7 +16439,7 @@ def measure():
     else:
         w = tmp()
         old = os.path.join(w, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         d = project(ONE)
         p = []
         o = ingest(d, "backend-api", "green.json", engine=old)
@@ -16783,7 +16792,7 @@ def measure():
         why["AC-OP-08"] = PREV_TAG + " engine not reachable (no git, or a shallow clone)"
     else:
         old = os.path.join(tmp(), "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         d, _ = project("E", runbook=None)
         p_sub = eng(["operability", "--repo", "app", "--ledger", "QA-LEDGER.json"], d,
                     engine=old)
@@ -17006,7 +17015,7 @@ def measure():
     # --- AC-FU-03: the three routes name skills that exist -----------------------------------
     named = sorted(set(SKILL_RE.findall(en)) | set(SKILL_RE.findall(es)))
     absent = [n for n in named
-              if not os.path.isfile(os.path.join(kit, "skills", "uscha-" + n, "SKILL.md"))]
+              if not os.path.isfile(os.path.join(kit, ".claude", "skills", "uscha-" + n, "SKILL.md"))]
     required = ("discovery", "adr-refine", "characterize", "devloop")
     lacking = [n for n in required if n not in named]
     res["AC-FU-03"] = not absent and not lacking
@@ -17265,7 +17274,7 @@ def measure():
     # no-statusline rule, and the generator agrees its own output is up to date -------------
     NEEDLE = "the visible reply IS the statusline"
     missing = []
-    for tree in (os.path.join("uscha-kit", ".claude", "skills"), os.path.join("uscha-kit", "skills")):
+    for tree in (os.path.join("uscha-kit", ".claude", "skills"),):
         base = os.path.join(root, tree)
         if not os.path.isdir(base):
             continue
@@ -17287,7 +17296,7 @@ def measure():
     TICK = "Tick measured-but-unchecked boxes before closing"
     EVID = "reports/" + chr(96) + " is EVIDENCE, not build noise"
     p5 = []
-    for tree in (os.path.join("uscha-kit", ".claude", "skills"), os.path.join("uscha-kit", "skills")):
+    for tree in (os.path.join("uscha-kit", ".claude", "skills"),):
         sk = os.path.join(root, tree, "uscha-devloop", "SKILL.md")
         if not os.path.isfile(sk):
             p5.append(sk + " missing")
@@ -17306,7 +17315,7 @@ def measure():
     BAD = re.compile(r"(qa_ledger\.py|" + re.escape("$QL") + r")[\s" + chr(34) + r"]*pr-ready\b")
     NEGATION = ("no " + chr(96), "not a subcommand", "argparse error", "never")
     targets = []
-    for tree in (os.path.join("uscha-kit", ".claude", "skills"), os.path.join("uscha-kit", "skills")):
+    for tree in (os.path.join("uscha-kit", ".claude", "skills"),):
         base = os.path.join(root, tree)
         if os.path.isdir(base):
             for name in sorted(os.listdir(base)):
@@ -19010,7 +19019,7 @@ write(MINI, NL.join([
     unit("U4", "merge u4; PASS=" + INC + "; echo " + DQ + "  ok   u4" + DQ + ";"),
     "pj_unit U1 u1", "pj_unit U2 u2", "pj_unit U3 u3", "pj_unit U4 u4",
     "pj_collect",
-    "echo " + DQ + "RESULTADO: " + D + "PASS ok " + D + "FAIL fail" + DQ,
+    "echo " + DQ + "RESULT: " + D + "PASS ok " + D + "FAIL fail" + DQ,
     "printf " + SQ + "%s|%s" + SQ + " " + DQ + D + "PJ_JOBS" + DQ + " " + DQ + D + "PJ_DIR" + DQ
     + " > " + DQ + D + "OUT/meta.txt" + DQ,
     "pj_finish", ""]))
@@ -19034,7 +19043,7 @@ def mini(lib, env_extra, merged=True):
 
 
 def tally(out):
-    m = re.search(r"RESULTADO: (\d+) ok (\d+) fail", out)
+    m = re.search(r"RESULT: (\d+) ok (\d+) fail", out)
     return m.groups() if m else None
 
 
@@ -19298,11 +19307,11 @@ def measure():
               default=None)
     if bar is None or not wiring(lines[:bar] + lines[bar + 1:]):
         p.append("the wiring walk stays green with the barrier before the teardown removed")
-    # the exit code reflects every counted failure: after the final RESULTADO and before the
+    # the exit code reflects every counted failure: after the final RESULT and before the
     # exit, FAIL raises a zero status (the status is frozen at the teardown)
     def exit_raised(lines):
         last = max((i for i, ln in enumerate(lines)
-                    if ln.startswith("printf " + SQ + "RESULTADO: ")), default=None)
+                    if ln.startswith("printf " + SQ + "RESULT: ")), default=None)
         tail = lines[last + 1:] if last is not None else []
         ri = next((i for i, ln in enumerate(tail) if ln.startswith("if ")
                    and (D + "FAIL") in ln and "-ne 0" in ln and "SMOKE_STATUS=1" in ln), None)
@@ -19375,7 +19384,7 @@ def measure():
         'echo reached > "@OUT/launched.txt"',
         'echo go > "@OUT/release"',
         "pj_collect",
-        'echo "RESULTADO: @PASS ok @FAIL fail"',
+        'echo "RESULT: @PASS ok @FAIL fail"',
         "pj_finish", ""])
 
     def run08(lib, bound):
@@ -19449,7 +19458,7 @@ def measure():
         "pj_unit H2 h2",
         'echo go > "@OUT/ready"',
         "pj_collect",
-        'echo "RESULTADO: @PASS ok @FAIL fail" > "@OUT/result.txt"',
+        'echo "RESULT: @PASS ok @FAIL fail" > "@OUT/result.txt"',
         "pj_finish", ""])
     OUTER09 = NL.join([
         "set -u",
@@ -19746,7 +19755,7 @@ write(MINI, NL.join([
     unit("U4", "PASS=" + INC + "; echo " + DQ + "  ok   u4" + DQ + ";"),
     "pj_unit U1 u1", "pj_unit U2 u2", "pj_unit U3 u3", "pj_unit U4 u4",
     "pj_collect",
-    "echo " + DQ + "RESULTADO: " + D + "PASS ok " + D + "FAIL fail" + DQ,
+    "echo " + DQ + "RESULT: " + D + "PASS ok " + D + "FAIL fail" + DQ,
     "printf " + SQ + "%s|%s" + SQ + " " + DQ + D + "PJ_JOBS" + DQ + " " + DQ + D + "PJ_DIR" + DQ
     + " > " + DQ + D + "OUT/meta.txt" + DQ,
     "pj_finish", ""]))
@@ -19770,7 +19779,7 @@ def jobs_of(r):
 
 
 def tally(out):
-    m = re.search(r"RESULTADO: (\d+) ok (\d+) fail", out)
+    m = re.search(r"RESULT: (\d+) ok (\d+) fail", out)
     return m.groups() if m else None
 
 
@@ -20158,12 +20167,12 @@ def measure():
             if not hasattr(mod, "suite_notes"):
                 return ["tools/release.py has no suite_notes"], src
             dot = "\u00b7"
-            good = ("suite mode: parallel, 4 jobs" + NL + "ACCEPTANCE: 383/383 criterios medidos en verde"
+            good = ("suite mode: parallel, 4 jobs" + NL + "ACCEPTANCE: 383/383 criteria measured green"
                     + NL)
-            short = ("suite mode: serial (USCHA_JOBS=1)" + NL + "ACCEPTANCE: 374/383 criterios medidos en verde "
-                     + dot + " SIN MEDIR: AC-T-07, AC-T-08" + NL)
+            short = ("suite mode: serial (USCHA_JOBS=1)" + NL + "ACCEPTANCE: 374/383 criteria measured green "
+                     + dot + " UNMEASURED: AC-T-07, AC-T-08" + NL)
             n_good, n_short = mod.suite_notes(good), mod.suite_notes(short)
-            n_none = mod.suite_notes("ACCEPTANCE: 383/383 criterios" + NL)
+            n_none = mod.suite_notes("ACCEPTANCE: 383/383 criteria" + NL)
             if n_good != ["suite mode: parallel, 4 jobs"]:
                 out.append("a complete run produced %r" % (n_good,))
             if not (n_short and n_short[0] == "suite mode: serial (USCHA_JOBS=1)"
@@ -20449,7 +20458,7 @@ def measure():
     res["AC-GI-02"] = bool(acc.get("measured_closed") == [] and acc.get("total") == 2
                            and any("unattested" in x and "junit.xml" in x
                                    for x in acc.get("stale_reports") or [])
-                           and "acceptance medido: UNMEASURED" in rt
+                           and "acceptance measured: UNMEASURED" in rt
                            and "NOT born from a recorded test-run" in rt)
     why["AC-GI-02"] = "acc=%r text=%r" % (acc.get("stale_reports"), rt[:300])
     ct = q(d, "check-terminado")
@@ -20470,7 +20479,7 @@ def measure():
         why["AC-GI-16"] = PREV_TAG + " engine not reachable (no git, or the tag is absent)"
     else:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, prev)
+        write(pe, __import__("_legacy_en").to_english(prev))
         d0 = hand_written_af1("af1-prev")
         af1_drive(d0, eng=pe)
         old = q(d0, "phase", "--repo", "backend-api", "--require", "pr-ready", eng=pe)
@@ -20902,9 +20911,8 @@ def measure():
     why["AC-GI-31"] = "before=%r mobile rc=%s backend rc=%s facts=%r" % (
         before, pm.returncode, pb.returncode, m_f.get("evidence_unattested"))
 
-    # --- AC-GI-47: the SKILL text (both twins, byte-identical) ----------------------------------
-    sk = [os.path.join(kit, ".claude", "skills", "uscha-devloop", "SKILL.md"),
-          os.path.join(kit, "skills", "uscha-devloop", "SKILL.md")]
+    # --- AC-GI-47: the SKILL text ---------------------------------------------------------------
+    sk = [os.path.join(kit, ".claude", "skills", "uscha-devloop", "SKILL.md")]
     bodies = [io.open(p, encoding="utf-8").read() for p in sk]
     b = " ".join(bodies[0].split())             # prose wraps; the phrases must not depend on it
     need = ["PR-request protocol", "phase --require pr-ready", "ONE question",
@@ -20912,8 +20920,8 @@ def measure():
             "Pushing a branch is not opening a PR", "A QA step that could not run",
             "STOP and ask the human", "test-run --repo"]
     miss = [x for x in need if x not in b]
-    res["AC-GI-47"] = bodies[0] == bodies[1] and not miss
-    why["AC-GI-47"] = "twins identical=%s missing=%r" % (bodies[0] == bodies[1], miss)
+    res["AC-GI-47"] = not miss
+    why["AC-GI-47"] = "missing=%r" % (miss,)
 
 
 try:
@@ -21070,7 +21078,7 @@ def measure():
     pe = None
     if prev is not None:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, prev)
+        write(pe, __import__("_legacy_en").to_english(prev))
 
     # --- AC-GI-50: TLC path M1 -- flag v0, fix, log, review v1 clean, revert to v0, re-test.
     # The v2.10.1 engine, driven the same way without --review, reaches pr-ready (SHIPPED PROBE).
@@ -22286,7 +22294,7 @@ def measure():
         why["AC-DI-08"] = PREV_TAG + " engine not reachable (no git, or the tag is absent)"
     else:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, prev)
+        write(pe, __import__("_legacy_en").to_english(prev))
         d = project("legacy")
         rv = review(d, 1, eng=pe); log(d, 1, 1, rv, eng=pe)
         defers(d, "anything changed")
@@ -22548,7 +22556,7 @@ def measure():
         why["AC-MK-01"] = PREV_TAG + " engine not reachable"
     else:
         pe = os.path.join(tmp("prev"), "qa_ledger.py")
-        write(pe, prev)
+        write(pe, __import__("_legacy_en").to_english(prev))
         same = all(q(d, *a).stdout == q(d, *a, eng=pe).stdout
                    for a in (["readiness"], ["phase", "--repo", "api", "--require", "pr-ready"]))
         res["AC-MK-01"] = bool(same and "model" not in q(d, "readiness").stdout.lower())
@@ -22766,10 +22774,9 @@ def measure():
     why["AC-MK-07"] = "new=%r old=%r doctor=%r" % (c1.get("model_check"), c2.get("model_check"),
                                                    doc.stdout[-200:])
 
-    # --- AC-MK-08: the shipped adr-refine twins and the CLAUDE.md template carry the rule
+    # --- AC-MK-08: the shipped adr-refine skill and the CLAUDE.md template carry the rule
     texts = [io.open(os.path.join(kit, p), encoding="utf-8").read() for p in (
         os.path.join(".claude", "skills", "uscha-adr-refine", "SKILL.md"),
-        os.path.join("skills", "uscha-adr-refine", "SKILL.md"),
         os.path.join("templates", "CLAUDE.md"))]
     res["AC-MK-08"] = all("model: required" in t and "not-needed" in t
                           and "model_check.from_adr" in t for t in texts)
@@ -22822,7 +22829,7 @@ try:
     sk_root = os.path.join(home, ".claude", "skills")
     # --- AC-TP-01: every templates/... path an installed SKILL.md names exists in that skill
     missing, seen = [], 0
-    for tree in (sk_root, os.path.join(kit, "skills")):
+    for tree in (sk_root,):
         for name in sorted(os.listdir(tree)) if os.path.isdir(tree) else []:
             sk = os.path.join(tree, name, "SKILL.md")
             if not os.path.isfile(sk):
@@ -22836,7 +22843,7 @@ try:
     # --- AC-TP-02: each copy a skill carries is byte-identical to the kit's canonical template
     drift, copies = [], 0
     canon_root = os.path.join(kit, "templates")
-    for tree in (os.path.join(kit, ".claude", "skills"), os.path.join(kit, "skills")):
+    for tree in (os.path.join(kit, ".claude", "skills"),):
         for name in sorted(os.listdir(tree)):
             tdir = os.path.join(tree, name, "templates")
             for dp, _dn, fns in os.walk(tdir):
@@ -23297,7 +23304,7 @@ def measure():
         why["AC-RP-16"] = PREV_TAG + " engine not reachable (no git, or the tag is absent)"
     else:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, prev)
+        write(pe, __import__("_legacy_en").to_english(prev))
         d = project("optin")
         r1 = review(d, CR, 1, 1, "R1")
         edit(d, "a.py", "v = 2")
@@ -24259,7 +24266,7 @@ def measure():
         why["AC-SL-01"] = PREV_TAG + " engine not reachable (no git, or the tag is absent)"
     else:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, pv)
+        write(pe, __import__("_legacy_en").to_english(pv))
         d = mono("noslices")
         passes(d, "backend-api")
         rec = pj(q(d, "review-start", "--repo", "backend-api", "--tool", CR, "--iteration", "2",
@@ -25256,7 +25263,7 @@ def measure():
         why["AC-LG-02"] = PREV_TAG + " engine not reachable (no git, or the tag is absent)"
     else:
         pe = os.path.join(tmp("prev-eng"), "qa_ledger.py")
-        write(pe, pv)
+        write(pe, __import__("_legacy_en").to_english(pv))
         d = proj("noblock")
         argvs = (["readiness"], ["readiness", "--json"], ["phase", "--repo", "backend-api"],
                  ["phase", "--repo", "backend-api", "--json"], ["converged", "--repo", "backend-api"],
@@ -25390,7 +25397,7 @@ def measure():
         with io.open(os.path.join(root, "tools", "skill-blocks", name), encoding="utf-8") as fh:
             texts["template " + name] = fh.read()
     regions = 0
-    for tree in (os.path.join(kit, ".claude", "skills"), os.path.join(kit, "skills")):
+    for tree in (os.path.join(kit, ".claude", "skills"),):
         for sk in sorted(os.listdir(tree)):
             f = os.path.join(tree, sk, "SKILL.md")
             if not os.path.isfile(f):
@@ -25402,9 +25409,12 @@ def measure():
                 regions += 1
                 texts[os.path.relpath(f, kit)] = body[a:b]
     lacking = [k + ": " + m[:24] for k, t in sorted(texts.items()) for m in M if m not in norm(t)]
-    with io.open(os.path.join(kit, "README.md"), encoding="utf-8") as fh:
-        readme_ok = README_PHRASE in norm(fh.read())
-    res["AC-LG-07"] = bool(regions >= 18 and not lacking and readme_ok)
+    # 2.21.0: the per-feature sections moved to uscha-kit/REFERENCE.md; the phrase may live in either
+    readme_ok = False
+    for _rn in ("README.md", "REFERENCE.md"):
+        with io.open(os.path.join(kit, _rn), encoding="utf-8") as fh:
+            readme_ok = readme_ok or README_PHRASE in norm(fh.read())
+    res["AC-LG-07"] = bool(regions >= 9 and not lacking and readme_ok)
     why["AC-LG-07"] = "regions=%d lacking=%d first=%r readme=%s" % (regions, len(lacking), lacking[:2], readme_ok)
 
 
@@ -25664,7 +25674,7 @@ def measure():
         why["AC-PF-02"] = PREV_TAG + " engine not reachable (no git, or a shallow clone)"
     else:
         old = os.path.join(d, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         diffs = []
 
         def same_everywhere(tag):
@@ -25907,7 +25917,7 @@ def measure():
         why["AC-PF-14"] = "needs the " + PREV_TAG + " engine as the reference"
     else:
         old = os.path.join(d, "prev_engine.py")
-        write(old, prev)
+        write(old, __import__("_legacy_en").to_english(prev))
         diffs = []
 
         def same_everywhere(tag):
@@ -26052,7 +26062,6 @@ sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar
 root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
-TWIN = os.path.join(kit, "skills", "uscha-devloop")
 PREV_TAG = "v2.18.2"
 IMPL = "_qa_ledger_impl.py"
 NL = chr(10)
@@ -26325,16 +26334,13 @@ def measure():
             n7, compiles(os.path.join(HOME_ISO, "c7.log"))))
     res["AC-PF-20"] = bool(not p20 and has_impl)
     why["AC-PF-20"] = "; ".join(p20) or ("no impl file" if not has_impl else "prefix fallback + no-cache run")
-    # --- AC-PF-21: the shape. qa_ledger.py is a shim of at most 34 lines in both skill trees, the
-    # two trees carry identical bytes for both files, the impl loads by path with build_parser,
+    # --- AC-PF-21: the shape. qa_ledger.py is a shim of at most 34 lines, (2.21.0: one skill tree --
+    # the Codex mirror that carried identical bytes is gone), the impl loads by path with build_parser,
     # and import qa_ledger hands back the impl (attributes and monkeypatching reach it).
     p21 = []
     for nm in ("qa_ledger.py", IMPL):
-        a, b = os.path.join(SKILL, nm), os.path.join(TWIN, nm)
-        if not (os.path.isfile(a) and os.path.isfile(b)):
-            p21.append(nm + " missing in a tree")
-        elif slurp(a) != slurp(b):
-            p21.append(nm + " differs between the twins")
+        if not os.path.isfile(os.path.join(SKILL, nm)):
+            p21.append(nm + " missing")
     n_lines = len(slurp(os.path.join(SKILL, "qa_ledger.py")).decode("utf-8").splitlines())
     if n_lines > 34:
         p21.append("qa_ledger.py is %d lines (want <= 34)" % n_lines)
@@ -26366,7 +26372,7 @@ def measure():
             pr.stdout[-60:], pr.stderr[-120:]))
     res["AC-PF-21"] = not p21
     why["AC-PF-21"] = "; ".join(p21[:4]) or (
-        "shim %d lines, twins identical, import and patch reach the impl" % n_lines)
+        "shim %d lines, import and patch reach the impl" % n_lines)
     # --- AC-PF-22: doctor through a LINK install (junction on Windows, symlink elsewhere) judges the
     # install by the entry path the user ran, not by the impl realpath: the shim hands the impl its
     # own path. Permanent: the report says global install and names the link path. While
@@ -27978,7 +27984,7 @@ def measure():
         prev_dir = tempfile.mkdtemp(prefix="uscha-pf5-prev-")
         TMPS.append(prev_dir)
         write(os.path.join(prev_dir, "qa_ledger.py"), shim)
-        write(os.path.join(prev_dir, "_qa_ledger_impl.py"), body)
+        write(os.path.join(prev_dir, "_qa_ledger_impl.py"), __import__("_legacy_en").to_english(body))
         old = os.path.join(prev_dir, "qa_ledger.py")
         p27 = []
         for rtype in ("maven", "gradle"):
@@ -28049,7 +28055,7 @@ def pruning_cases():
         return
     prev_dir = tempfile.mkdtemp(prefix="uscha-pf5-prev2-")
     TMPS.append(prev_dir)
-    write(os.path.join(prev_dir, "_qa_ledger_impl.py"), body)
+    write(os.path.join(prev_dir, "_qa_ledger_impl.py"), __import__("_legacy_en").to_english(body))
     old = load(os.path.join(prev_dir, "_qa_ledger_impl.py"), "uscha_engine_pf5_v2190")
     p29 = []
     for rtype in ("maven", "gradle"):
@@ -29221,15 +29227,13 @@ def case15():
 
 def case16():
     texts = []
-    for tree in (".claude", "skills"):
-        p = os.path.join(kit, tree, "skills", "uscha-status", "SKILL.md") if tree == ".claude" \
-            else os.path.join(kit, "skills", "uscha-status", "SKILL.md")
-        try:
-            texts.append(io.open(p, encoding="utf-8", newline="").read())
-        except OSError:
-            return False, "missing " + p
+    p = os.path.join(kit, ".claude", "skills", "uscha-status", "SKILL.md")
+    try:
+        texts.append(io.open(p, encoding="utf-8", newline="").read())
+    except OSError:
+        return False, "missing " + p
     both = all("profile --last --json" in t and "no profile data" in t and "the one engine read" in t for t in texts)
-    return both and texts[0] == texts[1], "both-instruct=%s identical=%s" % (both, texts[0] == texts[1])
+    return both, "instructs=%s" % both
 
 
 def measure():
@@ -29330,8 +29334,10 @@ def git_show(ref_path):
 
 def mask(text):
     # the dashboard and top stamp the second they were produced: the one clock in these outputs
-    return re.sub(chr(34) + "(generated|generated_at)" + chr(34) + ": " + chr(34) + ".*?" + chr(34),
+    text = re.sub(chr(34) + "(generated|generated_at)" + chr(34) + ": " + chr(34) + ".*?" + chr(34),
                   "GENERATED", text)
+    # and top no longer carries the two always-zero counts 2.21.0 removed from its contract
+    return re.sub(chr(10) + r"\s*" + chr(34) + "(traced|tagged)" + chr(34) + ": 0,", "", text)
 
 
 def fixture(big):
@@ -30014,7 +30020,6 @@ sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar
 root = os.path.dirname(kit)
 IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
-IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
 OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
 TMPS, res, why = [], {}, {}
 
@@ -30054,9 +30059,9 @@ OLD = git_show(OLD_REF)
 
 
 def case01():
-    new1, new2 = dup_names(read(IMPL)), dup_names(read(IMPL2))
-    if new1 or new2:
-        return False, "defined twice: %r / %r" % (new1, new2)
+    new1 = dup_names(read(IMPL))
+    if new1:
+        return False, "defined twice: %r" % (new1,)
     if OLD is None:
         return None, "v2.20.1 tag not in git: the RED half is UNMEASURED"
     old = dup_names(OLD)
@@ -30129,10 +30134,11 @@ def case04():
     spec.loader.exec_module(iu)
     shipped = json.loads(read(os.path.join(kit, ".codex-plugin", "plugin.json")))
     want = dict(shipped)
-    want["version"] = iu.source_version()      # the one declared override
+    want["version"] = iu.source_version()      # the declared overrides: version, and skills (the staged layout)
+    want["skills"] = "./skills/"
     got = iu.plugin_manifest()
     if got != want:
-        return False, "installed manifest differs from the shipped one beyond the declared override"
+        return False, "installed manifest differs from the shipped one beyond the declared overrides"
     if "status" not in got["interface"]["longDescription"]:
         return False, "longDescription does not name the status skill"
     return True, "equal to the shipped manifest, version from VERSION"
@@ -30167,12 +30173,12 @@ pj_unit T194 pj_t194
 # 2.20.2: the project config is read by ONE reader (_live_doc: utf-8-sig, parsed once per command, dropped
 # when the command ends). AC-SM-05: a config saved with a BOM reads the same in every consumer as the same
 # file without one (v2.20.1 refused it in test-run / qa-tools-check and read it as language en / no
-# review_tiers / no slices). AC-SM-06: a malformed config keeps each consumer's v2.20.1 posture and message.
+# review_tiers / no slices). AC-SM-06: a malformed config is refused by every consumer (2.21.0; in 2.20.2 each kept its own posture).
 # AC-SM-07: a command opens the config once. AC-SM-08: nothing survives a command in-process (the old
 # _TIERS_LIVE did). AC-SM-05, -06, -07 and -08 compare with the v2.20.1 engine: without the tag, or from an
 # extracted kit, that half reads None = UNMEASURED.
 pj_t195() {
-echo "== T195 (2.20.2): one config reader -- a BOM reads like no BOM in every consumer, each consumer keeps its posture on malformed JSON, one open per command, no staleness across commands =="
+echo "== T195 (2.20.2): one config reader -- a BOM reads like no BOM in every consumer, a malformed config is refused by each consumer, one open per command, no staleness across commands =="
 T195=$(pyin "$KIT" <<'PY'
 import builtins, contextlib, importlib.util, io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
@@ -30180,7 +30186,6 @@ sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar
 root = os.path.dirname(kit)
 IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
-IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
 OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
 BOM = b"\xef\xbb\xbf"
 TMPS, res, why = [], {}, {}
@@ -30209,7 +30214,7 @@ if OLDSRC is not None:
     _od = tempfile.mkdtemp(prefix="uscha-cfg-old-")
     TMPS.append(_od)
     with io.open(os.path.join(_od, "_qa_ledger_impl.py"), "wb") as fh:
-        fh.write(OLDSRC)
+        fh.write(__import__("_legacy_en").to_english(OLDSRC))
     OLD = load(os.path.join(_od, "_qa_ledger_impl.py"), "cfg_old")
 
 LIVE = {"version": "0", "defaults": {"qa_tools_external": ["judgment-day"],
@@ -30270,7 +30275,8 @@ def consumers(mod, d):
     os.chdir(d)
     out = {}
     try:
-        ledger = mod._load(led)
+        with io.open(led, encoding="utf-8") as fh:
+            ledger = json.load(fh)             # raw: _load itself refuses a malformed config (2.21.0)
 
         def run(name, fn):
             try:
@@ -30336,26 +30342,16 @@ def case_b():
     raw = b"{ this is not json"
     d = mkproj(raw, False)
     new = consumers(NEW, d)
-    # the swallowing consumers answer as if nothing were declared ('es' would be the live value)
-    if new["language"] != ("ok", norm({"conversation": ("en", "default"), "artifacts": ("en", "default")}, d)):
-        return False, "language did not default: %r" % (new["language"],)
-    for k, want in (("review_tiers", "None"), ("slices_declared", "False"), ("model_check", "None")):
-        if new[k] != ("ok", want):
-            return False, "%s did not swallow: %r" % (k, new[k])
-    for k in ("test_command", "qa_tools_external"):
-        if new[k][0] != "exit" or "corrupto (JSON invalido" not in new[k][1]:
-            return False, "%s did not refuse as _load does: %r" % (k, new[k])
-    if new["slices_cfg"][0] != "raised _SliceRefusal" or "cannot be read as JSON" not in new["slices_cfg"][1]:
+    # 2.21.0: a malformed config is refused by every consumer (T198 / AC-UX-01 measures the one message and
+    # exit code and the v2.20.2 swallowing); here the table of consumers stays whole, none answers
+    for k in ("language", "review_tiers", "test_command", "qa_tools_external", "slices_declared", "model_check"):
+        if new[k][0] != "exit" or "is corrupt (invalid JSON" not in new[k][1]:
+            return False, "%s did not refuse a malformed config: %r" % (k, new[k])
+    if new["slices_cfg"][0] != "exit" or "is corrupt (invalid JSON" not in new["slices_cfg"][1]:
         return False, "slices_cfg did not refuse: %r" % (new["slices_cfg"],)
-    if new["fidelity"][0] != "exit 2" or "unreadable" not in new["fidelity"][1]:
+    if "is corrupt (invalid JSON" not in new["fidelity"][0] + new["fidelity"][1]:
         return False, "fidelity did not refuse: %r" % (new["fidelity"],)
-    if OLD is None:
-        return None, "v2.20.1 tag not in git: the byte comparison is UNMEASURED (postures asserted)"
-    old = consumers(OLD, d)
-    diff = [k for k in sorted(new) if old[k] != new[k]]
-    if diff:
-        return False, "differs from v2.20.1 in " + ", ".join("%s: %r vs %r" % (k, new[k], old[k]) for k in diff)
-    return True, "%d consumers answer a malformed config exactly as v2.20.1 did" % len(new)
+    return True, "%d consumers refuse a malformed config (exit 1, one message)" % len(new)
 
 
 def counting_open():
@@ -30481,7 +30477,6 @@ root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
 IMPL = os.path.join(SKILL, "_qa_ledger_impl.py")
-IMPL2 = os.path.join(kit, "skills", "uscha-devloop", "_qa_ledger_impl.py")
 OLD_REF = "v2.20.1:uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
 NL, SQ = chr(10), chr(39)
 TMPS, res, why = [], {}, {}
@@ -30694,7 +30689,7 @@ def counts(mod, d, argv):
 
 def case_10():
     want = {"kept_and_cloned", "none_asked_again", "no_memo_disables", "no_scope_no_memo"}
-    for label, mod in (("engine", NEW), ("twin", load(IMPL2, "sm9_twin"))):
+    for label, mod in (("engine", NEW),):
         for fn_name, read_name, args in (("_tree_stamp", "_tree_stamp_read", ("r", "maven")),
                                          ("_review_stamp", "_review_stamp_read", ("r", "maven", "L.json"))):
             got = memo_probe(mod, fn_name, read_name, args)
@@ -30733,7 +30728,7 @@ def case_10():
 
 
 def case_11():
-    for label, path in (("engine", IMPL), ("twin", IMPL2)):
+    for label, path in (("engine", IMPL),):
         tree = ast.parse(io.open(path, encoding="utf-8").read())
         defs = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
         if "_oracle_hash" in defs:
@@ -30742,8 +30737,6 @@ def case_11():
             if (isinstance(n, ast.Name) and n.id == "_oracle_hash") or \
                     (isinstance(n, ast.Attribute) and n.attr == "_oracle_hash"):
                 return False, "%s still names _oracle_hash" % label
-    if io.open(IMPL, "rb").read() != io.open(IMPL2, "rb").read():
-        return False, "the engine twins differ"
     d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-sm11-"))
     TMPS.append(d)
     arms = {}
@@ -31101,8 +31094,1589 @@ esac
 }
 pj_unit T197 pj_t197
 
+# 2.21.0: three owner decisions. AC-UX-01..02: a project config that is not JSON is REFUSED by every consumer
+# (language, review_tiers, slices, model_check, the profile threshold, fidelity, test_command and
+# qa_tools_external), exit 1, one message naming the file and the JSON error with its line and column; a MISSING
+# config answers as in v2.20.2. AC-UX-03..08: converged, oscillation, check-coverage, model-check and
+# facts --check take --json (the verdict, the counts and the reason lines of the text, the exit code of the text,
+# the text byte-identical to v2.20.2); cycle and review-tier write, so they take none; pr-gate already prints
+# JSON only. AC-UX-09: the TRACED and TAGGED rungs of the top ladder are gone from the ladder, the palette, the
+# hints, the counts and the fixtures. The RED halves compare with the v2.20.2 engine (the tag, else its commit):
+# without git or the reference they read None = UNMEASURED, never a silent pass.
+pj_t198() {
+echo "== T198 (2.21.0): a malformed config is refused everywhere, --json on the read verbs, the top ladder is four states =="
+T198=$(pyin "$KIT" <<'PY'
+import contextlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+IMPL = os.path.join(SK, "_qa_ledger_impl.py")
+REL = "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+BASE_REFS = ("v2.20.2", "65955cc")
+TMPS, res, why = [], {}, {}
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+NEW = load(IMPL, "ux_new")
+OLD = None
+for _ref in BASE_REFS:
+    _src = git_show(_ref + ":" + REL)
+    if _src is not None:
+        _od = tempfile.mkdtemp(prefix="uscha-ux-old-")
+        TMPS.append(_od)
+        with io.open(os.path.join(_od, "_qa_ledger_impl.py"), "wb") as fh:
+            fh.write(_src)
+        OLD = load(os.path.join(_od, "_qa_ledger_impl.py"), "ux_old")
+        break
+
+# the v2.20.2 messages of the derived phase and of convergence, as 2.21.0 prints them (the language moved, the
+# structure did not): the text-equality halves compare the old output through this table
+LEGACY = [
+    ("ledger virgen para el repo — nada medido aun", "virgin ledger for the repo — nothing measured yet"),
+    ("snapshots medidos, ningun paso de QA todavia", "measured snapshots, no QA step yet"),
+    ("pasos de QA registrados, aun sin converger", "QA steps recorded, not yet converged"),
+    ("la evidencia medida no contiene tests ejecutados", "the measured evidence contains no executed tests"),
+    ("ciclo de agente limpio", "clean agent cycle"),
+    ("tests verdes (medidos)", "green tests (measured)"),
+    ("falta clean-room verde para", "no green clean-room for"),
+]
+LIVE = {"version": "0", "defaults": {}, "language": {"conversation": "es"},
+        "repos": [{"name": "svc", "type": "python", "path": ".", "test_command": "live-cmd"}]}
+BAD = b"{ this is not json"
+
+
+def inproc(mod, argv, patches=None, cwd=None):
+    """(exit code, stdout, stderr) of main(argv) in this interpreter; a str SystemExit is code 1"""
+    out, err = io.StringIO(), io.StringIO()
+    code = 0
+    old = os.getcwd()
+    saved = {}
+    for k, v in (patches or {}).items():
+        saved[k] = getattr(mod, k)
+        setattr(mod, k, v)
+    if cwd:
+        os.chdir(cwd)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                mod.main(argv)
+            except SystemExit as exc:
+                if isinstance(exc.code, str):
+                    err.write(exc.code)
+                    code = 1
+                else:
+                    code = exc.code or 0
+    finally:
+        os.chdir(old)
+        for k, v in saved.items():
+            setattr(mod, k, v)
+    so, se = out.getvalue(), err.getvalue()
+    if mod is OLD:     # 2.21.0 translated the engine messages: read the v2.20.2 text through the translation
+        for a, b in LEGACY:
+            so, se = so.replace(a, b), se.replace(a, b)
+    return code, so, se
+
+
+def mkproj(raw):
+    """a project whose ledger was frozen from a plain config; raw=None removes the live config"""
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-ux-"))
+    TMPS.append(d)
+    base = {"version": "0", "project": None, "defaults": {},
+            "repos": [{"name": "svc", "type": "python", "path": d, "test_command": "frozen-cmd"}]}
+    cp = os.path.join(d, "uscha.config.json")
+    with io.open(cp, "w", encoding="utf-8") as fh:
+        json.dump(base, fh)
+    inproc(NEW, ["init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"], cwd=d)
+    if raw is None:
+        os.remove(cp)
+    else:
+        with io.open(cp, "wb") as fh:
+            fh.write(raw)
+    return d
+
+
+def norm(text, d):
+    t = (text.replace(d.replace(chr(92), chr(92) * 2), "<D>").replace(d, "<D>")
+         .replace(d.replace(chr(92), "/"), "<D>"))
+    return re.sub(r"<D>[" + chr(92) * 2 + "/]+", "", t)       # the file is named relative or absolute: same words
+
+
+def refusal_of(mod, d, fn):
+    old = os.getcwd()
+    os.chdir(d)
+    try:
+        try:
+            return "ok", norm(repr(fn()), d)
+        except SystemExit as exc:
+            return "exit", norm(str(exc), d)
+        except Exception as exc:
+            return "raised " + type(exc).__name__, norm(str(exc), d)
+    finally:
+        os.chdir(old)
+
+
+def rawledger(led):
+    """the ledger as written, without _load: _load itself refuses a malformed config, and each consumer
+    must be shown refusing on its own"""
+    with io.open(led, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def case_01():
+    d = mkproj(BAD)
+    led = os.path.join(d, "QA-LEDGER.json")
+    outs = {}
+    for name, fn in (
+            ("language", lambda: NEW._live_language(led)),
+            ("review_tiers", lambda: NEW._tiers_cfg_from(None, led)),
+            ("slices_declared", lambda: NEW._slices_declared(rawledger(led), led)),
+            ("slices_cfg", lambda: NEW._slices_cfg(rawledger(led), led)),
+            ("model_check", lambda: NEW._mk_config(led)),
+            ("test_command", lambda: NEW._resolve_test_command(rawledger(led), "svc", led)),
+            ("qa_tools_external", lambda: NEW._effective_qa_external(None, led))):
+        outs[name] = refusal_of(NEW, d, fn)
+    bad = [k for k, v in outs.items() if v[0] != "exit"]
+    if bad:
+        return False, "consumers that did not refuse: " + ", ".join("%s=%r" % (k, outs[k]) for k in bad)
+    msgs = set(v[1] for v in outs.values())
+    if len(msgs) != 1:
+        return False, "the consumers do not share one message: %r" % (sorted(msgs),)
+    msg = msgs.pop()
+    for frag in ("uscha.config.json", "invalid JSON", "line 1 column 3"):
+        if frag not in msg:
+            return False, "the message lacks %r: %r" % (frag, msg)
+    # the commands: exit 1, the same message on stderr, nothing on stdout
+    live_off = {"_live_language": lambda *a, **k: dict((x, ("en", "default")) for x in ("conversation", "artifacts"))}
+    cli = (("phase", ["phase", "--repo", "svc", "--ledger", led], None),
+           ("converged", ["converged", "--repo", "svc", "--ledger", led], None),
+           ("profile (consumer alone)", ["profile", "--ledger", led], live_off),
+           ("fidelity (consumer alone)", ["fidelity", "--ledger", led, "--repo", "svc",
+                                          "--config", "uscha.config.json"], live_off),
+           ("model-check (consumer alone)", ["model-check", "--ledger", led, "--root", d,
+                                             "--from-adr", "ADR-001"], live_off),
+           ("slice-plan (consumer alone)", ["slice-plan", "--ledger", led], live_off))
+    for label, argv, patches in cli:
+        code, so, se = inproc(NEW, argv, patches=patches, cwd=d)
+        if code != 1 or so.strip() != "" or msg not in norm(se, d):
+            return False, "%s: exit %s, stdout %r, stderr %r (want exit 1, empty stdout, %r)" % (
+                label, code, so[:80], norm(se, d)[:160], msg[:80])
+    if OLD is None:
+        return None, "the v2.20.2 reference is not in git: the RED half is UNMEASURED"
+    swallowed = []
+    for name, fn in (("language", lambda: OLD._live_language(led)),
+                     ("review_tiers", lambda: OLD._tiers_cfg_from(None, led)),
+                     ("slices_declared", lambda: OLD._slices_declared(rawledger(led), led)),
+                     ("model_check", lambda: OLD._mk_config(led))):
+        if refusal_of(OLD, d, fn)[0] == "ok":
+            swallowed.append(name)
+    code, so, se = inproc(OLD, ["profile", "--ledger", led], patches={
+        "_live_language": live_off["_live_language"]}, cwd=d)
+    if code in (0, 2) and "is corrupt" not in so + se:
+        swallowed.append("profile")
+    code, so, se = inproc(OLD, ["fidelity", "--ledger", led, "--repo", "svc", "--config",
+                                "uscha.config.json"], patches={
+        "_live_language": live_off["_live_language"]}, cwd=d)
+    if code == 2 and "unreadable" in se:
+        swallowed.append("fidelity(exit 2)")
+    if len(swallowed) < 6:
+        return False, "the detector sees too few swallowing consumers in v2.20.2: %r" % (swallowed,)
+    return True, "9 consumers refuse with exit 1 and one message; v2.20.2 swallowed: " + ", ".join(swallowed)
+
+
+def case_02():
+    d = mkproj(None)
+    led = os.path.join(d, "QA-LEDGER.json")
+    if NEW._live_language(led) != dict((k, ("en", "default")) for k in ("conversation", "artifacts")):
+        return False, "a missing config no longer reads as the default language"
+    if NEW._tiers_cfg_from(None, led) is not None or NEW._mk_config(led) is not None:
+        return False, "a missing config declares review_tiers or model_check"
+    if NEW._slices_declared(NEW._load(led), led) is not False:
+        return False, "a missing config declares slices"
+    seen = {}
+    shutil.rmtree(os.path.join(d, ".uscha"), ignore_errors=True)
+    for label, argv in (("profile", ["profile", "--ledger", led]),
+                        ("fidelity", ["fidelity", "--ledger", led, "--repo", "svc"]),
+                        ("phase", ["phase", "--repo", "svc", "--ledger", led]),
+                        ("converged", ["converged", "--repo", "svc", "--ledger", led])):
+        code, so, se = inproc(NEW, argv, cwd=d)
+        if "is corrupt" in so + se:
+            return False, "%s refused a MISSING config: %r" % (label, (so + se)[:120])
+        seen[label] = (code, norm(so, d), norm(se, d))
+    if seen["profile"][0] != 2 or "no profile data" not in seen["profile"][1]:
+        return False, "profile on a missing config: %r" % (seen["profile"],)
+    if OLD is None:
+        return None, "the v2.20.2 reference is not in git: the equality half is UNMEASURED"
+    for label, argv in (("profile", ["profile", "--ledger", led]),
+                        ("fidelity", ["fidelity", "--ledger", led, "--repo", "svc"]),
+                        ("phase", ["phase", "--repo", "svc", "--ledger", led]),
+                        ("converged", ["converged", "--repo", "svc", "--ledger", led])):
+        if label == "profile":
+            shutil.rmtree(os.path.join(d, ".uscha"), ignore_errors=True)
+        code, so, se = inproc(OLD, argv, cwd=d)
+        if (code, norm(so, d), norm(se, d)) != seen[label]:
+            return False, "%s differs from v2.20.2 on a MISSING config: %r vs %r" % (
+                label, seen[label], (code, norm(so, d), norm(se, d)))
+    return True, "a missing config answers exactly as v2.20.2 in 4 commands and 4 consumers"
+
+
+# --- item 13: --json on the read verbs -----------------------------------------------------------
+def pair(argv, patches=None, cwd=None, old=True):
+    """text run + json run on NEW, and the text run on OLD: returns (text, json_run, old_text)"""
+    t = inproc(NEW, argv, patches=patches, cwd=cwd)
+    j = inproc(NEW, argv + ["--json"], patches=patches, cwd=cwd)
+    o = inproc(OLD, argv, patches=patches, cwd=cwd) if (old and OLD is not None) else None
+    return t, j, o
+
+
+def judge_json(label, t, j, o, want_verdict, need):
+    """the shared checks: same exit code, stdout is one JSON document, text byte-identical to v2.20.2,
+    and the verdict plus every key in need is present"""
+    if j[0] != t[0]:
+        return "%s: exit %s in json, %s in text" % (label, j[0], t[0])
+    try:
+        doc = json.loads(j[1])
+    except ValueError:
+        return "%s: stdout is not one JSON document: %r" % (label, j[1][:100])
+    if j[1] != json.dumps(doc, indent=2, ensure_ascii=False) + "\n" and \
+            j[1] != json.dumps(doc, indent=2, ensure_ascii=False, sort_keys=True) + "\n":
+        return "%s: not the json layout of the engine (indent 2)" % label
+    if doc.get("verdict") != want_verdict:
+        return "%s: verdict %r, want %r" % (label, doc.get("verdict"), want_verdict)
+    for k in need:
+        if k not in doc:
+            return "%s: key %r missing from %r" % (label, k, sorted(doc))
+    if o is not None and (o[0], o[1], o[2]) != (t[0], t[1], t[2]):
+        return "%s: the text mode moved since v2.20.2" % label
+    return None
+
+
+def case_03():
+    d = mkproj(json.dumps(LIVE).encode("utf-8"))
+    led = os.path.join(d, "QA-LEDGER.json")
+    argv = ["converged", "--repo", "svc", "--ledger", led]
+    t, j, o = pair(argv, cwd=d)
+    err = judge_json("converged (not)", t, j, o, "NOT-CONVERGED", ("repo", "converged", "reasons"))
+    if err:
+        return False, err
+    doc = json.loads(j[1])
+    if "; ".join(doc["reasons"]) not in t[1] or not doc["reasons"] or doc["converged"] is not False:
+        return False, "the reasons differ from the text: %r vs %r" % (doc, t[1])
+    P = {"_converged": lambda *a, **k: (True, [])}
+    t, j, o = pair(argv, patches=P, cwd=d)
+    err = judge_json("converged (yes)", t, j, o, "CONVERGED", ("repo", "converged", "reasons"))
+    if err or t[0] != 0 or json.loads(j[1])["converged"] is not True:
+        return False, err or "converged: exit %s" % t[0]
+    if OLD is not None and inproc(OLD, argv + ["--json"], cwd=d)[0] != 2:
+        return False, "v2.20.2 accepts converged --json (the RED half has nothing to prove)"
+    return True, "converged: verdict, repo and %d reason(s); exit 1/0 as the text" % len(doc["reasons"])
+
+
+def case_04():
+    d = mkproj(json.dumps(LIVE).encode("utf-8"))
+    led = os.path.join(d, "QA-LEDGER.json")
+
+    def ledger_with(sets):
+        its = [{"tool": "code-review", "fingerprint": "fp%d" % i, "finding_ids": ids}
+               for i, ids in enumerate(sets)]
+        return {"repos": {"svc": {"iterations": its}}, "config": {}}
+    argv = ["oscillation", "--repo", "svc", "--tool", "code-review", "--ledger", led]
+    same = [["a", "b"]] * 4
+    cases = ((same, "OSCILLATING", 1, True), ([["a"], ["b"]], "CLEAR", 0, False), ([], "UNMEASURED", 2, None))
+    for sets, verdict, code, osc in cases:
+        L = ledger_with(sets)
+        P = {"_load": lambda *a, **k: L}
+        t, j, o = pair(argv, patches=P, cwd=d)
+        err = judge_json("oscillation " + verdict, t, j, o, verdict, ("repo", "tool", "oscillating", "detail"))
+        if err:
+            return False, err
+        if t[0] != code or json.loads(j[1])["oscillating"] != osc:
+            return False, "oscillation %s: exit %s oscillating %r" % (verdict, t[0], json.loads(j[1])["oscillating"])
+        det = json.loads(j[1])["detail"]
+        if det and det not in t[1] + t[2]:
+            return False, "the detail %r is not in the text %r" % (det, t[1])
+    return True, "oscillation: OSCILLATING / CLEAR / UNMEASURED, exit 1/0/2 as the text"
+
+
+def case_05():
+    d = mkproj(json.dumps(LIVE).encode("utf-8"))
+    led = os.path.join(d, "QA-LEDGER.json")
+    argv = ["check-coverage", "--repo", "svc", "--ledger", led]
+    for pct, verdict, code in ((80.0, "OK", 0), (40.0, "BELOW", 1)):
+        P = {"_coverage_live": lambda *a, **k: {"pct": pct, "report_found": True}}
+        t, j, o = pair(argv, patches=P, cwd=d)
+        err = judge_json("check-coverage " + verdict, t, j, o, verdict, ("repo", "coverage_pct", "threshold"))
+        if err or t[0] != code:
+            return False, err or "check-coverage %s: exit %s" % (verdict, t[0])
+        doc = json.loads(j[1])
+        if doc["coverage_pct"] != pct or ("coverage %s%% vs threshold %s%%" % (pct, doc["threshold"])) not in t[1]:
+            return False, "the numbers differ from the text: %r vs %r" % (doc, t[1])
+    for label, cov in (("no report", {"pct": 0.0, "report_found": False}),
+                       ("unattested", {"pct": 0.0, "report_found": True, "unattested": "hand-written"})):
+        P = {"_coverage_live": lambda *a, **k: cov}
+        t, j, o = pair(argv, patches=P, cwd=d)
+        err = judge_json("check-coverage " + label, t, j, o, "UNMEASURED", ("repo", "reason"))
+        if err or t[0] != 2:
+            return False, err or "check-coverage %s: exit %s" % (label, t[0])
+        if json.loads(j[1])["reason"] not in t[1]:
+            return False, "the reason is not in the text: %r" % (t[1],)
+    return True, "check-coverage: OK / BELOW / UNMEASURED(x2), exit 0/1/2 as the text"
+
+
+def case_06():
+    r = os.path.realpath(tempfile.mkdtemp(prefix="uscha-ux-mk-"))
+    TMPS.append(r)
+    adr = os.path.join(r, "docs", "adr")
+    os.makedirs(adr)
+
+    def put(name, body):
+        with io.open(os.path.join(adr, name), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+    put("ADR-001-decided.md", "---\nmodel: not-needed -- a pure rename\n---\n# ADR-001\n")
+    argv = ["model-check", "--root", r, "--from-adr", "ADR-001"]
+    t, j, o = pair(argv, cwd=r)
+    err = judge_json("model-check ok", t, j, o, "OK", ("from_adr", "manifests", "adrs", "findings", "advisories"))
+    if err or t[0] != 0 or json.loads(j[1])["findings"] != []:
+        return False, err or "model-check ok: exit %s %r" % (t[0], j[1][:120])
+    put("ADR-002-undecided.md", "---\nstatus: Proposed\n---\n# ADR-002\n")
+    t, j, o = pair(argv, cwd=r)
+    err = judge_json("model-check fail", t, j, o, "FAIL", ("from_adr", "findings"))
+    if err or t[0] != 1:
+        return False, err or "model-check fail: exit %s" % t[0]
+    doc = json.loads(j[1])
+    if not doc["findings"] or any(("MODEL-CHECK: " + f) not in t[1] for f in doc["findings"]):
+        return False, "the findings differ from the text: %r vs %r" % (doc["findings"], t[1])
+    t, j, o = pair(["model-check", "--root", r], cwd=r)
+    err = judge_json("model-check none", t, j, o, "NOT-DECLARED", ("from_adr",))
+    if err or t[0] != 0:
+        return False, err or "model-check none: exit %s" % t[0]
+    code, so, se = inproc(NEW, argv + ["--run", "--json"], cwd=r)
+    if code != 2 or so.strip() != "" or "--json" not in se:
+        return False, "--run --json: exit %s stdout %r stderr %r (want a usage refusal, exit 2)" % (code, so, se[:100])
+    return True, "model-check: OK / FAIL / NOT-DECLARED, exit 0/1/0 as the text; --run --json refused"
+
+
+def case_07():
+    r = os.path.realpath(tempfile.mkdtemp(prefix="uscha-ux-fx-"))
+    TMPS.append(r)
+    out = os.path.join(r, "F.json")
+    code, so, se = inproc(NEW, ["facts", "--out", out], cwd=r)
+    if code != 0 or not os.path.isfile(out):
+        return False, "could not derive the facts: exit %s %r" % (code, (so + se)[:120])
+    clean = os.path.join(r, "claims.md")
+    with io.open(clean, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("nothing the facts gate recognises\n")
+    argv = ["facts", "--out", out, "--check", clean]
+    t, j, o = pair(argv, cwd=r, old=False)       # the facts derive from the tree the engine sits in: no v2.20.2 twin here
+    if t[1] != "FACTS: 1 file(s) checked, every claim matches the derived facts" + chr(10):
+        return False, "the facts text moved: %r" % (t[1],)
+    err = judge_json("facts ok", t, j, o, "OK", ("files_checked", "problems"))
+    if err or t[0] != 0 or json.loads(j[1])["files_checked"] != 1:
+        return False, err or "facts ok: exit %s %r" % (t[0], j[1][:100])
+    with io.open(out, "a", encoding="utf-8") as fh:
+        fh.write("\n")
+    t, j, o = pair(argv, cwd=r, old=False)
+    err = judge_json("facts drift", t, j, o, "DRIFT", ("files_checked", "problems"))
+    if err or t[0] != 1:
+        return False, err or "facts drift: exit %s" % t[0]
+    doc = json.loads(j[1])
+    p0 = (doc["problems"] or [{}])[0]
+    for k in ("file", "line", "claim", "claimed", "actual"):
+        if k not in p0:
+            return False, "a problem lacks %r: %r" % (k, p0)
+    if ("FACTUAL DRIFT: %d claim(s)" % len(doc["problems"])) not in t[1]:
+        return False, "the count differs from the text: %r vs %r" % (len(doc["problems"]), t[1])
+    for extra in (["--write", clean], []):
+        code, so, se = inproc(NEW, ["facts", "--out", out, "--json"] + extra, cwd=r)
+        if code != 2 or so.strip() != "" or "--check" not in se:
+            return False, "facts --json outside --check: exit %s stdout %r stderr %r" % (code, so[:60], se[:100])
+    return True, "facts --check: OK / DRIFT, exit 0/1 as the text; --json outside --check refused"
+
+
+def case_08():
+    """the verbs that are not readers stay as they are; the reader that is already JSON stays so"""
+    for verb, argv in (("cycle", ["cycle", "start", "x", "--json"]),
+                       ("review-tier", ["review-tier", "--repo", "svc", "--tier", "deep", "--json"])):
+        code, so, se = inproc(NEW, argv)
+        if code != 2 or "unrecognized arguments" not in se:
+            return False, "%s grew a --json flag: exit %s %r" % (verb, code, se[:100])
+    d = mkproj(json.dumps(LIVE).encode("utf-8"))
+    code, so, se = inproc(NEW, ["pr-gate", "--cwd", d], cwd=d)
+    try:
+        doc = json.loads(so)
+    except ValueError:
+        return False, "pr-gate no longer prints one JSON document: %r" % so[:80]
+    if "ok" not in doc:
+        return False, "pr-gate JSON lost its verdict: %r" % sorted(doc)
+    return True, "cycle and review-tier (writers) take no --json; pr-gate already prints JSON only"
+
+
+# --- item 20b: TRACED and TAGGED are gone ---------------------------------------------------------
+def case_09():
+    LADDER = ("UNMEASURED", "MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE")
+    if tuple(NEW.TOP_STATES) != LADDER:
+        return False, "TOP_STATES is %r" % (NEW.TOP_STATES,)
+    sys.path.insert(0, SK)
+    import uscha_top
+    if set(uscha_top.PALETTE) != set(LADDER) or set(uscha_top.ACTIONS) != set(LADDER):
+        return False, "palette %r / actions %r are not the ladder" % (sorted(uscha_top.PALETTE), sorted(uscha_top.ACTIONS))
+    # nothing can produce either state: no source line of either file names one as a value
+    word = ("TRA" + "CED", "TAG" + "GED")
+    for p in (IMPL, os.path.join(SK, "uscha_top.py")):
+        with io.open(p, encoding="utf-8") as fh:
+            body = fh.read()
+        for w in word:
+            if w in body:
+                return False, "%s still names %s" % (os.path.basename(p), w)
+    fx = os.path.join(kit, "tests", "fixtures", "uscha-top")
+    gone = [os.path.join(fx, "state", "state-traced-tagged.json"),
+            os.path.join(fx, "golden", "traced-tagged-100x32.golden.txt"),
+            os.path.join(fx, "golden", "traced-tagged-80x24.golden.txt")]
+    if any(os.path.exists(g) for g in gone):
+        return False, "a fixture for the removed rungs is still in the tree"
+    src = os.path.join(fx, "fixture-healthy")
+    d = os.path.realpath(tempfile.mkdtemp(prefix="uscha-ux-top-"))
+    TMPS.append(d)
+    shutil.copytree(src, os.path.join(d, "p"))
+    code, so, se = inproc(NEW, ["top", "--json", "--ledger", "QA-LEDGER.json"], cwd=os.path.join(d, "p"))
+    try:
+        doc = json.loads(so)
+    except ValueError:
+        return False, "top --json is not JSON: exit %s %r" % (code, (so + se)[:120])
+    counts = doc.get("counts") or {}
+    if "traced" in counts or "tagged" in counts:
+        return False, "top --json counts still carry %r" % sorted(counts)
+    if any(o.get("state") not in LADDER for o in doc.get("obligations") or []):
+        return False, "an obligation state is outside the ladder"
+    if OLD is not None and tuple(OLD.TOP_STATES) == LADDER:
+        return False, "v2.20.2 already had the short ladder (the RED half has nothing to prove)"
+    return True, "top ladder is %d states; palette, hints, counts and fixtures carry no other" % len(LADDER)
+
+
+try:
+    for key, fn in (("AC-UX-01", case_01), ("AC-UX-02", case_02), ("AC-UX-03", case_03),
+                    ("AC-UX-04", case_04), ("AC-UX-05", case_05), ("AC-UX-06", case_06),
+                    ("AC-UX-07", case_07), ("AC-UX-08", case_08), ("AC-UX-09", case_09)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            import traceback
+            res[key], why[key] = False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-500:])
+finally:
+    os.chdir(root)
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".ux-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T198_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T198" in
+  OK*) PASS=$((PASS+1)); echo "  ok   malformed config refused, --json on the read verbs, four-state ladder (AC-UX-01..09): $T198";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T198";;
+esac
+}
+pj_unit T198 pj_t198
+
+# 2.21.0: progressive disclosure of two documents that were loaded whole. AC-DOC-01..03: the rare-phase sections
+# of the devloop SKILL.md (parallel slices, rebuild 5b) moved verbatim into
+# references/ beside it; SKILL.md keeps a stub per phase that states WHEN it applies and tells the agent to READ
+# the file first. The files exist in BOTH skill trees (byte-identical), every stub names its trigger and its
+# file, and the installer carries the references/ folder with the skill. AC-DOC-04: the per-ADR sections of the
+# kit README moved verbatim into uscha-kit/REFERENCE.md; every link the README holds into it resolves to a real
+# heading, no moved heading is still in the README, and the page is claim-gated and ships in the package.
+pj_t199() {
+echo "== T199 (2.21.0): the devloop reference files and the kit REFERENCE page carry what moved out, and every pointer to them holds =="
+T199=$(pyin "$KIT" <<'PY'
+import io, json, os, re, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+INSTALLER = os.path.join(kit, "install-uscha.py")
+TREES = (os.path.join(kit, ".claude", "skills", "uscha-devloop"),)
+res, why, TMPS = {}, {}, []
+
+
+def read(path):
+    with io.open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def sections(text):
+    # split a markdown body into (heading line, body) at every heading line
+    out, cur, buf = [], None, []
+    for ln in text.split(chr(10)):
+        if ln.startswith("#"):
+            if cur is not None:
+                out.append((cur, chr(10).join(buf)))
+            cur, buf = ln, []
+        else:
+            buf.append(ln)
+    if cur is not None:
+        out.append((cur, chr(10).join(buf)))
+    return out
+
+
+def slug(h):
+    s = h.lstrip("#").strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s)
+    return s.replace(" ", "-")
+
+
+NAMES = ("slices.md", "rebuild-5b.md")
+REFRE = re.compile(r"references/([A-Za-z0-9_.-]+[.]md)")
+BODIES = [read(os.path.join(t, "SKILL.md")) for t in TREES]
+named = sorted(set(REFRE.findall(BODIES[0])))
+
+
+def case01():
+    miss = []
+    for n in NAMES:
+        if n not in named:
+            miss.append("SKILL.md does not name " + n)
+    for n in named:
+        if not os.path.isfile(os.path.join(TREES[0], "references", n)):
+            miss.append(n + " missing")
+    # nothing hides in a tree that SKILL.md does not name
+    for t in TREES:
+        rd = os.path.join(t, "references")
+        extra = sorted(set(os.listdir(rd)) - set(named)) if os.path.isdir(rd) else ["no references/ folder"]
+        if extra:
+            miss.append("unnamed in references/: %r" % extra)
+    return not miss, "; ".join(miss[:4]) or "%d reference files, one tree" % len(named)
+
+
+def case02():
+    bad = []
+    secs = sections(BODIES[0])
+    for n in NAMES:
+        hit = [(h, b) for h, b in secs if ("references/" + n) in b]
+        if len(hit) != 1:
+            bad.append("%s named in %d sections" % (n, len(hit)))
+            continue
+        h, b = hit[0]
+        flat = " ".join(b.split())
+        if "WHEN THIS APPLIES:" not in flat:
+            bad.append(n + ": stub carries no WHEN THIS APPLIES line")
+        if "STOP and READ" not in flat:
+            bad.append(n + ": stub carries no STOP and READ instruction")
+        if len(b.split(chr(10))) > 24:
+            bad.append(n + ": the stub grew back (%d lines)" % len(b.split(chr(10))))
+        # the file itself still opens with the section it took
+        body = read(os.path.join(TREES[0], "references", n))
+        if "<!--" not in body.split(chr(10))[0] or not [x for x in body.split(chr(10)) if x.startswith("#")]:
+            bad.append(n + ": the moved section header is gone")
+    return not bad, "; ".join(bad[:4]) or "every stub states its trigger and the read-first instruction"
+
+
+def case03():
+    home = tempfile.mkdtemp(prefix="uscha-doc-home-")
+    TMPS.append(home)
+    env = dict(os.environ, HOME=home, USERPROFILE=home, PYTHONIOENCODING="utf-8")
+    for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+        env.pop(k, None)
+    inst = subprocess.run([sys.executable, INSTALLER, "install", "--target", "claude", "--home", home],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    got = os.path.join(home, ".claude", "skills", "uscha-devloop", "references")
+    lacking = [n for n in NAMES if not os.path.isfile(os.path.join(got, n))
+               or read(os.path.join(got, n)) != read(os.path.join(TREES[0], "references", n))]
+    return inst.returncode == 0 and not lacking, "install rc=%s lacking=%r" % (inst.returncode, lacking)
+
+
+def case04():
+    rdm, ref = os.path.join(kit, "README.md"), os.path.join(kit, "REFERENCE.md")
+    if not (os.path.isfile(rdm) and os.path.isfile(ref)):
+        return False, "README.md or REFERENCE.md missing"
+    rtxt, ftxt = read(rdm), read(ref)
+    ref_heads = [l for l in ftxt.split(chr(10)) if l.startswith("## ") and l != "## Contents"]
+    anchors = {slug(h) for h in ref_heads}
+    links = re.findall(r"[(]REFERENCE[.]md#([^)\s]+)[)]", rtxt)
+    bad = []
+    if len(links) < 15:
+        bad.append("README links %d REFERENCE sections" % len(links))
+    for a in links:
+        if a not in anchors:
+            bad.append("README links #%s: no such heading" % a[:50])
+    rdm_heads = {l for l in rtxt.split(chr(10)) if l.startswith("## ")}
+    both = sorted(rdm_heads & set(ref_heads))
+    if both:
+        bad.append("headings in both pages: %r" % [x[:30] for x in both[:3]])
+    if set(links) != anchors:
+        bad.append("README does not list every REFERENCE section: %d vs %d" % (len(set(links)), len(anchors)))
+    # repo-level pointers, only where the repo is present (an extracted kit has no root)
+    gated = os.path.join(root, "tools", "facts-gated-files.txt")
+    pkg = os.path.join(root, "package.json")
+    if os.path.isfile(gated) and os.path.isfile(pkg):
+        if "uscha-kit/REFERENCE.md" not in [l.strip() for l in read(gated).split(chr(10))]:
+            bad.append("REFERENCE.md is not in tools/facts-gated-files.txt")
+        files = json.loads(read(pkg)).get("files", [])
+        if "uscha-kit/" not in files or [f for f in files if f.startswith("!") and "REFERENCE" in f]:
+            bad.append("package.json files would not ship REFERENCE.md")
+        for rel in ("README.md", os.path.join("docs", "adr", "INDEX.md")):
+            p = os.path.join(root, rel)
+            if os.path.isfile(p) and "REFERENCE.md" not in read(p):
+                bad.append(rel + " does not link REFERENCE.md")
+        return not bad, "; ".join(bad[:4]) or "%d links resolve, nothing duplicated, gated and shipped" % len(links)
+    return (None if not bad else False), "; ".join(bad[:4]) or "kit-level checks hold; repo pointers UNMEASURED"
+
+
+try:
+    for key, fn in (("AC-DOC-01", case01), ("AC-DOC-02", case02), ("AC-DOC-03", case03), ("AC-DOC-04", case04)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".doc-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T199_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T199" in
+  OK*) PASS=$((PASS+1)); echo "  ok   devloop references + kit REFERENCE page (AC-DOC-01..04): $T199";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T199";;
+esac
+}
+pj_unit T199 pj_t199
+
+# 2.21.0: every message the engine and the shipped scripts print is English. AC-UX-10: a deterministic scanner over
+# the printed-string literals (tests/_spanish_scan.py) finds no Spanish in the shipped scripts, the suite's own
+# summary and acceptance lines are English, and the scanner has teeth (a Spanish literal injected into a copy of
+# the engine is flagged). AC-UX-11: tools/release.py reads the English summary lines AND the legacy Spanish ones to
+# the same counts and the same unmeasured warning, the suite emitter prints what the parser reads, and the engine's
+# test-run ingestion parses no printed summary line (it ingests what the run wrote). AC-UX-12: the scanner flags the
+# 2.20.2 engine and emitter (RED): UNMEASURED when that commit is not in git.
+pj_t200() {
+echo "== T200 (2.21.0): the engine and the shipped scripts print English, and the parsers still read the old Spanish lines =="
+T200=$(pyin "$KIT" <<'PY'
+import importlib.util, io, os, re, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+import _spanish_scan as SC
+root = os.path.dirname(kit)
+SUITE = os.path.join(kit, "tests", "smoke-engine.sh")
+BASE_REFS = ("1ca9649", "v2.20.2")
+res, why, TMPS = {}, {}, []
+TREES = (os.path.join(kit, ".claude", "skills"),)
+SHIPPED = (
+    ("uscha-devloop", "_qa_ledger_impl.py"), ("uscha-devloop", "qa_ledger.py"), ("uscha-devloop", "uscha_top.py"),
+    ("uscha-mirador", "mirador-render.py"), ("uscha-mirador", "telemetry-extract.py"),
+    ("uscha-mirador", "mirador.template.html"), ("uscha-mirador", "mirador-watch.sh"),
+    ("uscha-mirador", "mirador-watch.ps1"),
+)
+KIT_FILES = ("install-uscha.py", "workbench-doctor.sh", os.path.join("hooks", "guard-pr-gate.py"),
+             os.path.join("hooks", "block-approved-writes.py"), os.path.join("pi", "golden-guard.js"),
+             os.path.join("templates", "scripts", "uscha_progress.py"),
+             os.path.join("templates", "scripts", "uscha_statusline.py"),
+             os.path.join("tests", "_harness.py"), os.path.join("tests", "_jobs.sh"))
+ROOT_FILES = (os.path.join("tools", "release.py"), os.path.join("bin", "uscha.js"),
+              os.path.join(".claude", "scripts", "uscha_progress.py"),
+              os.path.join(".claude", "scripts", "uscha_statusline.py"))
+
+
+def read(path):
+    with io.open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else None
+
+
+def shipped_paths():
+    out = []
+    for tree in TREES:
+        for sk, fn in SHIPPED:
+            out.append(os.path.join(tree, sk, fn))
+    out += [os.path.join(kit, f) for f in KIT_FILES] + [os.path.join(root, f) for f in ROOT_FILES]
+    return [p for p in out if os.path.isfile(p)]
+
+
+def emitter_lines(text):
+    """the suite's own summary and acceptance emitter lines (the printf, the base echo, the acceptance print)"""
+    keep = []
+    for ln in text.split("\n"):
+        s = ln.strip()
+        if s.startswith(("printf 'RESULT", "echo \"RESULT", "print(f\"ACCEPTANCE:", "+ (\"\" if not skipped",
+                         "+ (\"\" if not failed")):
+            keep.append(s)
+    return keep
+
+
+def case10():
+    paths = shipped_paths()
+    if not paths:
+        return None, "no shipped script is readable here"
+    found = []
+    for p in paths:
+        for ln, reason, snip in SC.scan(p):
+            found.append("%s:%d %s %r" % (os.path.relpath(p, root), ln, reason, snip))
+    if found:
+        return False, "%d Spanish literal(s), first: %s" % (len(found), " | ".join(found[:3]))
+    em = emitter_lines(read(SUITE))
+    if len(em) < 4:
+        return False, "the suite emitter lines were not found (%d)" % len(em)
+    bad = [e for e in em if SC.flag(e)]
+    if bad:
+        return False, "the suite emitter prints Spanish: %r" % bad[0]
+    # the exception that a golden pins must still be pinned, or it has to go
+    gold = os.path.join(root, "tests", "golden", "devloop-entry.appro" + "ved.json")
+    if os.path.isfile(gold) and SC.pinned_is_stale(read(gold)):
+        return False, "ALLOW_PINNED holds a message the golden no longer pins: %r" % SC.pinned_is_stale(read(gold))
+    # teeth: a Spanish message injected into a copy of the engine, and the 2.20.2 emitter lines, are flagged
+    eng = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
+    d = tempfile.mkdtemp(prefix="uscha-es-")
+    TMPS.append(d)
+    cp = os.path.join(d, "impl.py")
+    with io.open(cp, "w", encoding="utf-8", newline="") as fh:
+        fh.write(read(eng) + "\nprint('[qa_ledger] el archivo esta corrupto (JSON invalido)')\n")
+    if not SC.scan(cp):
+        return False, "the scanner missed a Spanish message injected into the engine"
+    for legacy in ("RESULTADO: 7 ok", "ACCEPTANCE: 5/5 criterios medidos en verde", "x SIN MEDIR: AC-1"):
+        if not SC.flag(legacy):
+            return False, "the scanner missed the legacy emitter line %r" % legacy
+    return True, "%d shipped files, %d emitter lines, 0 Spanish literals; injected Spanish is flagged" % (len(paths), len(em))
+
+
+def case11():
+    rel = os.path.join(root, "tools", "release.py")
+    if not os.path.isfile(rel):
+        return None, "tools/release.py is absent (extracted kit): the ritual parser is unmeasurable"
+    spec = importlib.util.spec_from_file_location("uscha_release_t200", rel)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    dot = "·"
+    en = "RESULT: 812 ok " + dot + " 0 fail\nACCEPTANCE: 374/383 criteria measured green " + dot + " UNMEASURED: AC-T-07, AC-T-08\n"
+    es = "RESULTADO: 812 ok " + dot + " 0 fail\nACCEPTANCE: 374/383 criterios medidos en verde " + dot + " SIN MEDIR: AC-T-07, AC-T-08\n"
+    want = (812, 0, "374/383")
+    if mod.suite_counts(en) != want or mod.suite_counts(es) != want:
+        return False, "counts differ: english %r, legacy %r" % (mod.suite_counts(en), mod.suite_counts(es))
+    for label, txt in (("english", en), ("legacy", es)):
+        notes = mod.suite_notes("suite mode: serial" + chr(10) + txt)
+        if not any("WARNING" in n and "AC-T-07" in n for n in notes):
+            return False, "the %s unmeasured line was not warned about: %r" % (label, notes)
+    full = "RESULT: 5 ok " + dot + " 0 fail\nACCEPTANCE: 7/7 criteria measured green\n"
+    if any("WARNING" in n for n in mod.suite_notes("suite mode: serial" + chr(10) + full)):
+        return False, "a complete run was warned about"
+    if mod.suite_counts("RESULT: 5 ok " + dot + " 0 fail\n") is not None:
+        return False, "counts were read without an ACCEPTANCE line"
+    # the emitter prints what the parser reads
+    text = read(SUITE)
+    m = re.search(r"printf 'RESULT: %s ok (.) %s fail\\n' \"\$PASS\" \"\$FAIL\"", text)
+    if not m:
+        return False, "the suite no longer prints the RESULT summary line"
+    printed = "RESULT: %s ok %s %s fail" % (4, m.group(1), 0)
+    acc = re.search(r"print\(f.ACCEPTANCE: \{.*\} criteria measured green", text)
+    if not acc or " · UNMEASURED: " not in text or " · RED: " not in text:
+        return False, "the acceptance emitter is not the English line"
+    if mod.suite_counts(printed + "\nACCEPTANCE: 4/4 criteria measured green\n") != (4, 0, "4/4"):
+        return False, "the parser does not read the emitter's RESULT line: %r" % printed
+    # test-run ingests what the run wrote, never a printed summary line
+    impl = read(os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"))
+    if "RESULTADO" in impl or re.search(r"re\.(?:search|match|compile|findall)\([^)]*(?:RESULT|ACCEPTANCE:)", impl):
+        return False, "the engine parses a printed summary line"
+    return True, "English and legacy lines give the same counts and warning; the emitter shape parses; test-run parses no printed line"
+
+
+def case12():
+    rel = "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+    src = None
+    for ref in BASE_REFS:
+        src = git_show(ref + ":" + rel)
+        if src is not None:
+            break
+    if src is None:
+        return None, "the 2.20.2 engine is not in git here: the RED half is UNMEASURED"
+    d = tempfile.mkdtemp(prefix="uscha-es-base-")
+    TMPS.append(d)
+    cp = os.path.join(d, "base_impl.py")
+    with io.open(cp, "w", encoding="utf-8", newline="") as fh:
+        fh.write(src)
+    hits = SC.scan(cp)
+    words = " ".join(h[1] for h in hits)
+    if len(hits) < 30 or "corrupto" not in words.lower():
+        return False, "the scanner found only %d Spanish literal(s) in the 2.20.2 engine" % len(hits)
+    suite = None
+    for ref in BASE_REFS:
+        suite = git_show(ref + ":uscha-kit/tests/smoke-engine.sh")
+        if suite is not None:
+            break
+    if suite is not None:
+        old_em = [ln.strip() for ln in suite.split("\n")
+                  if ln.strip().startswith(("printf 'RESULTADO", "echo \"RESULTADO", "print(f\"ACCEPTANCE:"))]
+        if not old_em or not all(SC.flag(e) for e in old_em):
+            return False, "the scanner missed the 2.20.2 suite emitter: %r" % old_em
+    return True, "the 2.20.2 engine is flagged (%d Spanish literals) and so is its suite emitter" % len(hits)
+
+
+try:
+    for key, fn in (("AC-UX-10", case10), ("AC-UX-11", case11), ("AC-UX-12", case12)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".english-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T200_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T200" in
+  OK*) PASS=$((PASS+1)); echo "  ok   English engine messages, legacy-aware parsers, RED on 2.20.2 (AC-UX-10..12): $T200";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T200";;
+esac
+}
+pj_unit T200 pj_t200
+
+# 2.21.0: two owner decisions about `doctor`, the diagnostic tool. AC-UX-20..21: a project config that is not JSON
+# is the one failure every other command refuses on; `doctor` reports it as a failed check (the file, the JSON error
+# with its line and column) and runs every check that does not need the parsed config, exit 1; with a healthy
+# config and no registered hook its output is the base output, byte for byte. AC-UX-22..26: `doctor` EXECUTES
+# each guard the installer registers (block-approved-writes.py, guard-pr-gate.py) the way the host does, through
+# bash -c, with a PreToolUse Read payload, from a temp cwd, with a timeout: a hook that exits non-zero, is not
+# found, cannot start or times out is an ERROR naming the exit code and the first stderr line; a command with shell
+# operators is never run. The RED halves compare with the base engine (commit 1ca9649): without git they read
+# None = UNMEASURED, never a silent pass; the execution cases read None where no bash is found.
+pj_t201() {
+echo "== T201 (2.21.0): doctor reports a malformed config and keeps going, and executes the hooks it finds registered =="
+T201=$(pyin "$KIT" <<'PY'
+import contextlib, importlib.util, io, json, os, shlex, shutil, subprocess, sys, tempfile, time
+from pathlib import PureWindowsPath
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+IMPL = os.path.join(SK, "_qa_ledger_impl.py")
+REL = "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+BASE_REFS = ("1ca9649",)
+HOOKS = os.path.join(kit, "hooks")
+GUARDS = ("block-approved-writes.py", "guard-pr-gate.py")
+BAD = b"{ this is not json"
+GOOD = b'{"version": "0", "defaults": {}, "repos": []}'
+TMPS, res, why = [], {}, {}
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def git_show(ref_path):
+    try:
+        p = subprocess.run(["git", "-C", root, "show", ref_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def old_engine():
+    """the base engine inside a copy of the kit layout (skills, hooks, VERSION), so its checks see what the new one sees"""
+    for ref in BASE_REFS:
+        src = git_show(ref + ":" + REL)
+        if src is not None:
+            d = tmp("uscha-dh-old-")
+            shutil.copytree(os.path.dirname(SK), os.path.join(d, ".claude", "skills"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(HOOKS, os.path.join(d, "hooks"), ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copy(os.path.join(kit, "VERSION"), os.path.join(d, "VERSION"))
+            dest = os.path.join(d, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
+            with io.open(dest, "wb") as fh:
+                fh.write(src)
+            return load(dest, "dh_old"), os.path.join(d, ".claude", "skills", "uscha-devloop")
+    return None, None
+
+
+NEW = load(IMPL, "dh_new")
+OLD, OLD_DIR = old_engine()
+
+
+def inproc(mod, argv, cwd, env=None, patches=None):
+    """(exit code, stdout, stderr) of main(argv) in this interpreter; a str SystemExit is code 1"""
+    out, err = io.StringIO(), io.StringIO()
+    code = 0
+    old_cwd = os.getcwd()
+    saved, saved_env = {}, {}
+    for k, v in (patches or {}).items():
+        saved[k] = getattr(mod, k)
+        setattr(mod, k, v)
+    for k, v in (env or {}).items():
+        saved_env[k] = os.environ.get(k)
+        os.environ[k] = v
+    os.chdir(cwd)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                mod.main(argv)
+            except SystemExit as exc:
+                if isinstance(exc.code, str):
+                    err.write(exc.code)
+                    code = 1
+                else:
+                    code = exc.code or 0
+    finally:
+        os.chdir(old_cwd)
+        for k, v in saved.items():
+            setattr(mod, k, v)
+        for k, v in saved_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return code, out.getvalue(), err.getvalue()
+
+
+def mkproj(raw):
+    d = tmp("uscha-dh-proj-")
+    if raw is not None:
+        with io.open(os.path.join(d, "uscha.config.json"), "wb") as fh:
+            fh.write(raw)
+    return d
+
+
+def mkproj_led(raw):
+    """a project whose ledger was frozen from a plain config, then the live config replaced by raw"""
+    d = tmp("uscha-dh-led-")
+    base = {"version": "0", "project": None, "defaults": {},
+            "repos": [{"name": "svc", "type": "python", "path": d, "test_command": "frozen-cmd"}]}
+    cp = os.path.join(d, "uscha.config.json")
+    with io.open(cp, "w", encoding="utf-8") as fh:
+        json.dump(base, fh)
+    code, so, se = inproc(NEW, ["init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"], d,
+                          env={"USCHA_PROFILE": "0"})
+    with io.open(cp, "wb") as fh:
+        fh.write(raw)
+    return d
+
+
+def posix(p):
+    return PureWindowsPath(p).as_posix() if os.name == "nt" else p
+
+
+def good_cmd(script):
+    """the command the installer writes: a quoted interpreter and script, forward slashes"""
+    return " ".join(shlex.quote(posix(x)) for x in (sys.executable, script))
+
+
+def register(home, cmds):
+    groups = [{"matcher": "*", "hooks": [{"type": "command", "command": c}]} for c in cmds]
+    with io.open(os.path.join(home, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+        json.dump({"hooks": {"PreToolUse": groups}}, fh)
+
+
+def mkhome():
+    """a HOME holding the two shipped hooks under .claude/hooks and no settings.json"""
+    home = tmp("uscha-dh-home-")
+    hd = os.path.join(home, ".claude", "hooks")
+    os.makedirs(hd)
+    for n in GUARDS:
+        shutil.copy(os.path.join(HOOKS, n), os.path.join(hd, n))
+    return home, hd
+
+
+def run(mod, proj, home, argv, env=None, patches=None):
+    e = {"HOME": home, "USERPROFILE": home, "USCHA_PROFILE": "0"}
+    e.update(env or {})
+    return inproc(mod, argv, proj, env=e, patches=patches)
+
+
+def hook_rows(doc, name):
+    return [r for r in doc["checks"] if r["title"].startswith("hook " + name + ":")]
+
+
+def no_shell(rows):
+    return any(r["level"] == "warn" and "no shell" in r["detail"] for r in rows)
+
+
+def errors(doc):
+    return [r for r in doc["checks"] if r["level"] == "error"]
+
+
+def norm(text, pairs):
+    for p, tag in pairs:
+        p = os.path.abspath(p)
+        for form in (p, p.replace(chr(92), "/"), p.replace(chr(92), chr(92) * 2)):
+            text = text.replace(form, tag)
+    return text
+
+
+def case20():
+    proj = mkproj_led(BAD)
+    home, hd = mkhome()
+    code, so, se = run(NEW, proj, home, ["doctor", "--json"], env={"USCHA_PROFILE": "1"})
+    if code != 1:
+        return False, "doctor on a malformed config exited %s (want 1)" % code
+    doc = json.loads(so)
+    cfg = [r for r in errors(doc) if "uscha.config.json" in r["title"]]
+    if len(cfg) != 1 or "line 1 column 3" not in cfg[0]["detail"]:
+        return False, "no single error check naming the file and the JSON error: %r" % (cfg,)
+    titles = [r["title"] for r in doc["checks"]]
+    for want in ("Python", "engine:", "skills "):
+        if not any(t.startswith(want) for t in titles):
+            return False, "the %r check did not run: %r" % (want, titles[:6])
+    for gone in ("project:", "language:", "risk profile"):
+        if any(t.startswith(gone) for t in titles):
+            return False, "a check that needs the parsed config ran: " + gone
+    if doc["verdict"] != "ERROR" or doc["errors"] < 1:
+        return False, "verdict %r, errors %r" % (doc["verdict"], doc["errors"])
+    code, so, se = run(NEW, proj, home, ["doctor"])
+    if code != 1 or not so.startswith("USCHA DOCTOR") or "[ X] uscha.config.json" not in so \
+            or "RESULT:" not in so or "errors to fix" not in so:
+        return False, "the text mode does not report the config and finish: exit %s, %r" % (code, so[:120])
+    code, so, se = run(NEW, proj, home, ["phase", "--repo", "svc", "--ledger", os.path.join(proj, "QA-LEDGER.json")])
+    if code != 1 or so.strip() != "" or "line 1 column 3" not in se:
+        return False, "another command no longer refuses: exit %s, stdout %r" % (code, so[:60])
+    if OLD is None:
+        return None, "the base engine is not in git: the RED half is UNMEASURED"
+    code, so, se = run(OLD, proj, home, ["doctor", "--json"])
+    if code != 1 or so.strip() != "" or "line 1 column 3" not in se:
+        return False, "the base doctor did not stop at the refusal: exit %s, stdout %r" % (code, so[:60])
+    return True, "error check + the other checks + exit 1; the base printed only the refusal"
+
+
+def case21():
+    if OLD is None:
+        return None, "the base engine is not in git: the comparison is UNMEASURED"
+    proj = mkproj(GOOD)
+    home, hd = mkhome()
+    pairs_new = [(SK, "<E>"), (home, "<H>"), (proj, "<P>")]
+    pairs_old = [(OLD_DIR, "<E>"), (home, "<H>"), (proj, "<P>")]
+    for extra in (["--json"], []):
+        cn, on, en = run(NEW, proj, home, ["doctor"] + extra)
+        co, oo, eo = run(OLD, proj, home, ["doctor"] + extra)
+        # the base engine (1ca9649) still printed this one title in Spanish; T200 made it English
+        oo = oo.replace("QA tools no instaladas", "QA tools not installed")
+        if (cn, norm(on, pairs_new), en) != (co, norm(oo, pairs_old), eo):
+            return False, "a healthy config with no registered hook reads differently (%s): exit %s vs %s" % (
+                "json" if extra else "text", cn, co)
+    return True, "text and json byte-identical to the base"
+
+
+def case22():
+    home, hd = mkhome()
+    register(home, [good_cmd(os.path.join(hd, n)) for n in GUARDS])
+    proj = mkproj(GOOD)
+    code, so, se = run(NEW, proj, home, ["doctor", "--json"])
+    doc = json.loads(so)
+    for n in GUARDS:
+        rows = hook_rows(doc, n)
+        if no_shell(rows):
+            return None, "no bash to run the hooks through: UNMEASURED"
+        if len(rows) != 1 or rows[0]["level"] != "ok" or "runs" not in rows[0]["title"]:
+            return False, "%s: %r" % (n, rows)
+    if errors(doc) or code != 0:
+        return False, "a healthy install reads exit %s, errors %r" % (code, errors(doc))
+    if OLD is not None:
+        code, so, se = run(OLD, proj, home, ["doctor", "--json"])
+        if any("runs" in r["title"] for r in json.loads(so)["checks"] if r["title"].startswith("hook ")):
+            return False, "the base already ran the hooks"
+    # a PLUGIN install: the engine sits under ~/.claude/plugins/<root>/.claude/skills and the guards come
+    # from <root>/hooks/hooks.json with the root variable the host expands. The guards here are shell stubs.
+    home2 = tmp("uscha-dh-plug-")
+    plug = os.path.join(home2, ".claude", "plugins", "uscha")
+    os.makedirs(os.path.join(plug, "hooks"))
+    shutil.copytree(os.path.dirname(SK), os.path.join(plug, ".claude", "skills"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(IMPL, os.path.join(plug, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"))
+    shutil.copy(os.path.join(kit, "VERSION"), os.path.join(plug, "VERSION"))
+    var = chr(36) + "{CLAUDE_PLUGIN_ROOT}"
+    groups = []
+    for n in GUARDS:
+        stub = os.path.join(plug, "hooks", n)
+        with io.open(stub, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("#!/bin/sh\nexit 0\n")
+        os.chmod(stub, 0o755)
+        groups.append({"matcher": "*", "hooks": [{"type": "command", "command": '"' + var + "/hooks/" + n + '"'}]})
+    with io.open(os.path.join(plug, "hooks", "hooks.json"), "w", encoding="utf-8") as fh:
+        json.dump({"hooks": {"PreToolUse": groups}}, fh)
+    plug_mod = load(os.path.join(plug, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"), "dh_plug")
+    code, so, se = run(plug_mod, proj, home2, ["doctor", "--json"])
+    pdoc = json.loads(so)
+    for n in GUARDS:
+        rows = hook_rows(pdoc, n)
+        if len(rows) != 1 or rows[0]["level"] != "ok":
+            return False, "plugin install, %s: %r" % (n, rows)
+    return True, "both guards ran (settings.json install and plugin hooks.json), exit 0"
+
+
+def case23():
+    proj = mkproj(GOOD)
+    home, hd = mkhome()
+    # (a) the interpreter is missing: bash exits 127 -- the registered-but-dead guard of the Windows field bug
+    a = "/nonexistent/uscha-python " + shlex.quote(posix(os.path.join(hd, GUARDS[0])))
+    # (b) a backslash path: bash strips the backslashes and the script is not where the command says
+    b = shlex.quote(posix(sys.executable)) + " " + (hd + os.sep + GUARDS[1]).replace("/", chr(92))
+    for label, cmd, name in (("missing interpreter", a, GUARDS[0]), ("backslash path", b, GUARDS[1])):
+        register(home, [cmd])
+        code, so, se = run(NEW, proj, home, ["doctor", "--json"])
+        doc = json.loads(so)
+        rows = hook_rows(doc, name)
+        if no_shell(rows):
+            return None, "no bash to run the hooks through: UNMEASURED"
+        if len(rows) != 1 or rows[0]["level"] != "error" or "NOT RUNNABLE" not in rows[0]["title"]:
+            return False, "%s: not reported as NOT RUNNABLE: %r" % (label, rows)
+        if "exit " not in rows[0]["detail"] or code != 1:
+            return False, "%s: detail %r, exit %s" % (label, rows[0]["detail"][:80], code)
+        if label == "missing interpreter" and "127" not in rows[0]["detail"]:
+            return False, "the 127 is not named: %r" % rows[0]["detail"][:80]
+        if OLD is not None and label == "missing interpreter":
+            co, oo, eo = run(OLD, proj, home, ["doctor", "--json"])
+            od = json.loads(oo)
+            if co != 0 or errors(od) or any("NOT RUNNABLE" in r["title"] for r in od["checks"]):
+                return False, "the base doctor was not green on a dead hook (exit %s)" % co
+    if OLD is None:
+        return None, "the base engine is not in git: the RED half is UNMEASURED"
+    return True, "NOT RUNNABLE for a missing interpreter (127) and a backslash path; the base said healthy"
+
+
+def case24():
+    proj = mkproj(GOOD)
+    home, hd = mkhome()
+    stub = os.path.join(hd, GUARDS[1])
+    with io.open(stub, "w", encoding="utf-8") as fh:
+        fh.write("import time\ntime.sleep(40)\n")
+    register(home, [good_cmd(stub)])
+    t0 = time.time()
+    code, so, se = run(NEW, proj, home, ["doctor", "--json"], patches={"HOOK_PROBE_TIMEOUT": 1})
+    took = time.time() - t0
+    rows = hook_rows(json.loads(so), GUARDS[1])
+    if no_shell(rows):
+        return None, "no bash to run the hooks through: UNMEASURED"
+    if len(rows) != 1 or rows[0]["level"] != "error" or "timed out" not in rows[0]["detail"] or code != 1:
+        return False, "a hook that never answers: %r exit %s" % (rows, code)
+    if took > 15:
+        return False, "doctor waited %.0f s for a hook that sleeps 40 s under a 1 s timeout" % took
+    return True, "timeout reported as NOT RUNNABLE, exit 1, doctor back in %.0f s" % took
+
+
+def case25():
+    proj = mkproj(GOOD)
+    home, hd = mkhome()
+    stub = os.path.join(hd, GUARDS[1])
+    rec = os.path.join(tmp("uscha-dh-rec-"), "record.json")
+    m1 = os.path.join(tmp("uscha-dh-m1-"), "marker1")
+    m2 = os.path.join(tmp("uscha-dh-m2-"), "marker2")
+    m3 = os.path.join(tmp("uscha-dh-m3-"), "marker3")
+    m4 = os.path.join(tmp("uscha-dh-m4-"), "marker4")
+    marker = "import sys\nopen(sys.argv[1] if len(sys.argv) > 1 else " + repr(m3) + ", 'w').close()\n"
+    outside = os.path.join(tmp("uscha-dh-out-"), GUARDS[1])     # a guard-named script outside the hook dirs
+    with io.open(outside, "w", encoding="utf-8") as fh:
+        fh.write(marker)
+    with io.open(stub, "w", encoding="utf-8") as fh:
+        fh.write("import json, os, sys\nwith open(os.environ['USCHA_T201_RECORD'], 'w') as fh:\n"
+                 "    json.dump({'cwd': os.getcwd(), 'stdin': sys.stdin.read()}, fh)\n")
+    inline = shlex.quote(posix(sys.executable)) + " -c " + shlex.quote("open(" + repr(posix(m4)) + ", 'w').close()") \
+        + " #/" + GUARDS[1]
+    register(home, [good_cmd(stub), good_cmd(stub) + " ; touch " + shlex.quote(posix(m1)),
+                    "touch " + shlex.quote(posix(m2)), good_cmd(outside), inline])
+    code, so, se = run(NEW, proj, home, ["doctor", "--json"], env={"USCHA_T201_RECORD": posix(rec)})
+    rows = hook_rows(json.loads(so), GUARDS[1])
+    if no_shell(rows):
+        return None, "no bash to run the hooks through: UNMEASURED"
+    if not os.path.isfile(rec):
+        return False, "the plain hook was not run: %r" % rows
+    with io.open(rec, encoding="utf-8") as fh:
+        got = json.load(fh)
+    cwd = os.path.normcase(os.path.realpath(got["cwd"]))
+    if cwd == os.path.normcase(os.path.realpath(proj)) or \
+            not cwd.startswith(os.path.normcase(os.path.realpath(tempfile.gettempdir()))):
+        return False, "the probe did not run in a temp cwd: %r" % got["cwd"]
+    if os.path.exists(got["cwd"]):
+        return False, "the probe cwd was left behind"
+    payload = json.loads(got["stdin"])
+    if payload.get("tool_name") != "Read" or payload.get("hook_event_name") != "PreToolUse" \
+            or not os.path.normcase(os.path.realpath(payload["tool_input"]["file_path"])).startswith(cwd):
+        return False, "the payload is not a Read inside the probe cwd: %r" % got["stdin"][:120]
+    if any(os.path.exists(m) for m in (m1, m2, m3, m4)):
+        return False, "doctor ran a command it must not run (operator, foreign hook, script outside the hook dirs, -c)"
+    skipped = [r for r in rows if r["level"] == "warn" and "not probed" in r["title"]]
+    if len(skipped) != 3 or sum("shell operator" in r["detail"] for r in skipped) != 1 \
+            or sum("not a plain" in r["detail"] for r in skipped) != 2:
+        return False, "the commands that must not run are not all reported as not probed: %r" % rows
+    return True, "Read payload, temp cwd; operator, -c, outside-script and foreign commands never run"
+
+
+def case26():
+    names = sorted(n for n in os.listdir(HOOKS) if n.endswith(".py"))
+    if names != sorted(NEW.HOOK_PROBE_SCRIPTS):
+        return False, "hooks/ holds %r, doctor probes %r" % (names, sorted(NEW.HOOK_PROBE_SCRIPTS))
+    d = tmp("uscha-dh-ro-")
+    payload = NEW._doctor_probe_payload(d)
+    for n in names:
+        p = subprocess.run([sys.executable, os.path.join(HOOKS, n)], input=payload, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, text=True, cwd=d, env=dict(os.environ, USCHA_LEDGER=""))
+        if p.returncode != 0 or p.stdout or p.stderr or os.listdir(d):
+            return False, "%s: exit %s, wrote %r %r, left %r" % (n, p.returncode, p.stdout[:40], p.stderr[:40],
+                                                                os.listdir(d))
+    return True, "%d shipped hooks allow the probe, silent and without a file" % len(names)
+
+
+try:
+    for key, fn in (("AC-UX-20", case20), ("AC-UX-21", case21), ("AC-UX-22", case22), ("AC-UX-23", case23),
+                    ("AC-UX-24", case24), ("AC-UX-25", case25), ("AC-UX-26", case26)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".doctor-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | "
+           + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T201_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T201" in
+  OK*) PASS=$((PASS+1)); echo "  ok   doctor: malformed config reported, hooks executed (AC-UX-20..26): $T201";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T201";;
+esac
+}
+pj_unit T201 pj_t201
+
+# 2.21.0: the Codex skills mirror is gone. AC-UX-30: no file is tracked under uscha-kit/skills/ (it was a
+# byte-identical copy of uscha-kit/.claude/skills/, kept only because the Codex manifest said "./skills/").
+# AC-UX-31: the SHIPPED Codex manifest points at the canonical tree and passes the rules Codex applies to a
+# plugin component path (starts with "./", no ".." component, not absolute, stays under the plugin root; the
+# directory exists and each skill holds its SKILL.md). AC-UX-32: the installer still stages the Codex plugin
+# at <home>/plugins/uscha/skills/ and rewrites `skills` to "./skills/" in the staged manifest, which passes the
+# same rules there. AC-UX-33: `npm pack --dry-run` lists the .claude/skills files and no uscha-kit/skills path.
+# AC-UX-34: the orientation-block generator walks the one tree and --check is green. AC-UX-35: the path rules
+# reject what Codex rejects (a rule that accepts everything would make 31 and 32 vacuous).
+# AC-UX-30, -33 and -34 read the repo (git, npm, tools/): None = UNMEASURED without them, never a silent pass.
+pj_t202() {
+echo "== T202 (2.21.0): the Codex skills mirror is gone -- one skill tree, the manifest points at it, the installer stages the Codex layout =="
+T202=$(pyin "$KIT" <<'PY'
+import importlib.util, json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SKILLS = os.path.join(kit, ".claude", "skills")
+TMPS, res, why = [], {}, {}
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def skill_names():
+    return sorted(d for d in os.listdir(SKILLS) if os.path.isfile(os.path.join(SKILLS, d, "SKILL.md")))
+
+
+def path_problem(plugin_root, value):
+    """None when value passes the rules Codex applies to a plugin component path, else the reason."""
+    if not isinstance(value, str) or not value.startswith("./"):
+        return "does not start with ./"
+    if value.startswith("/") or (len(value) > 1 and value[1] == ":") or os.path.isabs(value):
+        return "is absolute"
+    if ".." in value.replace("\\", "/").split("/"):
+        return "has a .. component"
+    full = os.path.realpath(os.path.join(plugin_root, value))
+    base = os.path.realpath(plugin_root)
+    if os.path.commonpath([full, base]) != base:
+        return "escapes the plugin root"
+    if not os.path.isdir(full):
+        return "directory does not exist"
+    return None
+
+
+def holds_every_skill(directory):
+    miss = [n for n in skill_names() if not os.path.isfile(os.path.join(directory, n, "SKILL.md"))]
+    return ("missing SKILL.md: " + ", ".join(miss)) if miss else None
+
+
+def git(*args):
+    try:
+        p = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+    except Exception:
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
+def case30():
+    out = git("ls-files", "uscha-kit/skills")
+    if out is None:
+        return None, "no git"
+    left = [f for f in out.splitlines() if f.strip()]
+    if left:
+        return False, "still tracked: %s" % ", ".join(left[:3])
+    if os.path.exists(os.path.join(kit, "skills")):
+        return False, "uscha-kit/skills exists on disk"
+    return True, "no tracked file under uscha-kit/skills/"
+
+
+def case31():
+    m = json.load(open(os.path.join(kit, ".codex-plugin", "plugin.json"), encoding="utf-8"))
+    value = m.get("skills")
+    bad = path_problem(kit, value)
+    if bad:
+        return False, "skills=%r %s" % (value, bad)
+    if value != "./.claude/skills/":
+        return False, "skills=%r, the canonical tree is ./.claude/skills/" % value
+    bad = holds_every_skill(os.path.join(kit, value))
+    return (False, bad) if bad else (True, "skills=%r passes the Codex rules, %d skills" % (value, len(skill_names())))
+
+
+def case32():
+    home = tmp("uscha-ux32-")
+    p = subprocess.run([sys.executable, os.path.join(kit, "install-uscha.py"), "install", "--target", "codex",
+                        "--home", home, "--json"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    if p.returncode != 0:
+        return False, "install exit %d: %s" % (p.returncode, (p.stderr or p.stdout)[:120])
+    plug = os.path.join(home, "plugins", "uscha")
+    m = json.load(open(os.path.join(plug, ".codex-plugin", "plugin.json"), encoding="utf-8"))
+    if m.get("skills") != "./skills/":
+        return False, "staged manifest skills=%r, expected ./skills/" % m.get("skills")
+    bad = path_problem(plug, m["skills"]) or holds_every_skill(os.path.join(plug, "skills"))
+    if bad:
+        return False, "staged tree: " + bad
+    shipped = json.load(open(os.path.join(kit, ".codex-plugin", "plugin.json"), encoding="utf-8"))
+    ver = open(os.path.join(kit, "VERSION"), encoding="utf-8").read().split()[-1]
+    keep = {k: v for k, v in m.items() if k not in ("skills", "version")}
+    if m.get("version") != ver or keep != {k: v for k, v in shipped.items() if k not in ("skills", "version")}:
+        return False, "the staged manifest differs from the shipped one beyond skills and version"
+    return True, "staged at plugins/uscha/skills/, manifest says ./skills/, %d skills" % len(skill_names())
+
+
+def case33():
+    if not shutil.which("npm"):
+        return None, "no npm"
+    cache = tmp("uscha-ux33-")
+    p = subprocess.run(["npm", "pack", "--dry-run", "--json"], cwd=root, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=dict(os.environ, npm_config_cache=cache),
+                       shell=(os.name == "nt"))
+    try:
+        raw = json.loads(p.stdout)
+        d = raw[0] if isinstance(raw, list) else list(raw.values())[0]
+        files = {f["path"] for f in d["files"]}
+    except Exception as exc:
+        return None, "npm pack unreadable: %s" % exc
+    miss = [n for n in skill_names() if "uscha-kit/.claude/skills/%s/SKILL.md" % n not in files]
+    if miss:
+        return False, "pack lacks the SKILL.md of: " + ", ".join(miss)
+    stray = sorted(f for f in files if f.startswith("uscha-kit/skills/"))
+    return (False, "pack lists %s" % ", ".join(stray[:3])) if stray else (True, "%d files, one skill tree" % len(files))
+
+
+def case34():
+    path = os.path.join(root, "tools", "gen-skill-blocks.py")
+    if not os.path.isfile(path):
+        return None, "no tools/"
+    spec = importlib.util.spec_from_file_location("genblocks202", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    trees = [t.replace(os.sep, "/") for t in mod.TREES]
+    if trees != ["uscha-kit/.claude/skills"]:
+        return False, "TREES=%r" % (trees,)
+    p = subprocess.run([sys.executable, path, "--check"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    return (p.returncode == 0, "--check exit %d over %d regions" % (p.returncode, len(skill_names())))
+
+
+def case35():
+    d = tmp("uscha-ux35-")
+    os.makedirs(os.path.join(d, "skills"))
+    rejects = ("skills/", "./../x/", "./a/../skills/", "/abs/skills/", "./nope/", "./skills/../../x/", None, "")
+    wrong = [k for k in rejects if path_problem(d, k) is None]
+    if wrong:
+        return False, "accepted: %r" % (wrong,)
+    if path_problem(d, "./skills/") is not None:
+        return False, "rejected a valid path"
+    return True, "%d bad shapes rejected, the good one accepted" % len(rejects)
+
+
+try:
+    for key, fn in (("AC-UX-30", case30), ("AC-UX-31", case31), ("AC-UX-32", case32), ("AC-UX-33", case33),
+                    ("AC-UX-34", case34), ("AC-UX-35", case35)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".mirror-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T202_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T202" in
+  OK*) PASS=$((PASS+1)); echo "  ok   one skill tree, manifest points at it, installer stages the Codex layout (AC-UX-30..35): $T202";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T202";;
+esac
+}
+pj_unit T202 pj_t202
+
+# 2.21.0 (review fix): the PR-gate guard finds the engine in the layout the Claude plugin ships. With the
+# committed skills/ mirror gone, a plugin installed from the marketplace (source ./uscha-kit) has the engine at
+# <root>/.claude/skills/uscha-devloop/ beside <root>/hooks/; the guard looked only at <root>/skills/ and refused
+# EVERY ready-for-review PR in a uscha project ("engine was not found", fail-closed). AC-UX-40: in the plugin
+# layout the guard locates the engine (a stub that answers a green verdict) and allows the call. AC-UX-41: the
+# staged Codex layout (<root>/skills/) still resolves. AC-UX-42 (RED): the guard of commit 65955cc in the plugin
+# layout refuses with "engine was not found" -- None = UNMEASURED without git or that commit. AC-UX-43: with
+# neither tree the guard is still fail-closed (a lookup that never refuses would make 40 and 41 vacuous).
+pj_t203() {
+echo "== T203 (2.21.0): the PR-gate guard finds the engine in the plugin layout and the Codex layout =="
+T203=$(pyin "$KIT" <<'PY'
+import json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+GUARD = os.path.join(kit, "hooks", "guard-pr-gate.py")
+STUB = 'import json\nprint(json.dumps({"ok": True, "repos": []}))\n'
+NOT_FOUND = "engine was not found"
+TMPS, res, why = [], {}, {}
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def layout(guard_src, engine_sub):
+    """A kit root holding hooks/guard-pr-gate.py and, when engine_sub is given, a stub engine under it."""
+    base = tmp("u203k")
+    os.makedirs(os.path.join(base, "hooks"))
+    shutil.copy2(guard_src, os.path.join(base, "hooks", "guard-pr-gate.py"))
+    if engine_sub:
+        d = os.path.join(base, *engine_sub, "uscha-devloop")
+        os.makedirs(d)
+        with open(os.path.join(d, "qa_ledger.py"), "w", encoding="utf-8") as fh:
+            fh.write(STUB)
+    return base
+
+
+def run_guard(base):
+    """Run the layout's guard on a ready-for-review `gh pr create` inside a uscha project (a ledger up the cwd)."""
+    proj = tmp("u203p")
+    with open(os.path.join(proj, "QA-LEDGER.json"), "w", encoding="utf-8") as fh:
+        fh.write("{}")
+    payload = json.dumps({"tool_name": "Bash", "cwd": proj, "tool_input": {"command": "gh pr create --title x --body y"}})
+    env = {k: v for k, v in os.environ.items() if k not in ("USCHA_LEDGER", "USCHA_QA_LEDGER")}
+    r = subprocess.run([sys.executable, os.path.join(base, "hooks", "guard-pr-gate.py")], input=payload,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                       errors="replace", timeout=60, env=env)
+    return r.returncode, (r.stderr or "")
+
+
+def case40():
+    rc, err = run_guard(layout(GUARD, (".claude", "skills")))
+    return rc == 0 and NOT_FOUND not in err, "plugin layout: exit %s, %s" % (rc, err.strip()[:160])
+
+
+def case41():
+    rc, err = run_guard(layout(GUARD, ("skills",)))
+    return rc == 0 and NOT_FOUND not in err, "codex layout: exit %s, %s" % (rc, err.strip()[:160])
+
+
+def case42():
+    r = subprocess.run(["git", "-C", root, "show", "65955cc:uscha-kit/hooks/guard-pr-gate.py"],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    if r.returncode != 0:
+        return None, "git or commit 65955cc unavailable"
+    old = os.path.join(tmp("u203o"), "guard-pr-gate.py")
+    with open(old, "wb") as fh:
+        fh.write(r.stdout)
+    rc, err = run_guard(layout(old, (".claude", "skills")))
+    return rc == 2 and NOT_FOUND in err, "old guard in the plugin layout: exit %s, %s" % (rc, err.strip()[:160])
+
+
+def case43():
+    rc, err = run_guard(layout(GUARD, None))
+    return rc == 2 and NOT_FOUND in err, "no engine anywhere: exit %s, %s" % (rc, err.strip()[:160])
+
+
+try:
+    for key, fn in (("AC-UX-40", case40), ("AC-UX-41", case41), ("AC-UX-42", case42), ("AC-UX-43", case43)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".guardlayout-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T203_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T203" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the PR-gate guard resolves the engine in the plugin and Codex layouts (AC-UX-40..43): $T203";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T203";;
+esac
+}
+pj_unit T203 pj_t203
+
 # Barrier: every post-teardown unit has counted before the acceptance emitter reads $FAIL
-# and before RESULTADO is printed (ADR-053).
+# and before RESULT is printed (ADR-053).
 pj_collect
 pj_finish
 
@@ -31116,7 +32690,7 @@ pj_finish
 USCHA_ACC_OUT="$ROOT/reports/junit"   # raiz: NO entra al paquete npm (files: uscha-kit/)
 mkdir -p "$USCHA_ACC_OUT"
 ROOT="$ROOT" KIT="$KIT" ACC_OUT="$USCHA_ACC_OUT" SMOKE_FAIL="$FAIL" "$PY" <<'PYACC' || true
-import filecmp, json, os, re, subprocess, sys
+import json, os, re, subprocess, sys
 root, kit, out = os.environ["ROOT"], os.environ["KIT"], os.environ["ACC_OUT"]
 results = []  # (id, name, failure_message_or_None)
 
@@ -31141,22 +32715,21 @@ def check(ac, name, fn):
     results.append((ac, name, msg))
 
 
-def twins():
-    a, b = os.path.join(kit, ".claude", "skills"), os.path.join(kit, "skills")
-    def tree(base):
-        found = {}
-        for dp, dns, fns in os.walk(base):
-            dns[:] = [d for d in dns if d != "__pycache__"]
-            for fn in fns:
-                p = os.path.join(dp, fn)
-                found[os.path.relpath(p, base).replace("\\", "/")] = p
-        return found
-    ta, tb = tree(a), tree(b)
-    only = sorted(set(ta) ^ set(tb))
-    if only:
-        return "files present in only one tree: " + ", ".join(only[:5])
-    diff = [r for r in sorted(ta) if not filecmp.cmp(ta[r], tb[r], shallow=False)]
-    return ("byte differences in: " + ", ".join(diff[:5])) if diff else None
+def codex_manifest():
+    # AC-01 (rewritten 2.21.0, was: uscha-kit/skills byte-identical to .claude/skills): the Codex manifest
+    # points at the one canonical tree, that tree holds every skill's SKILL.md, and no mirror exists.
+    m = json.load(open(os.path.join(kit, ".codex-plugin", "plugin.json"), encoding="utf-8"))
+    val = m.get("skills")
+    if val != "./.claude/skills/":
+        return "Codex manifest skills=%r, expected ./.claude/skills/" % (val,)
+    base = os.path.join(kit, ".claude", "skills")
+    names = [d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)) and d.startswith("uscha-")]
+    miss = [d for d in sorted(names) if not os.path.isfile(os.path.join(base, d, "SKILL.md"))]
+    if not names or miss:
+        return "skills without SKILL.md: " + ", ".join(miss or ["(none found)"])
+    if os.path.exists(os.path.join(kit, "skills")):
+        return "uscha-kit/skills exists: the mirror is back"
+    return None
 
 
 def versions():
@@ -31277,7 +32850,7 @@ def smoke_green():
     return None if n == 0 else f"{n} smoke check(s) failed"
 
 
-check("AC-01", "twins_byte_identical", twins)
+check("AC-01", "codex_manifest_points_at_canonical_tree", codex_manifest)
 check("AC-02", "version_surfaces_agree", versions)
 check("AC-03", "no_client_references", anonymous)
 check("AC-04", "engine_model_agnostic", model_agnostic)
@@ -31550,6 +33123,27 @@ FAMILIES = (
     # inside the kit: from an extracted kit they read None = UNMEASURED, never a silent pass.
     (".tools-cases.json", "repo-tools-under-test", "T197",                 # 2.20.2
      _seq("AC-SM", 20, 24)),
+    # AC-UX-01..03 and -09 compare with the v2.20.2 engine (the tag, else its commit): without git or the
+    # reference they read None = UNMEASURED, never a silent pass.
+    (".ux-cases.json", "ux-refusals-json-ladder", "T198",                  # 2.21.0
+     _seq("AC-UX", 1, 9)),
+
+    # AC-DOC-04 reads the repo root (facts list, package.json, root README, ADR index): None = UNMEASURED from an extracted kit.
+    (".doc-cases.json", "docs-progressive-disclosure", "T199",              # 2.21.0
+     _seq("AC-DOC", 1, 4)),
+    # AC-UX-20, -21 and -23 compare with the base engine (commit 1ca9649): without git they read None = UNMEASURED,
+    # never a silent pass; AC-UX-22..25 read None where no bash is found to run the hooks through.
+    (".doctor-cases.json", "doctor-config-and-hooks", "T201",              # 2.21.0
+     _seq("AC-UX", 20, 26)),
+    # AC-UX-11 reads tools/release.py and AC-UX-12 the 2.20.2 commit: None = UNMEASURED without the repo / the commit.
+    (".english-cases.json", "english-engine-messages", "T200",              # 2.21.0
+     _seq("AC-UX", 10, 12)),
+    # AC-UX-30 reads git, AC-UX-33 runs npm pack and AC-UX-34 the generator in tools/: None = UNMEASURED without them.
+    (".mirror-cases.json", "codex-skills-mirror-gone", "T202",              # 2.21.0
+     _seq("AC-UX", 30, 35)),
+    # AC-UX-42 replays the guard of commit 65955cc: without git or that commit it reads None = UNMEASURED.
+    (".guardlayout-cases.json", "guard-engine-layouts", "T203",              # 2.21.0
+     _seq("AC-UX", 40, 43)),
 )
 
 for _sidecar, _label, _tref, _ids in FAMILIES:
@@ -31643,17 +33237,17 @@ lines.append("</testsuite>")
 with open(os.path.join(out, "uscha-acceptance.xml"), "w", encoding="utf-8",
           newline="\n") as fh:
     fh.write("\n".join(lines) + "\n")
-print(f"ACCEPTANCE: {len(results) - failed - skipped}/{len(results)} criterios medidos en verde"
-      + ("" if not skipped else " · SIN MEDIR: "
+print(f"ACCEPTANCE: {len(results) - failed - skipped}/{len(results)} criteria measured green"
+      + ("" if not skipped else " · UNMEASURED: "
          + ", ".join(ac for ac, _, m in results if m is SKIP))
-      + ("" if not failed else " · ROJO: "
+      + ("" if not failed else " · RED: "
          + ", ".join(ac for ac, _, m in results if m and m is not SKIP)))
 PYACC
 
 echo ""
-printf 'RESULTADO: %s ok · %s fail\n' "$PASS" "$FAIL"
+printf 'RESULT: %s ok · %s fail\n' "$PASS" "$FAIL"
 # The exit code must reflect EVERY counted failure. SMOKE_STATUS is frozen at the teardown, so a
 # FAIL counted after it (T163 onward, and the parallel units collected before the acceptance
-# emitter) printed in RESULTADO yet left the process exit 0 -- and a CI job judges by exit code.
+# emitter) printed in RESULT yet left the process exit 0 -- and a CI job judges by exit code.
 if [ "$FAIL" -ne 0 ] && [ "${SMOKE_STATUS:-0}" -eq 0 ]; then SMOKE_STATUS=1; fi
 exit "${SMOKE_STATUS:-0}"

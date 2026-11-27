@@ -18,9 +18,9 @@ readiness until a human `--resolve`s it.
 - **INV-TRUTH-01 — No document may claim what the engine does not do.** Every claim in `docs/`
   must be backed by what `qa_ledger.py` actually does. Under-claim, then wire, then re-claim.
 
-- **INV-TWIN-01 — The twins travel together.** The canonical skill tree
-  (`uscha-kit/.claude/skills/`) and the distributable Codex mirror (`uscha-kit/skills/`) are
-  byte-identical; every ES document under `docs/` has its `-EN` twin. An edit to one demands the
+- **INV-TWIN-01 — The twins travel together.** The skill tree is one
+  (`uscha-kit/.claude/skills/`, read by both the Claude and the Codex manifest; the Codex mirror
+  `uscha-kit/skills/` was removed in 2.21.0); every ES document under `docs/` has its `-EN` twin. An edit to one demands the
   equivalent edit to the other.
 
 - **INV-ANON-01 — Zero references to clients or private projects.** What ships is generic

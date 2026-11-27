@@ -6,7 +6,7 @@ Seven of the nine skills carry a byte-identical orientation block ("First contac
 The runtime files must stay whole -- an agent loads one SKILL.md and nothing else, so
 there is no include mechanism to lean on. The duplication therefore stays on disk and
 moves its SOURCE here: the canonical text lives once under `tools/skill-blocks/`, and
-this generator writes it into the marked region of each SKILL.md, in both skill trees.
+this generator writes it into the marked region of each SKILL.md, in the skill tree.
 
     tools/skill-blocks/orientation-block.md        the full variant (7 skills)
     tools/skill-blocks/orientation-block-short.md  the short variant (mirador, status)
@@ -27,11 +27,11 @@ release that shipped it.
 Usage
     python tools/gen-skill-blocks.py            rewrite every marked region in place
     python tools/gen-skill-blocks.py --check    verify only; never writes
-    python tools/gen-skill-blocks.py --root D   resolve the templates and both skill trees
+    python tools/gen-skill-blocks.py --root D   resolve the templates and the skill tree
                                                 under D instead of this file's repo
 
 `--root` exists so the generator can be MEASURED (smoke T152): the suite drives it over a
-throwaway copy of the two skill trees, mutates one word inside a region there, and asserts the
+throwaway copy of the skill tree, mutates one word inside a region there, and asserts the
 exit code -- without that flag the only tree it could be tested against is the live repo, and a
 test that mutates the repo it is testing is not a test.
 
@@ -52,8 +52,7 @@ END = "<!-- uscha:orientation-block:end -->"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOCKS = os.path.join("tools", "skill-blocks")
-TREES = (os.path.join("uscha-kit", ".claude", "skills"),
-         os.path.join("uscha-kit", "skills"))
+TREES = (os.path.join("uscha-kit", ".claude", "skills"),)
 TEMPLATES = {"full": "orientation-block.md", "short": "orientation-block-short.md"}
 VERSION_FILE = os.path.join("uscha-kit", "VERSION")
 
@@ -169,7 +168,7 @@ def main(argv):
     parser.add_argument("--check", action="store_true",
                         help="verify the rendered region matches; write nothing")
     parser.add_argument("--root", default=ROOT,
-                        help="repo root holding tools/skill-blocks/ and the two skill trees "
+                        help="repo root holding tools/skill-blocks/ and the skill tree "
                              "(default: the repo this file lives in)")
     args = parser.parse_args(argv)
     try:

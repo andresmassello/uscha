@@ -1,6 +1,6 @@
 {
   "name": "uscha",
-  "version": "2.20.2",
+  "version": "2.21.0",
   "description": "Uscha spec-driven development methodology for coding agents. Includes npm/npx router.",
   "author": {
     "name": "Andres Massello",
@@ -16,7 +16,7 @@
     "golden-testing",
     "readiness"
   ],
-  "skills": "./skills/",
+  "skills": "./.claude/skills/",
   "interface": {
     "displayName": "Uscha",
     "shortDescription": "Spec-driven development with fact gates and readiness.",

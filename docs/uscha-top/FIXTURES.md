@@ -30,8 +30,8 @@ fixture, `state/` for the frozen `top --json` objects the renderer is snapshotte
 > the board moved: the mode is a separate branch of `render()`. F2's frozen
 > state was regenerated because the engine's `observations[]` grew (`repo`, a real `title`, typed
 > candidate and evidence lines, a new order — ADR-032 amended for M3); the board renders none of
-> those members, which is exactly why its frames did not shift. `state-traced-tagged.json` got the
-> same regenerated block so that no frozen state documents a contract that no longer exists. **F4
+> those members, which is exactly why its frames did not shift. (A forced-state fixture for two rungs the
+> engine never emitted got the same regenerated block; it was removed in 2.21.0 with the rungs.) **F4
 > is still not needed:** the write-equivalence fixture (§4) runs on TEMP COPIES of F2, and a real
 > demo-module ledger would add provenance nobody can regenerate on demand.
 >
@@ -114,10 +114,9 @@ criterion between MEASURED and UNMEASURED.
 
 **Frozen states** (`state/`): `state-healthy.json`, `state-stale-quarantine.json`,
 `state-honesty-negative.json` are verbatim `top --json` output with the two volatile members
-(`generated_at`, the git sha inside `spec_pin`) normalized to fixed values. `state-traced-tagged.json`
-is the one **deliberately forced** state: it carries a `TRACED` rung, a `TAGGED` rung and a null
-`spec_pin` — three things the v0.1 engine can never emit — so the renderer's promise that those
-rungs read gray and never PASS is measurable (§3, AC-T-08, AC-T-06).
+(`generated_at`, the git sha inside `spec_pin`) normalized to fixed values. (Until 2.21.0 a fifth
+state, forced by hand, carried two rungs of the handoff ladder the engine never emitted; the rungs and the
+fixture are gone, and the null `spec_pin` it also exercised is carried by `state-empty.json`.)
 
 `state-empty.json` (added post-M1, curated with the F1-F5 fix pass): a genuinely EMPTY project —
 zero tagged obligations, no observations, no burn-up history, `spec_pin: null`. It exercises the
@@ -144,7 +143,6 @@ M1; VERDICTS frames arrive with VERDICTS mode (M3).
 | F1 healthy | ✓ shipped | ✓ shipped | — (empty queue) | — | — |
 | F2 stale quarantine | ✓ shipped | ✓ shipped | ✓ shipped (M3) | ✓ shipped (M3) | — (no drift record) |
 | N1 honesty negative | ✓ shipped | ✓ shipped | — | — | — |
-| forced TRACED/TAGGED + null pin | ✓ shipped | ✓ shipped | — | — | — |
 | empty project (0 obligations) | ✓ shipped | ✓ shipped | — | — | — |
 | wide (CJK / full-width text) | ✓ shipped (1.90.0) | ✓ shipped (1.90.0) | — | — | — |
 | **drift (F2 + a real `spec-drift` run)** | — | — | — | — | ✓ shipped (1.91.0) |
@@ -212,10 +210,10 @@ These exist to fail a cheating implementation, not to describe the happy path.
   differ.
 - **Null medians → `ETA —`** *(shipped: F1, F2, N1)*: every state renders `ETA —` because
   `medians.verdict_min` is null; no fixture is allowed to render a numeric ETA in v0.1 (AC-T-03).
-- **TRACED/TAGGED → gray, never PASS** *(shipped: `state/state-traced-tagged.json`, both sizes)*:
-  the two rungs are forced into the state by hand precisely because the engine cannot emit them;
-  each renders in the UNMEASURED-class gray, never green (AC-T-08).
-- **spec_pin null → `—`** *(shipped: the same forced state carries `spec_pin: null`)*: the header
+- **UNMEASURED → gray, never PASS** *(shipped: `state/state-stale-quarantine.json`, both sizes)*:
+  an UNMEASURED row renders in the gray, never green (AC-T-08; the two forced rungs it used to
+  cover were removed in 2.21.0).
+- **spec_pin null → `—`** *(shipped: `state/state-empty.json` carries `spec_pin: null`)*: the header
   renders `spec_pin —`, never a fabricated SHA (AC-T-06, INV-TOP-05).
 - **Zero obligations → `0/0 (0%)`, never `100%`** *(shipped: `state/state-empty.json`, both
   sizes)*: an empty denominator is not a full board; the frame must show the "nothing to measure

@@ -127,7 +127,7 @@ kit README's config section carries the migration.
 - Pattern: at config load (the `defaults` validation block, ~line 1571), after reading
   `defaults`, look up `RISK_PROFILES[risk_profile]` (a module constant) and MERGE its keys
   UNDER the explicit `defaults` (explicit wins). Track which keys came from the profile so the
-  cap/threshold provenance can label them `requerimiento (perfil <X>)` vs `requerimiento
+  cap/threshold provenance can label them `requirement (profile <X>)` vs `requirement
   (config)` — reuse the 1.17.0 `declared_caps`/`cap_source` mechanism.
 - Unknown `risk_profile` → `SystemExit` with the list of valid profiles (mirror the existing
   invalid-config errors). Absent `risk_profile` → no merge, behavior byte-identical to today.

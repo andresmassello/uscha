@@ -49,7 +49,7 @@ worth having only if the measurement is provably unchanged.
   The full-suite serial-vs-parallel diff is release evidence, recorded in the changelog.
 - **The exit code reflects every counted failure.** The status was frozen at the teardown, so a
   FAIL counted after it (T163 onward, and every unit collected before the emitter) printed in
-  `RESULTADO` but left exit 0. After the final `RESULTADO` a non-zero `FAIL` now raises a zero
+  `RESULT` but left exit 0. After the final `RESULT` a non-zero `FAIL` now raises a zero
   status; a non-zero status is never lowered. AC-PJ-07 pins it. This is the one change the serial
   default sees, and only on a red run.
 

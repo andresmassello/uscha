@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.20.2** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.21.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -262,6 +262,8 @@ human decided.
 - **[`uscha-kit/INSTALL.md`](uscha-kit/INSTALL.md)** — full install guide (npm, git, plugin)
 - **[`uscha-kit/README.md`](uscha-kit/README.md)** — kit reference: configuration, every
   subcommand, the readiness KPI, the simplicity and rebuild gates
+- **[`uscha-kit/REFERENCE.md`](uscha-kit/REFERENCE.md)** — the per-feature sections, one per ADR:
+  commands, exit codes, what gates and what only advises
 - **[`docs/`](docs/)** — the long deck, the operator's playbook, a skills reference and a
   one-pager (ES + EN)
 - **[`docs/adr/INDEX.md`](docs/adr/INDEX.md)** — every architecture decision, grouped by who

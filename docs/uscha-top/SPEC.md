@@ -32,7 +32,7 @@ conflict is named. The definitive AC ids are assigned here, not by the handoff.
   Still out: the spec-lens editor.
 - **Not in v0.1 (deferred to phase 2, M4 — see the line above for what of it shipped):** `d`
   spec↔code diff, `o` oracle rerun, the spec-lens editor. Every
-  deferred `—` field (ETA, ages, obligation-count burn-up, drift, TRACED/TAGGED rungs, designed
+  deferred `—` field (ETA, ages, obligation-count burn-up, drift, designed
   spec-pin) is enumerated in ADR-035 and rendered honestly as `—`/gray until wired.
 
 ---
@@ -90,7 +90,7 @@ renders them, it does not recompute them (single derivation, ADR-032).
 - Debtor decomposition of the remainder → JSON `debtors`:
   - `machine owes = |MEASURED_FAIL|`
   - `you owe      = |QUARANTINE|`
-  - `untagged     = |UNMEASURED ∪ TRACED|` (specification debt: not measurable yet)
+  - `untagged     = |UNMEASURED|` (specification debt: not measurable yet)
 - `ETA_min = you_owe × median_verdict + machine_owes × median_loop` → JSON `eta_min`.
   **v0.1 reality:** `median_verdict` is `null` (no per-OBS first-seen timestamp, ADR-032/035), so
   `eta_min` is `null` and the header renders `ETA —`. This overrides the mockup, which shows a live
@@ -119,8 +119,8 @@ renders them, it does not recompute them (single derivation, ADR-032).
 - **INV-TOP-01** — the DONE bar **never** shows 100% while ≥1 obligation is outside `MEASURED_PASS`,
   and it carries the explicit suffix `· N unmeasured` whenever `terminado.unmeasured > 0`. (handoff I1)
 - **INV-TOP-02** — `UNMEASURED` is a first-class visual state (its own gray), never a zero and never
-  a blank cell; `TRACED` and `TAGGED`, which v0.1 cannot measure, render in this same gray class,
-  never as `PASS`. (handoff I2, extended per ADR-032)
+  a blank cell, and never `PASS`. (handoff I2; the two intermediate rungs of the handoff ladder were declared
+  and never emitted, and are gone since 2.21.0 -- ADR-032 amended)
 - **INV-TOP-03** — a verdict never increments DONE; only a real green oracle/test rerun does. There
   is no auto-rerun in v0.1. (handoff I3, ADR-033)
 - **INV-TOP-04** — DONE measures distance to *satisfying the pinned spec*, not "product finished";
@@ -248,10 +248,10 @@ Each milestone closes with a full turn of the method (spec pinned → compile �
 - [x] AC-T-06 — `spec_pin` renders the git `HEAD` sha with a *not clean-room verified* marker; a null
   pin (non-git) renders `—`; a fabricated pin never appears (INV-TOP-05).
 - [x] AC-T-07 — one row per obligation, state-colored (PASS green, FAIL red, QUARANTINE amber,
-  UNMEASURED/TRACED/TAGGED gray), stable order by id.
-- [x] AC-T-08 — TRACED and TAGGED render in the UNMEASURED-class gray in v0.1, never as PASS and
-  never fabricated, because the ledger carries no general-project source for them (INV-TOP-02,
-  ADR-032).
+  UNMEASURED gray), stable order by id.
+- [x] AC-T-08 — the ladder is the four states the engine assigns; the palette and the row hints carry
+  exactly those, and UNMEASURED renders gray, never as PASS (INV-TOP-02, ADR-032; amended 2.21.0:
+  two rungs the ledger had no source for were removed instead of kept gray).
 - [x] AC-T-09 — the `GATE` column shows `junit` or `curation` (never `oracle`) for a general project.
 - [x] AC-T-10 — the `AGE` column renders `—` for every obligation in v0.1 (no first-seen timestamp,
   ADR-035).

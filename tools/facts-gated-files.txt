@@ -18,6 +18,7 @@
 # canonical -- authored here; the source of truth. A rewrite lands and stays.
 README.md
 uscha-kit/README.md
+uscha-kit/REFERENCE.md
 .claude-plugin/marketplace.json
 uscha-kit/.claude-plugin/plugin.json
 docs/uscha-claude-code-doc.html

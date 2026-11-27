@@ -67,14 +67,14 @@ def main():
         tok = s["phase"] + (f"×{s['loops']}" if s.get("loops") else "")
         parts.append(f"{DIM}{tok}{R}" + (f" {YELLOW}plateau{R}" if s.get("stalled") else ""))
     if pct is None:
-        parts.append(f"{DIM}avance n/d{R}")
+        parts.append(f"{DIM}progress n/a{R}")
     else:
         parts.append(f"{_bar(pct, _color(pct))} {_color(pct)}{pct}%{R}")
         if s.get("total"):
             # a checkbox count is NARRATED progress; it must never wear the same face as
             # acceptance closed by a green test. Measured is the norm and stays unlabeled;
             # the fallback is marked, every time it is shown (kit 1.48.1).
-            tag = " narrado" if s.get("acceptance_source") == "narrated" else ""
+            tag = " narrated" if s.get("acceptance_source") == "narrated" else ""
             parts.append(f"AC {s['done']}/{s['total']}{DIM}{tag}{R}")
     if s.get("tests") is not None:
         parts.append(f"{GREEN}{s['tests']}✓{R}")

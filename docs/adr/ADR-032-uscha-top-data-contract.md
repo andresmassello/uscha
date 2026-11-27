@@ -70,7 +70,7 @@ writes, never runs tests, never calls a model. Shape:
     { "ts": "22:39:41", "level": "pass", "text": "oracle OC-118 → PASS" }
   ],
 
-  "counts":   { "measured_pass": 14, "measured_fail": 2, "quarantine": 4, "unmeasured": 4, "traced": 0, "tagged": 0, "total": 24 },
+  "counts":   { "measured_pass": 14, "measured_fail": 2, "quarantine": 4, "unmeasured": 4, "total": 24 },
   "terminado":{ "done": 14, "total": 24, "pct": 58, "unmeasured": 4,
                 "sealed": { "ok": false,
                             "reasons": ["stale seal: snapshot at 1a2b3c4d, HEAD is 9f8e7d6c"],
@@ -172,7 +172,11 @@ and derivations live in exactly one place.
 
 **Per-obligation state ladder — what each state requires as evidence (v0.1):**
 
-Handoff ladder: `UNMEASURED → TRACED → TAGGED → MEASURED_PASS ↘ MEASURED_FAIL`, lateral `QUARANTINE`.
+Handoff ladder: `UNMEASURED → … → MEASURED_PASS ↘ MEASURED_FAIL`, lateral `QUARANTINE`. **Amended 2.21.0:** the
+two intermediate rungs the handoff named were declared here and never emitted -- the ledger has no
+general-project source for either -- so they are removed from the ladder, the palette, the row hints and
+`counts` (no `traced` / `tagged` keys), not kept as always-zero states; a rung returns with the source that can
+reach it (ADR-035/5). `top --json` therefore lists four states.
 
 | State | Evidence the engine requires | Derivable in v0.1? |
 |---|---|---|
@@ -180,11 +184,8 @@ Handoff ladder: `UNMEASURED → TRACED → TAGGED → MEASURED_PASS ↘ MEASURED
 | `MEASURED_FAIL` | an ingested JUnit report has ≥1 red testcase named `AC-n` (`ac_tags[cid].red >= 1`) | **Yes** (the FAIL bucket is a one-line split the engine now exposes as a discrete list) |
 | `QUARANTINE` | `discover` has run **and** an uncurated observation's `statement` literally contains `AC-n` (`_delta_state` + `canonical_match`) | **Partial / heuristic** — honest `ac:null` when no match |
 | `UNMEASURED` | none of the above — `ac_tags.get(cid) is None` | **Yes**, by elimination |
-| `TRACED` | source text references `AC-n` and nothing measures it yet | **No general-project source** — needs `_rt_ids_in` rewired outside the bench (ADR-035). Until then the engine emits `counts.traced: 0` and the TUI renders any such rung in the UNMEASURED-class gray. |
-| `TAGGED` | an oracle case exists for the AC, no verdict yet | **No JUnit equivalent** — bench-only concept (`_rt_compilation.behaviour_measured`). Not reachable via JUnit ingestion; `counts.tagged: 0` in v0.1, rendered UNMEASURED-class gray. |
 
-The rule: `TRACED`/`TAGGED` are never faked into existence and never rendered as `MEASURED_PASS`. They
-render in their own gray (INV-TOP-02) exactly because the ledger does not carry their facts yet.
+The rule: a state the ledger carries no fact for is never faked into existence and never rendered as `MEASURED_PASS`.
 
 **Verdict-queue derivation** *(amended 1.89.0, M3 — the shape below is the shipped one).*
 `observations[]` was already the UNCURATED set (`_delta_state().uncurated`); M3 fixes what each
@@ -270,7 +271,7 @@ so the derivation lives once in the engine, not in the TUI.
 ## Verification
 - [ ] `qa_ledger.py top --json` emits the contract shape; every KPI/cardinality/median/feed line is computed by the engine and asserted by the smoke suite (AC-T-01..06, AC-T-09, AC-T-10, AC-T-11)
 - [ ] the TUI computes no KPI: a frame rendered from a frozen `top --json` fixture traces every number to a JSON field (AC-T-24)
-- [ ] TRACED/TAGGED render in the UNMEASURED gray class, never as PASS (AC-T-08)
+- [ ] the ladder is the four states the engine assigns, UNMEASURED renders gray and never as PASS (AC-T-08, amended 2.21.0)
 
 ## What this ADR does NOT decide
 - The renderer, the layout, or the keymap — ADR-031/ADR-034.

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# workbench-doctor — qué tengo instalado del workbench (genérico, sin el stack del proyecto)
-# Uso:  bash workbench-doctor.sh
+# workbench-doctor -- what I have installed of the workbench (generic, without the project's stack)
+# Usage:  bash workbench-doctor.sh
 set +e
 
 line() { printf '  %-20s %s\n' "$1" "$2"; }
 
-probe() { # $1 = etiqueta, $2 = binario, $3.. = comando de versión
+probe() { # $1 = label, $2 = binary, $3.. = version command
   local label="$1"; local bin="$2"; shift 2
   if command -v "$bin" >/dev/null 2>&1; then
     line "$label" "OK   $("$@" 2>/dev/null | head -n1)"
   else
-    line "$label" "FALTA (no está '$bin' en PATH)"
+    line "$label" "MISSING ('$bin' is not on PATH)"
   fi
 }
 
@@ -47,20 +47,20 @@ find_python() {
 KITDIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo "=== Workbench doctor ==="
-if [ -f "$KITDIR/VERSION" ]; then line "uscha-kit" "$(cat "$KITDIR/VERSION")"; else line "uscha-kit" "VERSION no encontrado"; fi
+if [ -f "$KITDIR/VERSION" ]; then line "uscha-kit" "$(cat "$KITDIR/VERSION")"; else line "uscha-kit" "VERSION not found"; fi
 
-echo "--- herramientas ---"
+echo "--- tools ---"
 probe "Claude Code"      claude  claude --version
 if find_python; then
   line "Python 3.8+" "OK   $PYTHON_VERSION ($PYTHON_COMMAND)"
 else
-  line "Python 3.8+" "FALTA (requiere un Python >=3.8 utilizable en PATH)"
+  line "Python 3.8+" "MISSING (needs a usable Python >=3.8 on PATH)"
 fi
 probe "git"              git     git --version
 probe "GitHub CLI (opc)" gh      gh --version
-probe "Node (solo npm)"  node    node --version
+probe "Node (npm only)"  node    node --version
 
-echo "--- skills en ~/.claude/skills ---"
+echo "--- skills in ~/.claude/skills ---"
 SK="$HOME/.claude/skills"
 SOURCE_SKILLS="$KITDIR/.claude/skills"
 if [ -d "$SK" ]; then
@@ -75,15 +75,15 @@ if [ -d "$SK" ]; then
       line "$skill_name" "—"
     fi
   done
-  [ "$SKILL_COUNT" -gt 0 ] || echo "  (no hay skills uscha-* en la fuente del kit)"
+  [ "$SKILL_COUNT" -gt 0 ] || echo "  (no uscha-* skills in the kit source)"
 else
-  echo "  (no existe $SK — todavía no instalaste skills globales)"
+  echo "  ($SK does not exist -- you have not installed global skills yet)"
 fi
 
-echo "--- salud nativa de Claude Code ---"
+echo "--- Claude Code native health ---"
 if command -v claude >/dev/null 2>&1; then
-  echo "  corré:  claude doctor   ·   claude whoami"
+  echo "  run:  claude doctor   ·   claude whoami"
 else
-  echo "  Claude Code no instalado (ver WORKBENCH.md §2)"
+  echo "  Claude Code not installed (see WORKBENCH.md section 2)"
 fi
-echo "=== fin ==="
+echo "=== end ==="

@@ -304,8 +304,6 @@
     "measured_fail": 0,
     "quarantine": 0,
     "unmeasured": 1,
-    "traced": 0,
-    "tagged": 0,
     "total": 24
   },
   "terminado": {

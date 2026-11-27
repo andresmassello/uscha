@@ -8,7 +8,7 @@ you depend on it.
 | You want | Go to |
 |---|---|
 | To understand the method | **[uscha.dev](https://uscha.dev)** — paradigm, the five rules, the library (essay, 2-day course, reference, paper) |
-| Install / configuration reference | [`uscha-kit/INSTALL.md`](uscha-kit/INSTALL.md), [`uscha-kit/README.md`](uscha-kit/README.md) |
+| Install / configuration reference | [`uscha-kit/INSTALL.md`](uscha-kit/INSTALL.md), [`uscha-kit/README.md`](uscha-kit/README.md), [`uscha-kit/REFERENCE.md`](uscha-kit/REFERENCE.md) |
 | Something behaves differently than documented | [open a bug](https://github.com/andresmassello/uscha/issues/new/choose) |
 | A security or privacy problem | [`SECURITY.md`](SECURITY.md) — **privately**, never a public issue |
 | What changed in a release | `uscha-kit/CHANGELOG-X.Y.Z.md` in the repo |

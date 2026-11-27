@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mirador — estado del proyecto · Uscha</title>
+<title>Mirador — project status · Uscha</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -208,9 +208,9 @@ svg{display:block;width:100%;height:auto}
     </div>
 
     <div class="status" id="status" hidden>
-      <div class="srow"><div class="slab">Cómo viene</div><div class="sval dimline" id="s-how"></div></div>
-      <div class="srow"><div class="slab">Qué lo traba</div><div class="sval blockers" id="s-block"></div></div>
-      <div class="srow"><div class="slab">Qué sigue</div><div class="sval next" id="s-next"></div></div>
+      <div class="srow"><div class="slab">How it is going</div><div class="sval dimline" id="s-how"></div></div>
+      <div class="srow"><div class="slab">What blocks it</div><div class="sval blockers" id="s-block"></div></div>
+      <div class="srow"><div class="slab">What is next</div><div class="sval next" id="s-next"></div></div>
     </div>
 
     <div class="trailcard">
@@ -312,12 +312,12 @@ svg{display:block;width:100%;height:auto}
 const DATA = {
   project: "Fiscal Platform",
   generated: "2026-07-05 14:22 UTC",
-  readiness: { score:88, band:"CASI LISTO",
-    title:"Casi listo para release",
-    sub:"No sale todavía — <b>1 blocker: falta validar el rollback en producción</b> (capa Operacional en rojo)." },
+  readiness: { score:88, band:"RELEASE CANDIDATE",
+    title:"Almost ready for release",
+    sub:"Not shipping yet — <b>1 blocker: the rollback is not yet validated in production</b> (Operational layer red)." },
   subscores:[
     {k:"simplicity",val:92,bd:"SIMPLE"},
-    {k:"waste",val:78,bd:"ACEPTABLE"},
+    {k:"waste",val:78,bd:"ACCEPTABLE"},
     {k:"rebuild",val:90,bd:"COVERS"},
     {k:"golden",val:100,bd:"OK"},
     {k:"coverage",val:81,bd:"81%"},
@@ -327,10 +327,10 @@ const DATA = {
     {key:"disc",   label:"Discovery",   phase:"01", status:"done",  count:"seed + ready", risk:0},
     {key:"spec",   label:"SPEC",        phase:"02", status:"done",  count:"6/7 specs", risk:1},
     {key:"adr",    label:"ADR · CONST", phase:"03", status:"done",  count:"4 ADR · 6 inv", risk:1},
-    {key:"build",  label:"Build",       phase:"04", status:"prog",  count:"5/7 módulos", risk:2},
-    {key:"qa",     label:"QA loop",     phase:"05", status:"prog",  count:"3 loops · 1 escalado", risk:2},
+    {key:"build",  label:"Build",       phase:"04", status:"prog",  count:"5/7 modules", risk:2},
+    {key:"qa",     label:"QA loop",     phase:"05", status:"prog",  count:"3 loops · 1 escalated", risk:2},
     {key:"verify", label:"Verify",      phase:"06", status:"block", count:"1 blocker", risk:2},
-    {key:"prod",   label:"Producción",  phase:"07", status:"todo",  count:"human gate", risk:3},
+    {key:"prod",   label:"Production",  phase:"07", status:"todo",  count:"human gate", risk:3},
   ],
   execution_policy:{source:"sample",default:{tier:"standard",model:null,effort:"medium"},phases:{
     idea:{phase:"idea",method:"Capture the intent",tier:"human",model:null,effort:"none"},
@@ -345,37 +345,37 @@ const DATA = {
   /* acceptance: the engine's real currency — AC-nn criteria, closed only by green tests */
   acceptance:{found:true,file:"ACCEPTANCE.md",traceable:true,total:7,measured_done:4,
     measured_pct:57.1,stale_reports:0,items:[
-    {id:"AC-1",text:"Alta de comprobante persiste y numera",status:"measured",
+    {id:"AC-1",text:"Creating a receipt persists and numbers it",status:"measured",
      cases:[{test:"AC-1_alta_persiste_y_numera",report:"reports/junit/TEST-alta.xml",ok:true}]},
-    {id:"AC-2",text:"Numeración sin huecos bajo concurrencia",status:"measured"},
-    {id:"AC-3",text:"Reintento idempotente por request-id",status:"measured"},
-    {id:"AC-4",text:"Cierre de caja concilia contra el ledger",status:"measured"},
-    {id:"AC-5",text:"Exportación fiscal valida contra schema",status:"narrated"},
-    {id:"AC-6",text:"Rollback de despliegue verificado",status:"open"},
-    {id:"AC-7",text:"Reporte de conciliación diario",status:"open"},
+    {id:"AC-2",text:"Numbering without gaps under concurrency",status:"measured"},
+    {id:"AC-3",text:"Idempotent retry by request-id",status:"measured"},
+    {id:"AC-4",text:"Cash close reconciles against the ledger",status:"measured"},
+    {id:"AC-5",text:"Tax export validates against the schema",status:"narrated"},
+    {id:"AC-6",text:"Deployment rollback verified",status:"open"},
+    {id:"AC-7",text:"Daily reconciliation report",status:"open"},
   ]},
   adrs:[
-    {id:"ADR-001",t:"Almacenamiento append-only",status:"done"},
-    {id:"ADR-002",t:"Idempotencia por request-id",status:"done"},
-    {id:"ADR-003",t:"Cola de reintentos con backoff",status:"done"},
-    {id:"ADR-004",t:"Estrategia de rollback",status:"prog"},
+    {id:"ADR-001",t:"Append-only storage",status:"done"},
+    {id:"ADR-002",t:"Idempotency by request-id",status:"done"},
+    {id:"ADR-003",t:"Retry queue with backoff",status:"done"},
+    {id:"ADR-004",t:"Rollback strategy",status:"prog"},
   ],
   inv:[
-    {name:"Seguridad",status:"ok"},{name:"Dominio",status:"ok"},
-    {name:"Simplicidad",status:"ok"},{name:"Reuso",status:"warn"},
-    {name:"Golden",status:"ok"},{name:"Tests efectivos",status:"ok"},
-    {name:"Integridad del gate",status:"ok"},
+    {name:"Security",status:"ok"},{name:"Domain",status:"ok"},
+    {name:"Simplicity",status:"ok"},{name:"Reuse",status:"warn"},
+    {name:"Golden",status:"ok"},{name:"Effective tests",status:"ok"},
+    {name:"Gate integrity",status:"ok"},
   ],
   capas:[
-    {name:"Funcional",status:"ok",v:"cumple SPEC"},
-    {name:"Técnica",status:"ok",v:"tests + lint"},
-    {name:"Regresiva",status:"ok",v:"sin romper"},
+    {name:"Functional",status:"ok",v:"meets SPEC"},
+    {name:"Technical",status:"ok",v:"tests + lint"},
+    {name:"Regression",status:"ok",v:"nothing broken"},
     {name:"Contractual",status:"warn",v:"1 schema drift"},
-    {name:"Seguridad",status:"ok",v:"0 críticos"},
-    {name:"Operacional",status:"miss",v:"rollback sin validar"},
+    {name:"Security",status:"ok",v:"0 critical"},
+    {name:"Operational",status:"miss",v:"rollback not validated"},
   ],
   loops:[
-    {mod:"pagos",iters:4,max:6,state:"converged",phase:"pr-ready",series:[
+    {mod:"payments",iters:4,max:6,state:"converged",phase:"pr-ready",series:[
       {cycle:1,reported:9,gated:6,fixed:5,deferred:1},
       {cycle:2,reported:4,gated:2,fixed:2,deferred:0},
       {cycle:3,reported:2,gated:1,fixed:1,deferred:0},
@@ -390,38 +390,38 @@ const DATA = {
       {cycle:2,reported:4,gated:4,fixed:0,deferred:0},
     ]},
   ],
-  /* time-lapse: cada snapshot = readiness + hasta qué fase se había llegado */
+  /* time-lapse: each snapshot = readiness + how far along the phases it had got */
   snapshots:[
-    {date:"jun 18",readiness:12,reached:1},
-    {date:"jun 23",readiness:34,reached:2},
-    {date:"jun 27",readiness:51,reached:3},
-    {date:"jul 01",readiness:69,reached:4},
-    {date:"jul 03",readiness:80,reached:5},
-    {date:"jul 05",readiness:88,reached:7},
+    {date:"Jun 18",readiness:12,reached:1},
+    {date:"Jun 23",readiness:34,reached:2},
+    {date:"Jun 27",readiness:51,reached:3},
+    {date:"Jul 01",readiness:69,reached:4},
+    {date:"Jul 03",readiness:80,reached:5},
+    {date:"Jul 05",readiness:88,reached:7},
   ],
   telemetry:{ source:"Claude Code", sessions:3, model:"claude-opus-4-8", effort:"high",
     tokens_in:284000, tokens_out:47000, ms:5400000,
     by_model:[{model:"claude-opus-4-8",tokens_in:240000,tokens_out:41000},{model:"claude-haiku-4-5",tokens_in:44000,tokens_out:6000}] },
   evidence:{
-    verify:{ey:"gate · verify",title:"Verify — 1 blocker",desc:"Capa Operacional en rojo: el rollback no se validó en un entorno real.",
-      pre:"<span class='m'>$ qa_ledger.py ingest-gate --layer operational</span>\nOPERATIONAL: <span class='r'>MISS</span>\n  ! deploy rollback drill: <span class='r'>NOT RUN</span>\n  ! SPEC-006 acceptance: 20% (&lt; 100%)\n<span class='m'># readiness cap aplicado: operational MISS =&gt; no supera RELEASE</span>\n<span class='r'>BLOCKER</span> — se requiere drill de rollback + human approval"},
-    prod:{ey:"human gate",title:"Producción — requiere aprobación",desc:"La automatización nunca despliega sola. El paso a producción lo aprueba una persona.",
-      pre:"<span class='m'>estado:</span> BLOQUEADO por gate humano\n<span class='m'>requisitos previos:</span>\n  <span class='g'>✓</span> tests verdes\n  <span class='g'>✓</span> 0 findings críticos\n  <span class='r'>✗</span> rollback validado\n  <span class='r'>✗</span> aprobación humana\n<span class='m'># se habilita cuando readiness ≥ 95 y 0 blockers</span>"},
-    build:{ey:"fase · build",title:"Build — 5/7 módulos",desc:"Construcción contra el plan, commit a commit. Dos módulos en curso.",
-      pre:"<span class='m'>módulos:</span>\n  <span class='g'>✓</span> pagos        (SPEC-001..003)\n  <span class='g'>✓</span> ticket\n  <span class='g'>✓</span> promos\n  <span class='a'>◐</span> cierre-caja  (SPEC-004, 70%)\n  <span class='a'>◐</span> export-fiscal(SPEC-005, 55%)\n  <span class='r'>·</span> rollback     (SPEC-006, 20%)\n  <span class='m'>·</span> conciliación (SPEC-007, todo)"},
-    qa:{ey:"fase · qa loop",title:"QA loop — 3 loops",desc:"Iteración maker≠checker por módulo hasta converger. Uno escaló a humano.",
-      pre:"<span class='m'>$ qa_ledger.py converged / oscillation / escalate</span>\n  pagos   : <span class='g'>CONVERGED</span>  (4 iters)\n  ticket  : <span class='a'>OSCILLATING</span> (6 iters, sin converger)\n  auth    : <span class='r'>ESCALATED</span>   (2 iters → humano)\n<span class='m'># ticket alterna entre 2 estados: candidato a revisión humana</span>"},
-    spec:{ey:"fase · spec",title:"SPEC — 6/7",desc:"Qué debe pasar, verificable. Una spec bloqueada (rollback).",
-      pre:"<span class='m'>$ qa_ledger.py spec-check</span>\n  6/7 specs con acceptance criteria testeables\n  <span class='g'>✓</span> SPEC-001..003 (100%)\n  <span class='a'>◐</span> SPEC-004 (70%) · SPEC-005 (55%)\n  <span class='r'>✗</span> SPEC-006 rollback (20%)"},
-    disc:{ey:"fase · discovery",title:"Discovery — ready",desc:"De la idea a la forma del sistema. Vos decidiste el alcance.",
-      pre:"<span class='m'>discovery/</span>\n  <span class='g'>✓</span> seed document\n  <span class='g'>✓</span> restricciones inviolables → CONSTITUTION\n  <span class='g'>✓</span> perfil de riesgo asignado (fiscal = C+)\n  <span class='g'>✓</span> READY — aprobado para SPEC"},
-    adr:{ey:"fase · adr · constitution",title:"ADR · CONSTITUTION",desc:"Por qué esta forma, y qué nunca se viola.",
-      pre:"<span class='m'>docs/adr/</span>\n  <span class='g'>✓</span> ADR-001 append-only\n  <span class='g'>✓</span> ADR-002 idempotencia\n  <span class='g'>✓</span> ADR-003 reintentos\n  <span class='a'>◐</span> ADR-004 rollback (proposed)\n<span class='m'>CONSTITUTION:</span> 6/7 invariantes OK · <span class='a'>Reuso: WARN</span>"},
-    idea:{ey:"origen",title:"Idea",desc:"El punto de partida. Traés la idea; el método la cruza.",
-      pre:"<span class='m'># el sendero arranca acá.</span>\n\"API fiscal que autoriza cada comprobante,\n sin numeración con huecos ni facturas duplicadas.\""},
+    verify:{ey:"gate · verify",title:"Verify — 1 blocker",desc:"Operational layer red: the rollback was not validated in a real environment.",
+      pre:"<span class='m'>$ qa_ledger.py ingest-gate --layer operational</span>\nOPERATIONAL: <span class='r'>MISS</span>\n  ! deploy rollback drill: <span class='r'>NOT RUN</span>\n  ! SPEC-006 acceptance: 20% (&lt; 100%)\n<span class='m'># readiness cap applied: operational MISS =&gt; cannot exceed RELEASE</span>\n<span class='r'>BLOCKER</span> — a rollback drill + human approval is required"},
+    prod:{ey:"human gate",title:"Production — requires approval",desc:"Automation never deploys on its own. A person approves the step to production.",
+      pre:"<span class='m'>state:</span> BLOCKED by the human gate\n<span class='m'>prerequisites:</span>\n  <span class='g'>✓</span> green tests\n  <span class='g'>✓</span> 0 critical findings\n  <span class='r'>✗</span> rollback validated\n  <span class='r'>✗</span> human approval\n<span class='m'># enabled when readiness ≥ 95 and 0 blockers</span>"},
+    build:{ey:"phase · build",title:"Build — 5/7 modules",desc:"Building against the plan, commit by commit. Two modules in progress.",
+      pre:"<span class='m'>modules:</span>\n  <span class='g'>✓</span> payments     (SPEC-001..003)\n  <span class='g'>✓</span> ticket\n  <span class='g'>✓</span> promos\n  <span class='a'>◐</span> cash-close   (SPEC-004, 70%)\n  <span class='a'>◐</span> fiscal-export(SPEC-005, 55%)\n  <span class='r'>·</span> rollback     (SPEC-006, 20%)\n  <span class='m'>·</span> reconciliation (SPEC-007, todo)"},
+    qa:{ey:"phase · qa loop",title:"QA loop — 3 loops",desc:"Maker≠checker iteration per module until it converges. One escalated to a human.",
+      pre:"<span class='m'>$ qa_ledger.py converged / oscillation / escalate</span>\n  payments: <span class='g'>CONVERGED</span>  (4 iters)\n  ticket  : <span class='a'>OSCILLATING</span> (6 iters, not converged)\n  auth    : <span class='r'>ESCALATED</span>   (2 iters → human)\n<span class='m'># ticket alternates between 2 states: candidate for human review</span>"},
+    spec:{ey:"phase · spec",title:"SPEC — 6/7",desc:"What must happen, verifiably. One spec blocked (rollback).",
+      pre:"<span class='m'>$ qa_ledger.py spec-check</span>\n  6/7 specs with testable acceptance criteria\n  <span class='g'>✓</span> SPEC-001..003 (100%)\n  <span class='a'>◐</span> SPEC-004 (70%) · SPEC-005 (55%)\n  <span class='r'>✗</span> SPEC-006 rollback (20%)"},
+    disc:{ey:"phase · discovery",title:"Discovery — ready",desc:"From the idea to the shape of the system. You decided the scope.",
+      pre:"<span class='m'>discovery/</span>\n  <span class='g'>✓</span> seed document\n  <span class='g'>✓</span> inviolable constraints → CONSTITUTION\n  <span class='g'>✓</span> risk profile assigned (fiscal = C+)\n  <span class='g'>✓</span> READY — approved for SPEC"},
+    adr:{ey:"phase · adr · constitution",title:"ADR · CONSTITUTION",desc:"Why this shape, and what is never violated.",
+      pre:"<span class='m'>docs/adr/</span>\n  <span class='g'>✓</span> ADR-001 append-only\n  <span class='g'>✓</span> ADR-002 idempotency\n  <span class='g'>✓</span> ADR-003 retries\n  <span class='a'>◐</span> ADR-004 rollback (proposed)\n<span class='m'>CONSTITUTION:</span> 6/7 invariants OK · <span class='a'>Reuse: WARN</span>"},
+    idea:{ey:"origin",title:"Idea",desc:"The starting point. You bring the idea; the method crosses it.",
+      pre:"<span class='m'># the trail starts here.</span>\n\"A fiscal API that authorizes every receipt,\n with no gaps in numbering and no duplicate invoices.\""},
     /* per-criterion receipt: an acceptance row click opens "ac:<id>" */
-    "ac:AC-1":{ey:"criterio · measured",title:"AC-1 — Alta de comprobante persiste y numera",
-      desc:"Cerrado MEDIDO: estos testcases verdes llevan su nombre.",
+    "ac:AC-1":{ey:"criterion · measured",title:"AC-1 — Creating a receipt persists and numbers it",
+      desc:"Closed as MEASURED: these green testcases carry its name.",
       pre:"<span class='g'>AC-1_alta_persiste_y_numera</span>\n    reports/junit/TEST-alta.xml"},
   },
 };
@@ -459,7 +459,7 @@ function renderEvidencePre(host, value){
 $("#m-proj").textContent = DATA.project;
 $("#projtitle").textContent = DATA.project || "—";
 $("#m-ts").textContent = DATA.generated;
-const bandColors = {"CASI LISTO":["var(--amber-soft)","var(--amber)"],"LISTO":["var(--green-soft)","var(--green)"],"NO LISTO":["var(--red-soft)","var(--red-deep)"],
+const bandColors = {
   "READY":["var(--green-soft)","var(--green)"],"RELEASE CANDIDATE":["var(--amber-soft)","var(--amber)"],"IN PROGRESS":["var(--amber-soft)","var(--amber)"],"NOT READY":["var(--red-soft)","var(--red-deep)"]};
 function paintVerdict(score, band, title, sub){
   const b=$("#v-band"); const c=bandColors[band]||["#eef1f4","var(--ink-mute)"];
@@ -546,21 +546,21 @@ function renderAcceptance(){
   const a=DATA.acceptance||{},items=a.items||[];
   $("#acc-n").textContent=(a.total?((a.measured_done||0)+"/"+a.total+" measured"):"—");
   const host=$("#acclist");host.replaceChildren();
-  if(a.found===false){host.appendChild(emptyHint("sin ACCEPTANCE.md — /uscha-discovery o /uscha-adr-refine lo generan; el readiness lo mide"));return;}
-  if(!items.length){host.appendChild(emptyHint("ACCEPTANCE.md sin criterios AC-nn trazables — nombrá los testcases 'AC-n_...' y el readiness los cierra medidos"));return;}
-  const st={measured:["st-done","measured"],narrated:["st-prog","narrated — sin test"],open:["st-todo","open"]};
+  if(a.found===false){host.appendChild(emptyHint("no ACCEPTANCE.md — /uscha-discovery or /uscha-adr-refine generate it; readiness measures it"));return;}
+  if(!items.length){host.appendChild(emptyHint("ACCEPTANCE.md has no traceable AC-nn criteria — name the testcases 'AC-n_...' and readiness closes them as measured"));return;}
+  const st={measured:["st-done","measured"],narrated:["st-prog","narrated — no test"],open:["st-todo","open"]};
   items.forEach(it=>{const t=st[it.status]||["st-todo",String(it.status)];
     const row=append(node("div","spec clickable"),node("span","id",it.id),node("span","t",it.text),
       node("span","chip "+t[0],t[1]));
     /* receipt: which testcases back this verdict (drawer key "ac:<id>") */
     row.setAttribute("role","button");row.setAttribute("tabindex","0");
-    row.setAttribute("aria-label","recibo de "+it.id);
+    row.setAttribute("aria-label","receipt of "+it.id);
     row.addEventListener("click",()=>openEvidence("ac:"+it.id));
     row.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openEvidence("ac:"+it.id);}});
     host.appendChild(row);});
-  if(a.untagged)host.appendChild(emptyHint(a.untagged+" criterio(s) sin ID AC-nn — cuentan en el total pero no pueden cerrarse medidos; etiquetalos para que un test los cierre"));
+  if(a.untagged)host.appendChild(emptyHint(a.untagged+" criterion/criteria without an AC-nn ID — they count in the total but cannot close as measured; tag them so a test can close them"));
   const sr=(a.stale_reports||[]).length;
-  if(sr)host.appendChild(emptyHint(sr+" reporte(s) JUnit stale descartados — re-corré los tests antes de leer este panel"));
+  if(sr)host.appendChild(emptyHint(sr+" stale JUnit report(s) discarded — re-run the tests before reading this panel"));
 }
 function adrLabel(a){
   if(a.adr_status==="experiment"){
@@ -574,7 +574,7 @@ function adrLabel(a){
 function renderAdrs(){
   $("#adr-n").textContent=DATA.adrs.filter(a=>a.status==="done").length+"/"+DATA.adrs.length;
   const host=$("#adrlist");host.replaceChildren();
-  if(!DATA.adrs.length){host.appendChild(emptyHint("sin ADRs medidos todavía — la fase ADR·CONST los registra"));return;}
+  if(!DATA.adrs.length){host.appendChild(emptyHint("no measured ADRs yet — the ADR·CONST phase records them"));return;}
   DATA.adrs.forEach(a=>append(host,append(node("div","spec"),node("span","id",a.id),node("span","t",a.t),
     node("span","chip "+(chipClass[a.status]||"st-todo"),adrLabel(a)))));
 }
@@ -584,7 +584,7 @@ function renderInv(){
      lie the truth-pass forbids. */
   const host=$("#inv");host.replaceChildren();
   DATA.inv.forEach(v=>{const item=node("span","item "+(v.status||"unmeasured"));append(item,node("i"),document.createTextNode(String(v.name||"")));
-    if(!v.status)item.appendChild(node("em","nm","sin gate — no medido"));
+    if(!v.status)item.appendChild(node("em","nm","no gate — not measured"));
     host.appendChild(item);});
 }
 function renderHeat(){
@@ -599,7 +599,7 @@ function renderLoops(){
   $("#qa-n").textContent=DATA.loops.length;
   const tag={converged:["st-done","converged"],oscillating:["st-prog","oscillating"],escalated:["st-block","escalated"],active:["st-prog","active"]};
   const host=$("#loops");host.replaceChildren();
-  if(!DATA.loops.length){host.appendChild(emptyHint("sin loops de QA todavía — arrancan en la fase QA loop"));return;}
+  if(!DATA.loops.length){host.appendChild(emptyHint("no QA loops yet — they start in the QA loop phase"));return;}
   DATA.loops.forEach(l=>{
     const mx=l.max||l.iters||0,bars=node("span","bar");
     for(let i=0;i<mx;i++)bars.appendChild(node("b",i<l.iters?"on":""));
@@ -702,10 +702,10 @@ function renderModes(){
   $("#modes-n").textContent=parts.join(" · ");
   card.hidden=false;
 }
-/* ==== status story: cómo viene / qué lo traba / qué sigue — all from measured DATA ==== */
+/* ==== status story: how it is going / what blocks it / what is next — all from measured DATA ==== */
 function renderStatus(){
   const sec=$("#status");if(!sec)return;
-  /* CÓMO VIENE — the measured dimensions, verbatim from the ledger's sub-scores */
+  /* HOW IT IS GOING — the measured dimensions, verbatim from the ledger's sub-scores */
   const how=$("#s-how");how.replaceChildren();
   const subs=DATA.subscores||[];
   if(subs.length){
@@ -714,23 +714,23 @@ function renderStatus(){
       how.appendChild(node("b",null,s.k));
       how.appendChild(document.createTextNode(" "+(s.bd==null?(s.val==null?"—":String(s.val)):s.bd)));
     });
-  }else how.appendChild(node("span","muted","sin dimensiones medidas todavía"));
-  /* QUÉ LO TRABA — hard blockers only, each traceable to a measured field */
+  }else how.appendChild(node("span","muted","no measured dimensions yet"));
+  /* WHAT BLOCKS IT — hard blockers only, each traceable to a measured field */
   const bl=$("#s-block");bl.replaceChildren();
   const blockers=[];
   const cap=DATA.readiness&&DATA.readiness.sub;
-  if(cap)blockers.push("tope de readiness — "+String(cap).replace(/<[^>]+>/g,"").trim());
+  if(cap)blockers.push("readiness cap — "+String(cap).replace(/<[^>]+>/g,"").trim());
   subs.forEach(s=>{const bd=String(s.bd||"").toUpperCase();
     if(bd.includes("FAIL")||bd.includes("MISS"))blockers.push("gate "+s.k+": "+s.bd);});
   // NB: a failing gate already flips its CONSTITUTION invariant, so we do NOT also list the
   // invariant here -- that would double-report one fact. Invariant status has its own card.
   const di=DATA.discovery_intake||{};
-  if(countOf(di.production_findings))blockers.push(countOf(di.production_findings)+" hallazgo(s) de producción abiertos");
-  if(countOf(di.spec_doubts))blockers.push(countOf(di.spec_doubts)+" duda(s) de spec abiertas");
-  if(countOf(di.spec_change_requests))blockers.push(countOf(di.spec_change_requests)+" cambio(s) de spec pendientes");
+  if(countOf(di.production_findings))blockers.push(countOf(di.production_findings)+" open production finding(s)");
+  if(countOf(di.spec_doubts))blockers.push(countOf(di.spec_doubts)+" open spec doubt(s)");
+  if(countOf(di.spec_change_requests))blockers.push(countOf(di.spec_change_requests)+" pending spec change(s)");
   const ex=DATA.adr_experiments||{};
-  if(ex.expired)blockers.push(ex.expired+" experimento(s) ADR vencidos");
-  if(ex.malformed)blockers.push(ex.malformed+" experimento(s) ADR malformados");
+  if(ex.expired)blockers.push(ex.expired+" expired ADR experiment(s)");
+  if(ex.malformed)blockers.push(ex.malformed+" malformed ADR experiment(s)");
   const seen=new Set(),uniq=blockers.filter(b=>!seen.has(b)&&seen.add(b));
   if(uniq.length){
     uniq.forEach(b=>{const row=node("div","bk");append(row,node("i",null,"▸"),document.createTextNode(b));bl.appendChild(row);});
@@ -738,10 +738,10 @@ function renderStatus(){
     const unmeasured=subs.filter(s=>s.val==null||s.val===0).map(s=>s.k);
     const row=node("div","bk ok");
     append(row,node("i",null,"✓"),document.createTextNode(
-      unmeasured.length?"nada bloquea — el score sube con evidencia medida en: "+unmeasured.join(", "):"nada bloquea"));
+      unmeasured.length?"nothing blocks — the score rises with measured evidence in: "+unmeasured.join(", "):"nothing blocks"));
     bl.appendChild(row);
   }
-  /* QUÉ SIGUE — the active phase in the FSM + its method and execution hint */
+  /* WHAT IS NEXT — the active phase in the FSM + its method and execution hint */
   const nx=$("#s-next");nx.replaceChildren();
   const ph=DATA.phases||[];
   let idx=ph.findIndex(p=>p.status==="prog"||p.status==="block");
@@ -767,9 +767,9 @@ function renderStatus(){
 function openEvidence(key){
   /* no receipt recorded -> say so, never a silent no-op: a click that does nothing
      reads as "broken", and a missing receipt is itself an honest fact. */
-  const e=(DATA.evidence||{})[key]||{ey:"sin recibo",title:key,
-    desc:"El ledger no registra evidencia para esta fase.",
-    pre:"sin hechos medidos para esta fase — el ledger instrumenta lo que el loop ejecuta."};
+  const e=(DATA.evidence||{})[key]||{ey:"no receipt",title:key,
+    desc:"The ledger records no evidence for this phase.",
+    pre:"no measured facts for this phase — the ledger instruments what the loop runs."};
   $("#d-ey").textContent=e.ey;$("#d-title").textContent=e.title;$("#d-desc").textContent=e.desc;renderEvidencePre($("#d-pre"),e.pre);
   $("#drawer").classList.add("open");$("#drawer").setAttribute("aria-hidden","false");$("#scrim").classList.add("open");
 }

@@ -93,16 +93,13 @@ RERUN_COOLDOWN_MSG = ("rerun in progress or just finished -- release the key (th
 RERUN_FROZEN_MSG = "--state is a frozen snapshot -- a rerun needs a live ledger"
 RERUN_NO_REPO_MSG = "no repo configured in this ledger -- nothing to rerun and nothing to ingest"
 
-# ANSI SGR by obligation state. TRACED and TAGGED deliberately share the UNMEASURED gray:
-# the v0.1 engine has no source for either rung (ADR-032), so they must read as "not
-# measured", never as PASS (INV-TOP-02, AC-T-08).
+# ANSI SGR by obligation state: one entry per rung of the engine's ladder (TOP_STATES, ADR-032).
+# UNMEASURED is gray and never the PASS green (INV-TOP-02, AC-T-08).
 PALETTE = {
     "MEASURED_PASS": "32",
     "MEASURED_FAIL": "31",
     "QUARANTINE": "33",
     "UNMEASURED": "90",
-    "TRACED": "90",
-    "TAGGED": "90",
 }
 RESET = "\x1b[0m"
 DASH = "—"          # the honest "no source" marker (INV-TOP-05)
@@ -129,8 +126,6 @@ ACTIONS = {
     "MEASURED_FAIL": "machine: fix, then rerun",
     "QUARANTINE": "you: record a verdict",
     "UNMEASURED": "you: tag a test",
-    "TRACED": "you: tag a test",
-    "TAGGED": "machine: run the case",
 }
 
 # INV-TOP-06 (ADR-038): what a row that is green ON PAPER is actually waiting on when the

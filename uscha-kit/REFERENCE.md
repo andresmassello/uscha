@@ -1,0 +1,719 @@
+# uscha-kit reference — the per-feature sections
+
+Each section below describes one feature of the kit in full: what it measures, the exact
+commands, the exit codes, what blocks and what only advises. They were moved here verbatim from
+the kit [README](README.md) in 2.21.0 so the README can stay what / install / first use; nothing
+in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version that shipped them.
+
+## Contents
+
+- [Fast-path (ADR-003) — measured entry for trivial changes](REFERENCE.md#fast-path-adr-003--measured-entry-for-trivial-changes)
+- [Golden coverage (ADR-006) — the veto knows what a golden actually covers](REFERENCE.md#golden-coverage-adr-006--the-veto-knows-what-a-golden-actually-covers)
+- [Spec-drift (ADR-005) — the spec maintenance tax, made visible](REFERENCE.md#spec-drift-adr-005--the-spec-maintenance-tax-made-visible)
+- [Operability (ADR-048) — release, reset and the RUNBOOK are part of done](REFERENCE.md#operability-adr-048--release-reset-and-the-runbook-are-part-of-done)
+- [QA-tool readiness — `qa-tools-check` (ADR-051)](REFERENCE.md#qa-tool-readiness--qa-tools-check-adr-051)
+- [Witnessed test evidence (ADR-055, 2.10.0) - who wrote this report?](REFERENCE.md#witnessed-test-evidence-adr-055-2100---who-wrote-this-report)
+- [Witnessed QA reviews (ADR-056 R2', 2.11.0) - which tree did the reviewer see?](REFERENCE.md#witnessed-qa-reviews-adr-056-r2-2110---which-tree-did-the-reviewer-see)
+- [Review pace (ADR-062, 2.16.0) - how much review does this change need?](REFERENCE.md#review-pace-adr-062-2160---how-much-review-does-this-change-need)
+- [Parallel slices (ADR-063, 2.17.0) - which slices of one change can run at once, and does the merge hold?](REFERENCE.md#parallel-slices-adr-063-2170---which-slices-of-one-change-can-run-at-once-and-does-the-merge-hold)
+- [Project language (ADR-064, 2.18.0) - what the agent says, and what the documents say](REFERENCE.md#project-language-adr-064-2180---what-the-agent-says-and-what-the-documents-say)
+- [Model-checked designs (ADR-061, 2.15.0) - did anyone check the design before the code?](REFERENCE.md#model-checked-designs-adr-061-2150---did-anyone-check-the-design-before-the-code)
+- [Human acts and the PR gate (ADR-058, 2.12.0) - who lifted it, and who opened that PR?](REFERENCE.md#human-acts-and-the-pr-gate-adr-058-2120---who-lifted-it-and-who-opened-that-pr)
+- [Evidence origin (ADR-007) - green, but green at *what*?](REFERENCE.md#evidence-origin-adr-007---green-but-green-at-what)
+- [Clean-room (ADR-008) - verify the commit, not your tree](REFERENCE.md#clean-room-adr-008---verify-the-commit-not-your-tree)
+- [Curation (ADR-009/010) - candidates in quarantine, verdicts on the record](REFERENCE.md#curation-adr-009010---candidates-in-quarantine-verdicts-on-the-record)
+- [Oracle divergences + roundtrip (slice 2)](REFERENCE.md#oracle-divergences--roundtrip-slice-2)
+- [Agent-origin markers — ask for DECISIONS, never for INFORMATION (ADR-044)](REFERENCE.md#agent-origin-markers--ask-for-decisions-never-for-information-adr-044)
+- [Field truth for greenfield — `corpus-run` (ADR-046)](REFERENCE.md#field-truth-for-greenfield--corpus-run-adr-046)
+- [The smoke run as measured evidence — `smoke-ingest` (ADR-047)](REFERENCE.md#the-smoke-run-as-measured-evidence--smoke-ingest-adr-047)
+- [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
+
+
+## Fast-path (ADR-003) — measured entry for trivial changes
+
+A one-line fix should not pay the ceremony of a schema migration. `fastpath-eval` grants the
+shortcut from **measured signals**, never from anyone's opinion of "small":
+
+```bash
+python qa_ledger.py fastpath-eval --repo <name> --json            # dry-run: verdict only
+python qa_ledger.py fastpath-eval --repo <name> --intent "fix: x" # records it in the ledger
+```
+
+Config (`defaults.fast_path`; absent block = feature off, behavior identical to earlier
+releases): `max_files_changed` (3) and `max_loc_delta` (80) measured from
+`git diff --numstat` against the merge-base with `origin/main` (fallback `main`) **plus
+untracked files** — a new file is still a change; `protected_paths` globs deny regardless of
+size; `require_asserting_test` caps readiness while a fast-path run has no measured test.
+
+**Fail-closed:** no git, no resolvable base, no config → `DENY` with the reason named.
+"Could not measure" never grants the shortcut. **Escalation:** re-running `fastpath-eval`
+mid-run (the devloop does, before the PR step) with thresholds now exceeded flips the run to
+`ESCALATED` through the standard escalation machinery — the derived phase blocks `pr-ready`
+and readiness is capped until a human runs `resolve-escalation`, after producing the ADR +
+ACCEPTANCE the change turned out to deserve. **The override is asymmetric (INV-RIGOR-02):**
+you can always force the full path; nothing can force `ALLOW` over a measured `DENY`.
+
+## Golden coverage (ADR-006) — the veto knows what a golden actually covers
+
+A golden freezes behavior. Changing code a golden exercises is never a trivial change — but
+until the engine knew WHICH source files a golden covers, that veto could not be measured, so
+ADR-004 deferred it rather than ship a gate that pretended. `golden-coverage` builds the
+mapping **by measurement**:
+
+```bash
+python qa_ledger.py golden-coverage --harness tests/golden/harness-x.py --golden tests/golden/x.approved.json
+```
+
+It runs the harness under `coverage.py` and records the source files that actually executed
+into `golden.coverage.json` at the repo root (same convention as `golden.scrub.json`). The
+harnesses drive their subject through a **subprocess**, so instrumentation is injected into
+every python they spawn — measuring only the parent would record nothing and produce an empty
+map, which would read as "this golden covers nothing".
+
+Then, **opt-in**, the fast-path grows a `golden_touched` signal:
+
+```json
+"fast_path": { "forbid_when_golden_touched": true }
+```
+
+Absent or `false` → the veto does not exist and behavior is identical to earlier releases.
+Declared → **fail-closed**: touching a mapped file denies (naming the golden and the file), and
+so does a missing manifest, because "could not measure" never grants the shortcut. A malformed
+manifest exits 2 rather than degrading into a silent "no mapping". Every verdict carries the
+capture commit and tool version in the signal's `source` — provenance, not a freshness gate:
+an aged map's real risk is a false negative, which cannot be detected without re-capturing.
+
+Two honest limits (ADR-006): `coverage.py` is Python-only, so a harness in another language
+cannot produce a map — declaring the veto there yields a permanent `DENY`, and the remedy is
+not to declare it. And **file** granularity over-fires on monolithic files: in a repo whose
+engine is one large module, the veto fires on nearly every change to it. When it errs, it errs
+toward more ceremony, never less.
+
+## Spec-drift (ADR-005) — the spec maintenance tax, made visible
+
+Specs rot silently: the code moves and `SPEC.md` stays where it was. `spec-drift` detects
+that lag **mechanically** — and reports it as **advisory, never a gate**, because whether an
+older spec still covers newer code is a relevance judgment, and a guess advises.
+
+```bash
+python qa_ledger.py spec-drift --repo <name> --json   # advisory report; exit 0 always
+```
+
+It searches `repos[<name>].path` first and the **config root** (where `uscha.config.json` and the
+ledger live) second, and the report NAMES which of the two it read (`spec_source`). A monorepo
+keeps ONE `SPEC.md` at the root and it governs every repo — before 2.2.0 that case answered "no
+spec documents", which reads exactly like "no drift".
+
+Map specs to code with a `governs:` glob list in the frontmatter of `SPEC.md` and each
+`docs/adr/*.md`:
+
+```markdown
+---
+governs:
+  - src/payments/**
+  - db/**
+---
+```
+
+Per document: **`SPEC_STALE`** when governed code outran the spec by more than
+`defaults.spec_drift.max_lag_days` (default 30), listing the newer files; **`CLEAN`** when it
+did not; **`UNMAPPED`** when there is no `governs:` frontmatter *or its globs match nothing*
+— absence of a mapping is absence of measurement, not "no drift"; **`UNTRACKED`** when the
+spec has no commit date to compare; **`NO-CODE`** when it declares `governs: []`, i.e. a
+decision that governs no source (negative ADRs) — a declaration, not an omission. The latest run lands in the ledger (`spec_drift`) so the
+mirador can surface it. No readiness impact, no exit-code gate: a stale spec is a prompt for
+a human conversation, not a blocked pipeline.
+
+## Operability (ADR-048) — release, reset and the RUNBOOK are part of done
+
+A field finding, twice: release by CI, the reset/seed script and the RUNBOOK arrived in the
+**last week** of two projects. The devloop named all four in phase 8 prose, and a narrated
+dimension is not a weak gate — it is an absent one. `operability` reads them as FACTS in the tree:
+
+```bash
+python qa_ledger.py operability --repo <name> [--json]   # exit 0 always
+```
+
+| check | `ok` when |
+|---|---|
+| `ci` | a `.github/workflows/*.yml` step runs the repo's **configured** test command (`repos[R].test_command`, else `defaults.test_command_<type>`) — verbatim, or its first token beside a test-ish subcommand |
+| `release` | a workflow publishes or attaches an asset: `softprops/action-gh-release`, `actions/upload-release-asset`, `gh release create`, `gh release upload`, `gh release`, `npm publish`, `twine upload` |
+| `runbook` | `docs/RUNBOOK.md` (or `RUNBOOK.md`, or `defaults.operability.runbook`) exists AND names start/boot, config, rollback and smoke — EN or ES, case-insensitive; the absent ones are NAMED |
+| `seed` | `repos[R].operability.seed_command` or `defaults.operability.seed_command` is declared, and its script is on disk when the command names a path |
+
+Repo path first, **config root** second (`realpath` on both sides), and the output NAMES which it
+read. It never executes anything. A CI system it does not read — GitLab, Jenkins, Azure — is
+reported `unknown`, never green and never red.
+
+The POSTURE is your risk profile's, not the kit's. `defaults.operability.gate` is `false` by the
+engine's default and `true` on presets **C, D and E**:
+
+- **advisory** (A, B, or no profile): the record caps nothing, blocks nothing, and never joins the
+  `N ok` count in `readiness`;
+- **gate** (C, D, E): a `missing` check is a BLOCKER — readiness capped ≤ 65, convergence blocked,
+  and `phase --require pr-ready` refuses **naming** the missing check.
+
+`readiness` prints one conditional line and stays silent with no record:
+
+```
+--- operability: ci ok · release missing · runbook ok · seed missing (advisory)
+```
+
+Nothing is graded. The engine can see that a `## Rollback` heading exists; whether the procedure
+under it is correct is yours.
+
+## QA-tool readiness — `qa-tools-check` (ADR-051)
+
+Phase 3 runs QA tools the kit ORCHESTRATES but does not ship (`qa_tools_order`, default
+`code-review → judgment-day → improve`). Nothing used to check they were installed — a loop could
+converge trusting a tool that never ran. Now each tool is RESOLVED to a source:
+
+```bash
+python3 $QL qa-tools-check --repo <name> [--json]   # exit 1 when a tool is MISSING
+```
+
+| Source | What it means |
+|---|---|
+| `project-skill` / `global-skill` | `./.claude/skills/<name>/SKILL.md`, or `<root>/<name>/SKILL.md` under any agent skills root the installer knows — `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`), Codex `~/plugins/uscha/skills`, pi `~/.agents/skills`, cursor, copilot, gemini, cline (path + sha256 + the root that hit reported) |
+| `plugin` | an installed **and enabled** plugin provides it (skill or command), bare or `<plugin>:<name>` |
+| `builtin-assumed` | the name is a harness built-in (`code-review`) — assumed, reported honestly as *not measured*, never a false clean and never a block |
+| `declared-external` | you listed it in `defaults.qa_tools_external` (a human declaration, never profile-owned; precedence is per key: a LIVE `uscha.config.json` that declares it — an explicit `[]` included, which withdraws it — wins over the ledger's frozen copy, so declaring it after `init` needs no re-init, while a live file that omits it leaves the frozen declaration standing — origin `live-config` / `frozen` / `default`, the same in `doctor`; a live value of the wrong shape is refused by name) |
+| `MISSING` | none of the above |
+
+Only **MISSING** blocks, under **every** profile: a `missing` tool persists `gate:qa-tools` as a
+BLOCKER — readiness capped ≤ 65, convergence blocked, and `phase --require pr-ready` refuses
+**naming** the tool. "A declared tool is not installed" is a fact, not an opinion, so there is no
+profile knob; `qa-tools` is a FACT kind written only by `qa-tools-check` — there is no
+`log-gate --kind qa-tools` door (refused, exit 2), because the engine measures this fact itself.
+With no `qa_tools_order` declared there is nothing to resolve — UNMEASURED, never a pass.
+`log-step` stamps every step with its tool's resolved source; a MISSING step is recorded
+`unverified` and cannot satisfy convergence — and stays so after you install the tool: re-log it.
+Ledgers written before 2.6.0 carry no provenance and load unchanged.
+
+## Witnessed test evidence (ADR-055, 2.10.0) - who wrote this report?
+
+Until 2.10.0 the engine read JUnit and coverage reports BY PATH and could not tell who wrote a
+file: two hand-typed XML files over a module that raises on every call reached `pr-ready`, 100%
+acceptance and SEALED. Now the engine is the witness. `qa_ledger.py test-run --repo R` runs the
+test command the project DECLARED (`repos[].test_command`, else `defaults.test_command_<type>`;
+the live `uscha.config.json` wins over the ledger's frozen copy), hashes the report files before
+and after, records the run in `test_runs` (command, shell, commit, source-tree stamp, exit code,
+the reports it wrote) and ingests them in the same call. There is no `--run` flag, and nothing
+declared is exit 2 -- the kit never guesses a command. A report is BORN of the run iff it was absent
+before, or its bytes, its file id (`st_ino`, both nonzero) or its `mtime_ns` changed: the file's own
+stat before the run against after it, never a clock and never the run window (ADR-066, 2.19.0). A
+clean build that deletes and regenerates identical reports reads PASSED; a command that touches
+nothing reads NO_REPORT, exit 2, and the message says to clean the report directory before the run.
+Coarse mtime with a reused file id (FAT, HFS+, some network mounts), or a writer that restores the
+old mtime, falls back to `unchanged` (a `NO_REPORT`). The rule fails OPEN the other way: it attests that the
+declared command rewrote the report during the run, not that it ran the tests -- a declared command that
+touches or copies stale reports (a cache restore, `touch reports/*.xml`, a checkout of old reports) reads
+born and `test-run` records PASSED. What stays trusted is the declared command, a config line a reviewer reads.
+
+`phase`, the acceptance count and the seal honor only a report born of a recorded run whose
+source tree is still the tree now (committing exactly that tree is not a change; a source edit
+is, at read time, without a new snapshot). A report written, copied or edited by anything else is
+listed as unattested and its criterion reads UNMEASURED. A run that exited non-zero while its
+reports read green blocks. Coverage is witnessed the same way. Ledgers from before 2.10.0 load
+unchanged, but their evidence is refused until one `test-run` per repo. A suite that only runs in
+CI declares `test_site: "ci"`: CI runs the same `test-run` + `phase --require pr-ready` against
+the committed ledger. What stays trusted is the declared command: provenance proves "this command
+ran at this tree and wrote these bytes", never that the command tests anything -- it is a config
+line a reviewer reads, and a `tests > 0` with `test_loc == 0` contradiction is flagged (advisory).
+
+**Concurrent writers (2.19.0, ADR-065).** Several commands may write one ledger at the same time -- a
+review during a test run, parallel slices. Every command that writes holds an OS lock on the sidecar
+`QA-LEDGER.json.lock` for the whole command (the kernel releases it if the holder dies; the file is
+permanent and git-ignored by the `.gitignore` `init` generates -- an existing one is never edited and
+`doctor` advises). A waiting command prints who holds it; `USCHA_LEDGER_LOCK_TIMEOUT` (seconds, default
+120, `0` = fail fast) bounds the wait, and on timeout the command exits 2 naming the holder and writes
+nothing. `test-run`, `cleanroom`, `model-check --run`, `corpus-run` and `bootstrap-oracle` run their
+external process WITHOUT the lock -- a test command may call the engine on its own ledger -- then
+reload the ledger under the lock, re-validate, allocate their ids and save, so what other commands
+wrote meanwhile is kept. If the record cannot land, it goes to
+`QA-LEDGER.json.recovery-<command>-<stamp>-<pid>.json` (evidence for a human: run the command again) and
+the command exits 2. `_save` also refuses, naming the cause, a ledger that changed since the command
+loaded it. The protection is complete only when every writer runs 2.19.0 or later: an engine at 2.18.3
+or older takes no lock, and `doctor` says so.
+
+## Witnessed QA reviews (ADR-056 R2', 2.11.0) - which tree did the reviewer see?
+
+`log-step` counts are narration, and until 2.11.0 a step also carried the tree it was LOGGED at,
+not the tree the tool REVIEWED -- the SKILL's order (review, fix, test, log) makes those differ on
+every pass that fixes something. A TLA+ model check found the consequence: flag v0, fix, review v1
+clean, revert to v0, re-test, and the loop read `pr-ready` on the code a tool had flagged, with no
+lie anywhere. So a pass now starts with `qa_ledger.py review-start --repo R --tool T --iteration
+N`, which stamps the tree the review starts on and prints `RV-n`, and is logged with `log-step
+--review RV-n`. A step without one is unwitnessed and never counts. Convergence then reads three
+rules off reviewed trees: the latest review of each tool saw the source on disk now (a late edit
+means that tool runs again); a gated finding closes only on a later clean review of different
+source or -- for steps before 2.14.0 -- of a changed `ISSUES-DEFERRED.md` (since 2.14.0, by id: see below;
+reported as "deferred, not fixed"); and a clean
+verdict on exactly the content an earlier review flagged contradicts the record. What this does
+NOT prove: that the review ran, or that a fix addresses a given finding -- only that every verdict
+is about the tree it claims, and that the verdicts do not contradict each other. Ledgers from
+before 2.11.0 keep their steps' 2.10 semantics until a tool's first witnessed step.
+
+Since 2.14.0 (ADR-060) a gated finding is deferred BY ITS ID: `log-step --gated-ids` names the
+gated findings, `ISSUES-DEFERRED.md` carries one `- defers: <tool>/<id> -- <why>` line per deferred
+one, and the debt closes by deferral only when every id also has a `confirm-deferral` -- a HUMAN
+act recorded in the ledger and refused in an agent's shell -- with its line present at the clean
+review and now. A confirmation covers the gated steps logged before it -- a later finding reusing
+the id needs its own. Any other change to the file, or a line inside a code fence or an HTML
+comment, closes nothing; a gated step logged without ids closes only by a fix; steps from before 2.14.0 keep the whole-file rule and `readiness` names them. The
+ids are narrated like the counts: what is guaranteed is that the deferred id is the reported one
+and that a human confirmed it.
+
+## Review pace (ADR-062, 2.16.0) - how much review does this change need?
+
+Until 2.15.1 convergence needed the last review of EVERY tool in `qa_tools_order` to be clean on the
+tree on disk, so a one-line fix restarted every tool over the whole change, a docs change paid what
+the riskiest code paid, and the same finding was counted again each round. A project that declares
+`review_tiers` in `uscha.config.json` (`uscha init` writes the block; `doctor` proposes it to an
+existing project) gets the review pace instead. The block is read LIVE, like `qa_tools_external`
+(ADR-051): a project adds it mid-run with no re-init and keeps its ledger. Without it the review
+loop reads as in 2.15.1; output differs only by `doctor`'s advisory, the new help text and the
+opt-in flags.
+
+- **A tier per change.** The change's files (committed since the merge-base with the base branch --
+  `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`, the first that resolves, or the one
+  ref `review_tiers.base` names (2.16.1) -- plus the
+  working tree; prose counts here and in every review) are matched against the `quick` / `standard` / `deep` globs;
+  the tier is the highest any file reaches, and a file no glob matches gets `default`. The tier
+  never drops by itself: once a `test-run`, `review-start` or `log-step` has seen a deep file,
+  reverting it leaves the change deep. `review-tier --repo R --tier T` raises it (anyone); lowering
+  it is a human act (`--human`, `--note`, refused in an agent's shell). `quick` runs code-review,
+  `standard` code-review and judgment-day, `deep` the project's `qa_tools_order`; each is
+  overridable in `review_tiers.tools`. Convergence waits for the tools of the tier.
+- **The scope is assigned, not narrated.** `review-start --json` prints `tier`, `scope` (the files)
+  and `whole`. A tool with no clean pass reviews the whole change; afterwards only the files changed
+  since its last clean pass; in `deep` always the whole change. Paths -- globs, scope, ids -- are
+  relative to the repo's configured `path`, not the git root. If no base branch resolves while the
+  branch has commits, `review-start` exits 2 and `phase` / `converged` refuse (fail closed). A project
+  whose trunk is `develop`, `trunk` or a release branch sets `review_tiers.base` (a git ref such as
+  `develop` or `origin/develop`): when set it is the ONLY base -- no fallback list -- and one that does
+  not resolve fails closed the same way, naming the ref and the key. A value that is not a nonempty
+  string is refused naming the file; `init` does not write it.- **Convergence in `quick` and `standard`**: every tool of the tier had a review of the whole
+  change, its latest review is clean on the tree on disk, and every file changed after a tool's
+  clean pass was reviewed clean again, after it, by THAT tool (a clean pass of another tool clears
+  nothing). In `deep` it is the 2.15.1 rule over the tier's tools, plus each tool's last review
+  covering the whole change. `phase` names the tool in every refusal, and the file whenever a file is
+  the cause.
+- **A finding names its file.** A gated step needs `--gated-ids <path>:<rule>,...` (the path relative
+  to the repo's `path`). Each id closes on its own: a later clean review that covered its file and in
+  which that file changed, or its confirmed deferral (no coverage needed); fixing one id of a step
+  never closes its siblings. A clean review that covered a file unchanged contradicts that id; a
+  clean review of other files closes nothing. The
+  file is narrated like the count: what is guaranteed is that the review which closes it was
+  assigned that file.
+- **Counted once, measured, capped.** An id the tool already logged prints `repeat` and is not new
+  yield. `log-step --rejected N` (optional) records what the author judged the tool wrong about;
+  `readiness` prints an advisory `review yield` line per tool (rounds, distinct gated ids, repeats,
+  rejected; `review_yield` in `--json`) and nothing gates on it. After `review_round_cap` (default
+  3) gated rounds of one tool with no clean round of its own between, or gated review cycles
+  (iteration numbers) across the tier's tools with no clean cycle between, `review-start` and
+  `log-step` exit 2 and ask for an `escalate`; a human's `resolve-escalation` restarts the count.
+  Iteration numbers are narrated: a round that reuses the latest one finishes that cycle.
+  `production-finding --should-have-caught <test|static|review|model|human|none>` (optional) is
+  counted per layer in `readiness --json` (`escapes_by_layer`).
+
+The design was model-checked with TLA+/TLC before the code (`docs/review-pace/models/`): decision 2
+as first written let a flagged finding ship with an honest agent, which is why a finding carries its
+file and the debt reads that file. Every counterexample is replayed against the engine (AC-RP-18..25).
+The model carries a single located finding, so it cannot see two ids of one step: the engine closes
+each id on its own (AC-RP-30), a rule the model does not check.
+A green model proves no violation OF THE MODEL at the bounds checked, not that the engine is
+correct; two tools were checked only where the bound allowed. A fix that breaks a file it did not
+touch is seen only by the tests.
+
+## Parallel slices (ADR-063, 2.17.0) - which slices of one change can run at once, and does the merge hold?
+
+A change is often cut into slices that never touch each other, and the devloop built them in series.
+Parallelizing them by hand (one git worktree and one agent session per slice) worked, but the kit
+saw none of it: it did not know the slices were disjoint and did not require the merge of branches
+that never saw each other to be measured. Green per slice does not prove green together. With a
+`SLICES.md` the engine says what can run at once and governs what runs. **The engine never launches
+anything**: no worktree, no session, no merge -- git is only read (`rev-parse`, `merge-base`,
+`rev-list`, `diff`, `diff-tree`). The agent or the platform creates them. A project with no
+`SLICES.md`, no `slices` config and no slice record in its ledger reads and writes as in 2.16.1.
+
+- **Declared in `SLICES.md`**, beside `uscha.config.json`. A level-2 heading is a slice id (letters,
+  digits, `-`, `_`); inside its block `paths:` (required; globs relative to the slice's repo path),
+  `acceptance:`, `after:` (slice ids it needs) and `repo:` (a repo of the config; default the first)
+  are comma-separated; anything else is prose. The file is refused (exit 2, naming the slice) for a
+  slice without paths, a duplicate id, an unknown `after`, an `after` cycle, a `repo` the config
+  does not declare, or an absolute or `..` path. Config, read live: `slices.parallel` (`offer`, the
+  default, or `auto`) and `slices.max_parallel` (default 5).
+- **`slice-plan [--json]`** is read-only. It lists each slice with its status (`planned`,
+  `running` when branch `slice/<id>` exists, `integrated`, `dropped`) and which can start now:
+  `planned`, every `after` integrated, globs disjoint from every running slice of the same repo
+  and from those already picked, at most `max_parallel` running. Each startable slice is marked
+  `offer` (propose it to the human) or, with `auto`, `launchable` (launch it, and ONLY what is
+  marked, never your own reading that slices look independent); `blocked_by` names why not
+  (`after:<id>`, `overlap:<id>`, `cap`). Two globs overlap when the literal prefix before the first
+  wildcard of one is a prefix of the other's: conservative, a false overlap only delays a launch. A
+  slice whose repo is not a git repository is refused, naming the repo.
+- **One ledger per slice.** Slice S works on branch `slice/S` and writes `QA-LEDGER.S.json` beside
+  the main ledger, so slice ledgers never conflict at merge. `review-start` and `log-step` on a slice
+  ledger refuse (exit 2, naming both slices) while an `after` slice is not integrated in the main
+  ledger, or is integrated but its merge is not an ancestor of the slice's branch (the slice was
+  built without the content it depends on; checked when both slices are in the same repo).
+- **`slice-integrate --slice S`**, run on the change branch after the agent merged `slice/S` with
+  `git merge --no-ff`, refuses (exit 2, ledger unchanged) when: the slice tip is not an ancestor of
+  HEAD; the slice ledger has not converged (judged by its recorded cycles with tree currency at the
+  slice tip -- other slices merging legitimately move the change tree); or the slice's OWN diff
+  (merge-base of the merge's parents to the merged tip, never the merge commit's diff, which may
+  regenerate a lockfile) leaves its declared paths, named `S -> path`. That diff is read without
+  rename detection (moving a file in from outside the paths is a deletion outside them), and only the
+  slice's own ledger is exempt: a slice whose diff touches the main ledger is refused. Otherwise it
+  records the integration in the main ledger.
+- **The gate is measured on the integration.** `phase --require pr-ready` needs a `test-run` on the
+  integration commit (slice runs do not count) and every declared slice integrated or dropped, for
+  every repo of a slice project. Under `review_tiers` a slice's clean review carries into the main
+  ledger only for the files whose content (git blob) is the content that slice reviewed: a file the
+  merge regenerated or a conflict the agent resolved stays unreviewed, is named, and is the whole of
+  the next review's scope. A tool is credited only with the files of the slices that carried that
+  tool, and only the tools of the slice's tier carry. Without `review_tiers` nothing carries and the
+  integration converges under the ordinary rules. SLICES.md and the sibling `QA-LEDGER*.json` files are bookkeeping, not
+  review content, in a slice project.
+- **`slice-drop --slice S --human NAME --note TEXT`** is a human act (exit 2 in an agent's shell) and
+  a scope change: it is recorded. It refuses a slice whose merge is already in the change branch (its
+  tip is an ancestor of HEAD and a file of its own diff still holds the slice content): pass
+  `slice-integrate`, or revert the merge first. A slice that started but whose branch was deleted is
+  refused too (the engine cannot prove the content is out): restore `slice/S` first, then the
+  ordinary check applies. A
+  change whose every slice was dropped converges under the ordinary rules. A slice ledger with no
+  `SLICES.md` beside it, in a slice project, is refused at `review-start` / `log-step`.
+
+The design was model-checked with TLA+/TLC before the code (`docs/parallel-slices/models/`); the
+model broke a drop after a merge (the diff shipped without ever passing `slice-integrate`), which is
+why `slice-drop` has its guard. A green model proves no violation OF THE MODEL at its bounds. It does
+not cover the revert path, a slice branch that merges the change branch in again (re-sync),
+multi-repo slices, `offer` versus `auto`, the `SLICES.md` refusals or the path without
+`review_tiers`: the AC-SL cases replay its counterexamples against the engine and are the only link.
+Known limits: convergence is judged at the slice tip and does not read the test-run bytes of a
+shared checkout (the integration suite is the gate for the sum); ancestry of an `after` slice is not
+checked across repos; a slice merged by fast-forward cannot be integrated (the engine looks for the
+merge commit); the carry needs a resolvable base branch.
+
+## Project language (ADR-064, 2.18.0) - what the agent says, and what the documents say
+
+Two optional settings in `uscha.config.json`, each a language tag (`en`, `es`, `pt-BR`, `zh-Hans`):
+
+```json
+"language": { "conversation": "es", "artifacts": "en" }
+```
+
+- `language.conversation` is the language the agent talks in. An explicit request in the session
+  ("reply in French") wins; with no setting the agent mirrors the operator, as before.
+- `language.artifacts` is the language of the method's documents (SPEC, ADRs, ACCEPTANCE,
+  CONSTITUTION, RUBRIC, HANDOFF, CONTEXT, RISKS, the sysdoc deck) -- forward only: existing
+  documents are never translated unless a human asks. Code, comments, commits and test names stay
+  English.
+- A missing key or setting means `en`. `uscha init --language X` writes both;
+  `--conversation-language X` / `--artifacts-language X` write one each; no flag writes no key.
+- The block is read live (no re-init, the ledger is kept). A value that is not a tag, or an unknown
+  key, makes every command exit 2 naming `uscha.config.json` and the key (the one in the current
+  directory, read before any subcommand -- `doctor` included, for a bad `language` block). `doctor` always prints
+  `language: conversation=<tag> (<origin>), artifacts=<tag> (<origin>)`; a valid setting never changes
+  its exit code. Tags are checked for shape and not case-normalized: `EN` is accepted and shown as `EN`.
+- The engine's own output and every token it parses (AC ids, frontmatter keys, labels) stay English
+  in every project; the agent translates when it talks.
+
+**The language is an instruction, not a fact gate.** The generated orientation block tells the agent
+what to do; the engine validates the setting and shows it, but it cannot see which language the
+agent replied in or a document was written in. An agent that ignores it is caught by the human, not
+by the engine.
+
+## Model-checked designs (ADR-061, 2.15.0) - did anyone check the design before the code?
+
+A design with state and rules -- a lifecycle, a gate, something that opens and closes -- can be
+model-checked with TLA+ before it is built. From the ADR a project names in
+`model_check.from_adr` (`uscha init` writes it: `ADR-001`, or the next free number), every ADR
+declares `model: required` (with a `docs/<feature>/models/models.json` manifest) or `model:
+not-needed -- <reason>`. `qa_ledger.py model-check` checks the field and the manifests without Java;
+`model-check --run` runs TLC -- your JDK 11+ and `tla2tools.jar` v1.7.4, verified by sha256 (without
+them the models read UNMEASURED), or the runner you declare in `model_check.tlc_cmd` -- and records
+each run in the ledger, stale once its module, config or manifest entry changes (an ad-hoc
+`--tlc-cmd` runs but records nothing). `readiness` names what is missing; with `"mode": "gate"` it blocks `pr-ready`. A
+green model proves no violation OF THE MODEL at its bounds; the RED case each counterexample replays
+is the only link to the code. Born in this repo (ADR-059): in 2.11.0 and 2.14.0 the models found
+holes neither the code nor a fresh reviewer had seen.
+
+`check-terminado` and `top --json` seal EVERY configured repo since 2.11.0 (ADR-057): one verdict
+line per repo, the exit code of the aggregate, and a `repos[]` detail only when there are several
+(a single-repo payload is byte-identical to 2.10).
+
+## Human acts and the PR gate (ADR-058, 2.12.0) - who lifted it, and who opened that PR?
+
+Four commands lift the `escalated` phase: `resolve-escalation` and the `--resolve` of
+`production-finding`, `spec-doubt` and `spec-change-request`. Each now requires `--human NAME
+--note TEXT`, records `resolved_by`, `resolution_note` and `human_declared: true`, and refuses
+(exit 2, nothing written) when the process carries a known agent-shell marker -- today
+`CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT`, which Claude Code sets in its Bash tool (presence
+counts, an empty value included). `init` also refuses to re-initialise a ledger that still holds an
+open human gate. Resolutions recorded before 2.12.0 load
+and `readiness` names them ("actor not recorded"); `curate` keeps its OS-user default and records
+`human_source: flag | os-user`. What `--human` proves: a name and a reason were typed, outside a
+known agent shell. Not identity -- an agent can unset the variable, and other harnesses expose no
+marker the engine knows.
+
+On the Claude target the installer also registers `hooks/guard-pr-gate.py`: while the read-only
+`qa_ledger.py pr-gate --cwd <cwd>` says a repo mapped to the cwd is not `pr-ready`, it blocks
+`gh pr create`/`gh pr new` without `--draft`, `gh pr ready`, and a forge MCP create without
+`draft: true`. A draft passes; "ready for review" stays the human's act in the forge. The ledger is
+found up from the cwd, in a control folder beside the repo that maps it (`"path":
+"../backend-api"`), or at `USCHA_LEDGER`; none -> allow; a ledger without a readable engine ->
+block. A draft opened while red is recorded with
+`pr-opened-not-ready` and printed by `readiness` as an EXCEPTION. `doctor` reports `pr_guard:
+enforced | advisory` beside `golden_guard`. Like the golden hook it reads text: `gh api`, a script
+or a browser get through.
+
+## Evidence origin (ADR-007) - green, but green at *what*?
+
+Freshness compares file mtimes, so the ledger could say "tests green" without being able to
+say which commit that was true of. Every snapshot now stamps where it came from:
+
+```json
+"origin": { "commit": "5d17cf4...", "dirty": false }
+```
+
+Measured with `git rev-parse HEAD` and `git status --porcelain` in the repo path. **Untracked
+files count as dirty** - an untracked file the suite depends on is exactly the contamination
+worth recording. **No git, no repo -> both `null`**, and `dirty: null` never reads as clean:
+a tree state nobody could measure is not a clean one.
+
+Advisory throughout: `snapshot` prints `origin=<sha8>/<clean|dirty|unknown>`,
+`dashboard --json` carries `evidence_origin` when a snapshot has one, `/uscha-status` says one
+line when the latest evidence was dirty. Readiness, phase and convergence are untouched -
+knowing a tree was dirty does not tell you the evidence is wrong, only that it was not
+produced from a commit alone. The git-worktree clean-room that would answer the stronger
+question is deliberately deferred; ADR-007 records why.
+
+## Clean-room (ADR-008) - verify the commit, not your tree
+
+A suite can pass in your working tree *because of uncommitted state* and fail against the
+commit alone. The ledger records that as measured, with provenance true of the TREE and not of
+the COMMIT that will merge.
+
+```bash
+python qa_ledger.py cleanroom --repo <name> --run "<your test command>" [--setup "npm ci"]
+```
+
+It creates a detached `git worktree` of the commit, verifies it is clean by construction, runs
+what you gave it, records `ref` / `worktree_sha` / `status` / wall-clock, and removes the
+worktree unconditionally (a zombie worktree is a defect). Status is specific:
+`GREEN`, `RED`, `SETUP_FAILED` (a bootstrap failure is not a failing suite),
+`WORKTREE_FAILED`, `WORKTREE_DIRTY`.
+
+**The engine never decides what to run.** The command arrives via `--run`, the same contract
+`golden-coverage` uses for `--harness`: the engine owns isolation, the SHA binding and
+cleanup, and never turns a config file into a code-execution surface. That is also why it
+works for any stack - it never had to know the stack.
+
+**Opt-in gate:** `defaults.clean_room.mode` absent or `"off"` and nothing changes. `"final"`
+makes `pr-ready` require a GREEN run pinned to the current HEAD; a new commit makes the
+previous run stale for the gate.
+
+Honest limit: this is **not** a substitute for CI. A local worktree runs on your machine, your
+OS, your shell - environment variance is invisible to it. Different failure class, different
+instrument.
+
+## Curation (ADR-009/010) - candidates in quarantine, verdicts on the record
+
+Reverse discovery's brownfield entry: the agent may author CANDIDATE specs of a legacy
+system - in `discovery/`, with mandatory `evidence` (`test|code|inference`) and
+`confidence` frontmatter, refs the engine resolves against real files - and **nothing is
+promoted without a human verdict**:
+
+```bash
+python qa_ledger.py curation-check --repo <name> [--json]
+```
+
+Verdicts live in `BEHAVIOR-LEDGER.md` (`preserve` / `fix` / `undefined`, one ADR each) -
+a human-readable table with machine-enforced rules: strict shape (`exit 2` on malformed,
+because under this gate a silent "no verdicts" would UNBLOCK what it guards), append-only
+verified against git (revert = new row + new ADR, never an edit; latest row wins). While
+any candidate lacks a verdict, `pr-ready` is blocked naming it (INV-CURATION-01) - the
+quarantine is measured, not promised. No `discovery/` directory -> the feature does not
+exist and nothing changes.
+
+## Oracle divergences + roundtrip (slice 2)
+
+A `fix` verdict means the new system must NOT match the legacy golden - and that divergence
+is **declared**, never tolerated implicitly:
+
+```json
+// golden.divergences.json
+{ "divergences": { "invoice-totals.approved.json": {
+    "adr": "ADR-RD-003", "reason": "IVA now rounds; legacy truncated" } } }
+```
+
+`golden-diff` then reads the pair as `expected_divergence` (named, with its ADR) instead of
+a blocker - and a declared pair that comes back **identical** goes red: the fix the
+declaration describes is not in the output. Malformed declarations exit 2.
+
+`roundtrip --repo <name>` is the advisory closing of the loop, v1: which promoted
+candidates are traceable in the code via an embedded `uscha-spec: <candidate>` marker -
+coverage by id, deliberately not semantic matching, exit 0 always.
+
+## Agent-origin markers — ask for DECISIONS, never for INFORMATION (ADR-044)
+
+Two field findings, one rule. **Information the tree holds is READ, never asked**: the current
+version of a tracked `.md`, what a config says, whether a test exists. And **a decision the human
+never made never enters scope silently** — an agent turned a global default into a tree-wide
+rename that was approved by rebound inside a twenty-item summary, and had to be cancelled after
+112 files had moved.
+
+So anything the AGENT introduced — an acceptance criterion, an ADR decision item, a `HANDOFF.md`
+rule — carries one trailing marker on its own line:
+
+```
+- [ ] AC-12 — when X then Y. (origin: agent)
+- [ ] AC-12 — when X then Y. (origin: agent, confirmed: 2026-09-07)
+```
+
+- **No marker = human origin.** That is the default, so nothing already written is retro-tagged.
+- **Confirmation is PER ITEM**, recorded as `confirmed: YYYY-MM-DD` on the same line. A
+  package-level "ok" confirms none of them, which is the whole point.
+- **An unconfirmed item is not in scope**: it is not implemented, not gated on, not quoted as
+  agreed.
+- A `confirmed:` that is not a real `YYYY-MM-DD` date counts as **unconfirmed** and is named — a
+  typo must never read as a human's approval.
+- A marker inside a fenced block or an inline code span (like the two above) is documentation and
+  is skipped, so a file that DEFINES the grammar is not read as a finding.
+
+What the engine does with it, on the files it already reads plus `ACCEPTANCE.md`, `docs/adr/*.md`
+and `HANDOFF.md`:
+
+```bash
+python3 $QL spec-check --spec SPEC.md --acceptance ACCEPTANCE.md
+#   ~ origin: 2 agent-origin item(s) unconfirmed -- AC-07 (ACCEPTANCE.md:41), D-03 (docs/adr/ADR-002-x.md:57)
+python3 $QL readiness
+#   --- origin: 2 agent-origin item(s) unconfirmed   (spec-check names them)
+```
+
+**ADVISORY, both of them.** `spec-check` keeps the exit code it had; `readiness` prints its line
+outside the gates rollup and caps nothing, blocks nothing, and changes no score. A gate here would
+need a budget the project adopted, and nobody has declared one (the 2.1.0 posture, ADR-043).
+`spec-check --json` carries `agent_origin: {unconfirmed: [...], confirmed: n}`; `readiness --json`
+carries the same object when there is anything to report. A tree with no marker anywhere prints
+exactly what it printed before.
+
+## Field truth for greenfield — `corpus-run` (ADR-046)
+
+From a live greenfield build: *the parser passed every test the agent wrote, and it was wrong.*
+Running the REAL corpus is what exposed it — 96.96 % before the fix, 99.645 % after. In greenfield
+every test payload is invented by the agent that writes the code, so a green suite can be silent
+about the inputs the world actually produces; and `characterize`/`golden-diff` have no answer
+there, because their doctrine is *the old code is the truth* and there is no old code.
+
+The corpus is **JSONL** — one object per line, `input` and `expected` required, `id` optional:
+
+```jsonl
+{"id": "inv-2019-03", "input": "...raw payload...", "expected": {"total": 1042, "currency": "EUR"}}
+```
+
+Each case runs the command once with its input on **stdin** (verbatim when it is a string,
+JSON-encoded otherwise); the trimmed **stdout** is compared to `expected` — string compare, then
+JSON-equal when both sides parse as JSON. A non-zero exit is a miss named with its code; a case
+past `--timeout` (default 30 s) is a miss named `timeout`. File order is run order, so two runs
+over one corpus report the same misses in the same places.
+
+```bash
+python3 $QL corpus-run --repo <REPO> --corpus corpus/real.jsonl --command "python -m myparser"   --threshold 99 --ac AC-FIELD-01
+#   [qa_ledger] backend-api/gate:corpus: FAIL 96.96 % (3195/3295) — threshold 99 % from --threshold
+python3 $QL readiness
+#   --- field backend-api: corpus 96.96 % (3195/3295) < 99 % FAIL
+```
+
+- **The threshold is yours**: `--threshold`, else `repos[R].corpus_threshold`, else
+  `defaults.corpus_threshold`. With **none declared the run is ADVISORY** — measured, persisted,
+  gating nothing, and never counted as an `ok` gate (the 2.1.0 posture, ADR-043). With one
+  declared, a run under it caps readiness ≤65 and blocks convergence like any fact gate.
+- **A corpus that cannot be read is exit 2, naming the line** — missing, empty, malformed, or
+  missing an `input`/`expected` key. An unreadable corpus scored as 0 % would be an unmeasurable
+  input reported as a measured catastrophe.
+- **`--ac AC-nn` closes a criterion MEASURED on a green run**, exactly as a green testcase does; a
+  ticked criterion whose only corpus evidence is red or advisory reports `narrated_only`.
+- **`log-gate --kind corpus`** records a run measured elsewhere (CI, a nightly) and is the third
+  and last kind that accepts `--verdict advisory`, because the check's own default mode is
+  advisory. Every other FACT kind still refuses it.
+- **No weight.** `readiness` prints one conditional `field` line per repo that declares a corpus
+  or ran one, and nothing else moves; the `field` *dimension* is deferred to its own ADR.
+- **Never author the corpus yourself.** A corpus the agent invented is the invented input this
+  instrument exists to expose.
+
+## The smoke run as measured evidence — `smoke-ingest` (ADR-047)
+
+From the field: *every simulator run returned an empty list, because the database had no rows —
+and the smoke was reported as verified.* An empty list is a 200. Phase 7 used to end in a
+paragraph — "the jar served /admin", "the simulator answered 200 in 6 ms" — and a paragraph
+cannot tell "the endpoint answered correctly" from "the endpoint answered". **Evidence is
+executed, not narrated.**
+
+The contract is the smallest thing a shell script can emit — `name` and a **boolean** `ok` are the
+whole mandatory surface:
+
+```json
+{"checks": [{"name": "AC-28 the jar serves /admin", "ok": true, "status": 200,
+             "latency_ms": 6, "evidence": "curl -sS localhost:8080/admin | head -1"}]}
+```
+
+```bash
+python3 $QL smoke-ingest --repo <REPO> --report reports/smoke.json
+#   [qa_ledger] backend-api/gate:smoke: FAIL — 7/8 checks ok
+#     FAIL healthz (status 503)
+#     caps readiness <=65 and blocks convergence until a clean smoke
+python3 $QL readiness
+#   --- smoke backend-api: 7/8 checks ok, 1 failed (healthz) FAIL
+```
+
+- **A failed check is a BLOCKER**, through the same record `gate-check` writes: readiness ≤65,
+  convergence blocked, cleared by a later clean report.
+- **A report the engine cannot read is exit 2, naming the check or the field** — missing,
+  malformed, no `checks` key, a check with no `name` or no boolean `ok`. An **EMPTY** `checks`
+  list is refused too: a run that verified nothing is not a clean gate.
+- **`smoke` is a FACT kind and never runs advisory.** `corpus` may (a percentage needs an adopted
+  budget); `ok` is binary, so an advisory smoke would be a mandatory gate cleared by goodwill.
+  `log-gate --kind smoke --verdict pass|fail|not-run` is the parity door.
+- **A check named `AC-nn ...` closes that criterion MEASURED** when it is `ok` and its report
+  passed — the same tag grammar a JUnit testcase name uses. A **failed** tagged check VETOES,
+  exactly like a red test, and `readiness --json` reports both halves
+  (`acceptance.smoke_closed`, `acceptance.smoke_vetoed`).
+- **No weight.** One conditional `smoke` line per repo that ingested a report, and nothing else
+  moves.
+- **`templates/scripts/smoke-report-example.json`** is the reference report (three checks, one
+  tagged `AC-01`). Never narrate the report: a checklist a human ticked is evidence, a checklist
+  an agent wrote is not.
+
+## Profiler (ADR-067, 2.20.0) - where did this feature's time go?
+
+Every engine call appends ONE line to `.uscha/profile.jsonl` (next to the ledger; the directory carries its own
+`.gitignore` of `*`, so no project file needs editing, and the engine also keeps it out of every tree measurement):
+the call's wall time split into `startup`, `lock_wait`, `ledger_load`, `ledger_save`, `git`, `walk`, `tests`
+and `tools`, with a count for each. What is left is `other Python`, computed when the log is read. It never
+writes the ledger, takes no lock, and prints nothing: stdout, stderr and the exit code are byte-identical
+with `USCHA_PROFILE=0`, and a failed write is skipped silently. `dashboard`, `top`, `profile` and `cycle`
+append no call line (the mirador's timer would otherwise split every wait). The log rotates at 5 MB to
+`profile.jsonl.1` and keeps one generation.
+
+```
+python qa_ledger.py profile --last                    # the latest cycle: a table + the top 5 commands
+python qa_ledger.py profile --json                    # every cycle; --cycle N|ID picks one
+python qa_ledger.py cycle start rate-limit            # an explicit marker (one line, never the ledger)
+python qa_ledger.py cycle end rate-limit
+```
+
+A cycle is DERIVED from the log: a call that wrote the ledger opens it and `check-terminado` exit 0 (the
+seal) closes it; an unsealed one reads `open`, and the marker is the remedy. The gap between calls is
+*outside the engine* (unattributed: the LLM, other tools, the human) and, past 10 minutes (`--wait-threshold
+MIN`, or `defaults.profile.wait_threshold_min`), *wait / human* -- never "LLM". The rows sum exactly to the
+cycle's wall time. `profile` with no log exits 2 and prints `no profile data`. `uscha-status` shows one line
+from `profile --last --json`.
+
+Upgrade note: a `.uscha/` directory appears in each project the first time a 2.20.0 engine runs there, and
+each call appends one line. Set `USCHA_PROFILE=0` to turn it off; `doctor` advises when git does not ignore the
+log (it is tracked: `git rm --cached -r .uscha`). An existing `.gitignore` is never edited. Limits: on Windows two concurrent appends can tear a
+line (the reader skips and counts it); a call killed before it ends leaves no line; `walk` is listing time,
+not per-file work; the derived rule cannot see the phase going back without a seal.

@@ -9,11 +9,8 @@ target-version = "py38"   # the kit's floor: Python >= 3.8 (see the doctor's che
 line-length = 100
 
 exclude = [
-    # The distributable mirror is BYTE-IDENTICAL to .claude/skills (AC-01 proves it).
-    # Linting both would double every finding and corrupt the count.
-    "uscha-kit/skills",
     # Installed copies of uscha-kit/templates/scripts (self-application wiring).
-    # Same reason: the template is the source, these are its deployment.
+    # The template is the source, these are its deployment.
     ".claude/scripts",
     # Vendored published package pulled by npx — third-party output, not our source.
     ".npm-cache",

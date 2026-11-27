@@ -23,7 +23,7 @@ checks), and it is the same suite CI runs on Linux, macOS and Windows.
 
 | Rule | Reason |
 |---|---|
-| **Twins stay byte-identical**: `uscha-kit/.claude/skills/` ≡ `uscha-kit/skills/` | the Claude plugin manifest reads one, the Codex one reads the other; a smoke check enforces it |
+| **One skill tree**: `uscha-kit/.claude/skills/` (no mirror since 2.21.0) | the Claude and the Codex plugin manifests both point at it; smoke T202 enforces it |
 | **Docs may not claim what the engine does not do** | *under-claim, then wire, then re-claim* — if the code is not there yet, mark it `proposal` |
 | **Zero references to real projects or clients** | AC-03 measures this against a hashed list; example repos are `backend-api`, `mobile-app`, … |
 | **Six version surfaces move together** + a `CHANGELOG-X.Y.Z.md` | smoke T44 fails otherwise |

@@ -10,6 +10,8 @@ Every architecture decision in this repo, grouped by who needs it. The folder is
 4. **[ADR-038](ADR-038-terminado-sealed-evidence.md)** + **[ADR-039](ADR-039-freshness-by-content-and-commit.md)** — why DONE is not DONE while the seal is broken, and how the engine decides a report is still current. Together they are the freshness rule the whole ledger rests on.
 5. **[ADR-040](ADR-040-stack-lifecycle-round.md)** — the stack as a decision with an expiry date. The newest of the five and the one most likely to change how you run discovery tomorrow.
 
+What each feature does for the operator -- commands, exit codes, what gates and what only advises -- is described per ADR in the kit's [`REFERENCE.md`](../../uscha-kit/REFERENCE.md).
+
 Statuses below are copied verbatim from each ADR, amendment chains included. The index is regenerated per release: it describes the ADRs present at this release, not a plan for the next one.
 
 ## Method (read these)

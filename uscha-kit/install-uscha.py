@@ -147,9 +147,11 @@ def source_skills():
 def plugin_manifest():
     """The manifest that lands on disk is the SHIPPED `.codex-plugin/plugin.json`, read, not a second copy
     that drifts (2.20.2: the copy's longDescription had lost the status skill). Declared override: `version`
-    comes from VERSION, the file the six version surfaces are checked against."""
+    comes from VERSION, the file the six version surfaces are checked against; `skills` points at the staged
+    layout (`./skills/`), because the shipped manifest points at the canonical tree (`./.claude/skills/`)."""
     data = json.loads((KIT_ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
     data["version"] = source_version()
+    data["skills"] = "./skills/"
     return data
 
 

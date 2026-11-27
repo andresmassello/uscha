@@ -168,6 +168,18 @@ Read the warnings, because the first one is the method in miniature:
 harness built-ins here, not files, and the fix line says to ignore it in that case. A warning is
 never a failure — `doctor` reports and exits 0.
 
+`doctor` also RUNS the guards the installer registers (`block-approved-writes.py` and
+`guard-pr-gate.py`): through `bash -c`, the way Claude Code does, with a harmless `Read` call on
+stdin, from an empty temporary directory and under a timeout. A guard that is registered but cannot
+run (exit 127, a missing script or interpreter, a timeout) is a `[ X] hook <name>: NOT RUNNABLE`
+error naming the exit code and the first stderr line, and `doctor` exits 1. It runs only a plain
+`[interpreter] <script>` naming a shipped guard under `~/.claude/hooks` or the kit's `hooks/`; any other
+registered command (a shell operator, extra arguments, a relative path, a script elsewhere) is not run, and
+says so. And a `uscha.config.json` that is not JSON, which
+every other command refuses on, is reported by `doctor` as one failed check naming the file and the
+JSON error (line and column): it then runs every check that does not need the parsed config, and
+exits 1.
+
 The green row further up is the same idea from the other side: `skills claude: current` is a
 COMPARISON, not a reassurance — the installer copies the kit's version beside the installed skills
 as `.uscha-kit-VERSION`, so `doctor` can date them. (The name is namespaced because
@@ -211,7 +223,7 @@ python "$QL" readiness
 
 ```text
 READINESS: 0.0/100 — NOT READY
-  acceptance medido: 0.0% (0/1 criteria closed by a green test — measured, does not gate)
+  acceptance measured: 0.0% (0/1 criteria closed by a green test — measured, does not gate)
   ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
   ! NO coverage report found in: backend-api — coverage scored UNMEASURED (0.0); that is NOT the
@@ -267,7 +279,7 @@ python "$QL" readiness
     test_loc=7
 
 READINESS: 45.0/100 — NOT READY
-  acceptance medido: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
+  acceptance measured: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
   · measured but unticked: AC-1 — there is a green testcase; tick the checkbox if the criterion
     is done
   ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
@@ -293,7 +305,7 @@ Tick the box, because the evidence says you may:
 
 ```text
 READINESS: 60.0/100 — IN PROGRESS
-  acceptance medido: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
+  acceptance measured: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
   ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
 ```
@@ -318,7 +330,7 @@ matching green test and the engine says so, and does not close it:
 
 ```text
 READINESS: 45.0/100 — NOT READY
-  acceptance medido: 50.0% (1/2 criteria closed by a green test — measured, does not gate)
+  acceptance measured: 50.0% (1/2 criteria closed by a green test — measured, does not gate)
   ! narrated-only: AC-2 — checkbox ticked WITHOUT a green 'AC-n' testcase in the reports,
     without a green corpus run carrying it and without a green 'AC-n' smoke check (measured
     beats narrated: does NOT close)
@@ -342,9 +354,9 @@ Each of these is an existing skill, not a new mode.
 
 | You want to… | Route |
 |---|---|
-| **Start a project** from an idea | [`/uscha-discovery`](../uscha-kit/skills/uscha-discovery/SKILL.md) → [`/uscha-devloop`](../uscha-kit/skills/uscha-devloop/SKILL.md) |
-| **Change an existing system** | [`/uscha-adr-refine`](../uscha-kit/skills/uscha-adr-refine/SKILL.md) → [`/uscha-devloop`](../uscha-kit/skills/uscha-devloop/SKILL.md) |
-| **Migrate legacy behavior** | [`/uscha-characterize`](../uscha-kit/skills/uscha-characterize/SKILL.md) → a human approves the golden → [`/uscha-devloop`](../uscha-kit/skills/uscha-devloop/SKILL.md) |
+| **Start a project** from an idea | [`/uscha-discovery`](../uscha-kit/.claude/skills/uscha-discovery/SKILL.md) → [`/uscha-devloop`](../uscha-kit/.claude/skills/uscha-devloop/SKILL.md) |
+| **Change an existing system** | [`/uscha-adr-refine`](../uscha-kit/.claude/skills/uscha-adr-refine/SKILL.md) → [`/uscha-devloop`](../uscha-kit/.claude/skills/uscha-devloop/SKILL.md) |
+| **Migrate legacy behavior** | [`/uscha-characterize`](../uscha-kit/.claude/skills/uscha-characterize/SKILL.md) → a human approves the golden → [`/uscha-devloop`](../uscha-kit/.claude/skills/uscha-devloop/SKILL.md) |
 
 One thing about the third route that is not a detail. **A captured golden records the behavior
 the system has, not the behavior you want.** `/uscha-characterize` runs the original code,
@@ -361,7 +373,7 @@ Only when the task needs it:
 - **ADRs** — [`docs/adr/INDEX.md`](adr/INDEX.md) is the reading order, with a five-ADR entry
   path for a newcomer.
 - **Extended discovery, brownfield extraction, the rubric, the dashboards** — the remaining
-  skills under `uscha-kit/skills/`.
+  skills under `uscha-kit/.claude/skills/`.
 - **A design with state and rules** (a lifecycle, a gate) — model it in TLA+ before the code:
   the "Designs with a model" slide of [the method deck](uscha-claude-code-doc-EN.html) and
   [ADR-061](adr/ADR-061-model-check-in-the-kit.md). `uscha init` already declared the boundary.

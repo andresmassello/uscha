@@ -28,8 +28,8 @@ Options for "block":
 Add `golden_required` (boolean) as a declarable readiness knob, available to **any** config
 (not only via a profile). When `golden_required` is active for a repo AND **no approved
 `golden-diff` gate is recorded** in the ledger for that repo, cap that repo's readiness at
-**49** (NOT READY), with `cap_source` labelled `requerimiento (perfil <X>)` when it came from a
-profile, or `requerimiento (config)` when declared directly.
+**49** (NOT READY), with `cap_source` labelled `requirement (profile <X>)` when it came from a
+profile, or `requirement (config)` when declared directly.
 
 Two facts kept distinct:
 - **Golden ABSENT** (no `golden-diff` gate ever logged) → the `golden_required` cap fires. "You
@@ -65,8 +65,8 @@ Two facts kept distinct:
 
 ## Verification
 - [ ] `risk_profile: "E"` (or `golden_required: true`) with NO `golden-diff` gate in the ledger
-  → the repo's readiness is capped at 49 and `cap_source` reads `requerimiento (perfil E)`
-  (or `requerimiento (config)` when declared directly).
+  → the repo's readiness is capped at 49 and `cap_source` reads `requirement (profile E)`
+  (or `requirement (config)` when declared directly).
 - [ ] With an approved (pass) `golden-diff` gate logged for the repo → the `golden_required`
   cap does NOT fire.
 - [ ] A present-but-FAILED `golden-diff` is handled by the existing gate path, not double-capped

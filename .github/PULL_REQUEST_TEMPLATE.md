@@ -10,7 +10,7 @@
 ## Verification
 
 - [ ] `bash uscha-kit/tests/smoke-engine.sh` exits 0
-- [ ] Twins byte-identical (`uscha-kit/.claude/skills/` = `uscha-kit/skills/`), if skills changed
+- [ ] If skills changed: edit `uscha-kit/.claude/skills/` only (there is no mirror), then `python tools/gen-skill-blocks.py --check`
 - [ ] Docs updated in the same commit, or the claim is marked `proposal`
 - [ ] Six version surfaces + `CHANGELOG-X.Y.Z.md`, if this is a release
 - [ ] No real project or client names (AC-03 measures it)

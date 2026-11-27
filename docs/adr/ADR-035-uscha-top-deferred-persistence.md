@@ -51,6 +51,8 @@ inside `bench-roundtrip`'s bench-fixture scan (audit A/`trace`, E.3). They are g
 the deferred work is calling them over a general project's git-tracked files (new wiring, not new
 logic) so `state:"TRACED"` and a real `trace[]` become computable. Until then `counts.traced:0`,
 `trace:[]`, and the rung renders UNMEASURED-class gray (ADR-032).
+*Amended 2.21.0:* the rung is no longer declared at all (nothing could reach it); `counts` carries no
+`traced` key. Building this item means adding the rung back to `TOP_STATES` together with its source.
 
 **6. `_AC_TAG` widening to the `AC-<FAMILY>-<n>` family — position (b), deferred (audit B.1, E.2).**
 `_AC_ID`/`_AC_TAG` match only bare `AC-<digits>`; letter-infixed families (`AC-T-01`, and this repo's

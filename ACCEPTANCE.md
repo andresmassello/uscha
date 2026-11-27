@@ -11,9 +11,11 @@ written by the run itself, never by hand.
 
 ## Criteria
 
-- [x] AC-01 — The distributable skill tree (`uscha-kit/skills/`) is byte-identical to the
-  canonical one (`uscha-kit/.claude/skills/`). A Codex user and a Claude Code user run the
-  same engine, or the twin promise is false.
+- [x] AC-01 — The Codex plugin manifest (`uscha-kit/.codex-plugin/plugin.json`) points at the one
+  canonical skill tree (`"skills": "./.claude/skills/"`), that tree holds every skill's `SKILL.md`,
+  and no second copy exists. A Codex user and a Claude Code user run the same files, because there
+  is only one set. *(Rewritten 2026-11-27, 2.21.0: until 2.20.2 this criterion said the byte-identical
+  mirror `uscha-kit/skills/` equalled the canonical tree; the mirror is gone -- see `AC-UX-30..35`.)*
 
 - [x] AC-02 — The six version surfaces (`uscha-kit/VERSION`, `uscha-kit/uscha.config.json`, both `plugin.json`,
   `marketplace.json`, `package.json`) all agree, and a `CHANGELOG-<version>.md` exists for the
@@ -198,8 +200,9 @@ project about factual drift.
   claim and the derived fact.
 - [x] AC-SF-03 - a stale committed `SYSTEM-FACTS.json` is itself drift, named.
 - [x] AC-SF-04 - correct claims + fresh facts -> exit 0.
-- [x] AC-SF-05 - the Codex twin engine derives byte-identical facts: the twins are identical
-  FILES, but a fixed-depth root walk made runtime behavior diverge by install location
+- [x] AC-SF-05 - the engine STAGED in the Codex layout (`<plugin>/skills/uscha-devloop`, `VERSION` at the
+  plugin root; 2.21.0: the suite builds that tree, the repo no longer carries a copy) derives the same
+  version, subcommands and skills: a fixed-depth root walk made runtime behavior diverge by install location
   (version null, 0 skills, silently). Root is now found by marker, and facts that cannot
   locate their own VERSION exit 2 instead of emitting nulls.
 
@@ -634,7 +637,9 @@ pipeline instead of counting as untagged (the gap ADR-035 item 6 recorded is clo
 - [x] AC-T-05 - the burn-up renders the `kind:"score"` series labelled as a score trend, never as closed obligations.
 - [x] AC-T-06 - `spec_pin` renders git HEAD with a not-clean-room-verified marker; null renders `-`; never fabricated (INV-TOP-05).
 - [x] AC-T-07 - one row per obligation, state-coloured, stable order by id.
-- [x] AC-T-08 - TRACED and TAGGED render in the UNMEASURED-class gray, never as PASS (INV-TOP-02).
+- [x] AC-T-08 - the `top` ladder is the four states the engine assigns (UNMEASURED, MEASURED_PASS, MEASURED_FAIL,
+  QUARANTINE): the palette and the row hints carry exactly those, and an UNMEASURED row renders in the gray, never
+  the PASS green (INV-TOP-02). The two rungs declared and never emitted until 2.20.2 are gone (AC-UX-09).
 - [x] AC-T-09 - the GATE column shows `junit` or `curation` for a general project.
 - [x] AC-T-10 - the AGE column renders `-` for every obligation in v0.1 (ADR-035).
 - [x] AC-T-11 - (M2) the engine derives `events_tail`: the last <=8 steps, newest first, each `{ts, level, text}` with `level` from the fixed per-kind map, `ts` the step's `at` as UTC HH:MM:SS, `text` stripped of C0 controls, DEL, the 8-bit C1 range and every Unicode format char (category `Cf`) -- widened in 1.90.0; no steps -> `[]`.
@@ -795,7 +800,7 @@ silence and exited 0, and the synthetic `integration` scope crashing `fastpath-e
 `.au-cases.json` sidecar.
 
 - [x] AC-AU-01 - no `chk` call sits inside a `( cd ... && ... )` subshell: the counter it raises dies with the subshell, so the check is reported and then discarded. Pinned statically over the suite's own source, because running the suite is exactly what cannot detect it.
-- [x] AC-AU-02 - the `== T85` header sits BEFORE the `RESULTADO BASE` line, so its verdict reaches both readers: `SMOKE_STATUS` (the process exit code) freezes there, and the acceptance emitter comes later still. Below that line T85 reached neither - it sat past the emitter too. Pinned as a line-order assertion over the suite's own source.
+- [x] AC-AU-02 - the `== T85` header sits BEFORE the `RESULT BASE` line, so its verdict reaches both readers: `SMOKE_STATUS` (the process exit code) freezes there, and the acceptance emitter comes later still. Below that line T85 reached neither - it sat past the emitter too. Pinned as a line-order assertion over the suite's own source.
 - [x] AC-AU-03 - one unreadable module report makes the WHOLE JaCoCo reading UNMEASURED, and unmeasured means **0.0**, never the surviving modules' percentage: two valid maven modules sum to 50.0% and `check-coverage` says BELOW; truncate one and `check-coverage` refuses with no traceback, `snapshot` prints and persists `coverage=0.0% (found=False)`, and `readiness` scores the coverage dimension 0.0 - the reader that computes `pct/threshold` without consulting `report_found` is the one this invariant protects.
 - [x] AC-AU-04 - a well-formed report whose `LINE` counter is not a number (`missed="N/A"`) is the same named absence: `report_found` false, no traceback, never an invented percentage.
 - [x] AC-AU-05 - an EXPLICIT linter report path that does not exist fails closed (exit 2) naming the path, the same treatment an unparseable report already gets; a mistyped `--ruff` is a typo, never a gate with no findings. A report that IS there still ingests and exits 0.
@@ -828,16 +833,16 @@ against the repo it is about to release.
 
 Seven of the nine `SKILL.md` files carried a byte-identical "First contact" + "Orientation
 markers" block and the two short ones a second copy: 18 runtime files, across two skill trees,
-kept in step by hand. The files must stay WHOLE -- an agent loads one `SKILL.md` and nothing
+kept in step by hand (9 since 2.21.0 removed the Codex mirror tree). The files must stay WHOLE -- an agent loads one `SKILL.md` and nothing
 else, so there is no include mechanism to lean on -- so the duplication stays on disk and its
 SOURCE moves: the canonical text lives once under `tools/skill-blocks/` and
 `tools/gen-skill-blocks.py` renders it into the region between two markers. This is the same move
 `SYSTEM-FACTS` made for published claims (ADR-012): the artifact stays where its reader needs it,
 the truth moves upstream of it. Measured by T152 through the `.dc-cases.json` sidecar, driving
-the generator over the REAL repo and over throwaway copies of the two trees -- never mutating the
+the generator over the REAL repo and over throwaway copies of the skill tree -- never mutating the
 repo it is testing, which is what the `--root` flag exists for.
 
-- [x] AC-DC-01 - `python tools/gen-skill-blocks.py --check` exits 0 over this repo: every one of the 18 marked regions equals what the template renders. A hand edit inside a region is therefore a red the suite reports, not a divergence someone notices six releases later.
+- [x] AC-DC-01 - `python tools/gen-skill-blocks.py --check` exits 0 over this repo: every one of the 9 marked regions (18 before 2.21.0, when the Codex mirror tree went) equals what the template renders. A hand edit inside a region is therefore a red the suite reports, not a divergence someone notices six releases later.
 - [x] AC-DC-02 - one word changed inside one region of a throwaway copy makes `--check` exit **1** and NAME the file, and the check writes nothing while saying so - a checker that repaired what it reported would be a checker whose green means nothing.
 - [x] AC-DC-03 - a deleted begin marker makes `--check` exit **2** and name the file: a configuration fault is not a drift, and collapsing the two would let a deleted marker read as "nothing to update".
 - [x] AC-DC-04 - `docs/adr/INDEX.md` is measured, not trusted: every `docs/adr/ADR-*.md` has **exactly one** row, every row's link resolves to the file it names, every row's status text equals that ADR's own `## Status:` line **verbatim**, and no row names an ADR that does not exist. The index claims to be the map over a flat folder; nothing but a check keeps that true. ADR-041 shipped in 1.96.0 with no row at all, and the first draft of 1.97.0 put its amendment in the INDEX row only - an index saying something its source did not.
@@ -1304,19 +1309,19 @@ while the kit itself was at **1.97.0**. An entire discovery ran on prose three m
 nothing said a word -- a `SKILL.md` carried no version at all, so there was nothing to compare and
 no place to compare it. Since 2.2.0 the GENERATED orientation block (repo rule 11) opens with
 `<!-- uscha kit: X.Y.Z ... -->`, rendered from `uscha-kit/VERSION` by `tools/gen-skill-blocks.py`;
-`tools/release.py` re-renders all 18 regions in step 2, right after the six surfaces move and
+`tools/release.py` re-renders all 9 regions (18 before 2.21.0) in step 2, right after the six surfaces move and
 before the facts gate, so the marker can never lag the release that shipped it (`AC-RL-03` asserts
 that the pair lands in X); and `doctor` reads the marker out of every install root the installer
 writes to. ADVISORY throughout -- it reports, it never gates, and `doctor`'s exit code is
 unchanged. Measured by T162 through the `.sk-cases.json` sidecar.
 
-- [ ] AC-SK-01 - all **18** rendered regions (nine skills × two trees) carry `uscha kit: X.Y.Z`
+- [ ] AC-SK-01 - all **9** rendered regions (nine skills × one tree; 18 until 2.21.0) carry `uscha kit: X.Y.Z`
   equal to `uscha-kit/VERSION`, and the stamp is RENDERED: both templates under
   `tools/skill-blocks/` carry the `{{version}}` placeholder. Eighteen hand-typed version strings
-  would be exactly the duplication 1.97.0 removed, wearing a new hat.
+  would be exactly the duplication 1.97.0 removed, wearing a new hat. (Eighteen until 2.21.0.)
 - [ ] AC-SK-02 - a `VERSION` that moves and blocks that do not is a **red**: over a throwaway copy
   of the generator's inputs, bumping only `uscha-kit/VERSION` makes `--check` exit **1** naming the
-  drifted regions, and it writes NOTHING while saying so; the plain run then re-stamps all 18 and
+  drifted regions, and it writes NOTHING while saying so; the plain run then re-stamps all 9 and
   `--check` is green again. This is what makes the release wiring necessary rather than tidy.
 - [ ] AC-SK-03 - `doctor` reports `outdated` with **both** versions for a planted install root
   stamped 1.54.0 (`installed`, `kit`, and a human-readable `SKILLS OUTDATED: installed 1.54.0 <
@@ -1569,7 +1574,7 @@ page, not the engine. Measured by T166 through the `.fu-cases.json` sidecar.
   install. Every other line -- `npx` (it reaches the npm registry), `cd`, `pytest`, and the
   `/uscha-*` agent invocations -- is EXCLUDED and listed by name, never silently dropped.
 - [ ] AC-FU-03 - the three routes name skills that exist: every `/uscha-<name>` token in the
-  routes section resolves to `uscha-kit/skills/<name>/SKILL.md`. Navigation over existing
+  routes section resolves to `uscha-kit/.claude/skills/<name>/SKILL.md`. Navigation over existing
   capabilities, never a new mode invented in prose.
 - [ ] AC-FU-04 - the twins agree AND render narrow: both files carry the same number of fenced
   blocks, in the same languages, with byte-identical command lines inside the `bash` fences, and
@@ -1792,7 +1797,7 @@ wiring.
   function defined before it, and no unit is still running at the first bench-cache consumer, the
   serial tail, the teardown or the acceptance emitter; the same walk over a copy with the barrier
   before the teardown removed goes red, and `_harness.sidecar` merges under its lock. The suite's
-  exit code reflects every counted failure: after the final `RESULTADO` and before the `exit`, a
+  exit code reflects every counted failure: after the final `RESULT` and before the `exit`, a
   non-zero `FAIL` raises a zero status; the same walk with that line removed goes red.
 - [ ] AC-PJ-08 - a parallel unit killed with SIGKILL from outside, before it writes its `.done`
   marker, does not stall the throttle: the next `pj_unit` and `pj_collect` return within a bound
@@ -1861,7 +1866,7 @@ mode line, a probe against v2.8.1 and the docs that describe all of it.
   on the shipped harness a plain write after a merge drops the merged keys and two merges keep both.
 - [ ] AC-PD-10 - `tools/release.py` exposes `suite_notes`, which step 4 prints: a complete run
   yields only the suite's `suite mode:` line, an `ACCEPTANCE` that is not n/n or carries
-  `SIN MEDIR` adds a WARNING naming the criteria, a suite that states no mode is flagged, and
+  `UNMEASURED` (or the legacy `SIN MEDIR`) adds a WARNING naming the criteria, a suite that states no mode is flagged, and
   the function never refuses (UNMEASURED is legitimate at X); a copy whose `suite_notes` returns
   nothing goes red. Without the script (an extracted kit) this reads UNMEASURED.
 
@@ -1942,7 +1947,7 @@ the human-act flags and the PR hook) is proposed for 2.11.0 and has no criterion
 - [ ] AC-GI-31 - two repos: an edit in `mobile-app` after its run makes `phase --repo mobile-app`
   exit 1 naming `mobile-app/mod.py` while `backend-api` stays `pr-ready`, and readiness agrees per
   repo (A-F3).
-- [ ] AC-GI-47 - both `uscha-devloop` SKILL.md twins (byte-identical) carry the PR-request
+- [ ] AC-GI-47 - the `uscha-devloop` SKILL.md carries the PR-request
   protocol (gate every repo first; when red, show the missing facts and ask ONE question: QA loop
   first or a DRAFT PR; never a ready-for-review PR while red; pushing a branch is not opening a
   PR), the proactive report of a QA step that could not run, `test-run --repo` as the only way
@@ -2148,7 +2153,7 @@ HOME, with a stub TLC so no case needs Java.
 - [ ] AC-MK-07 - `uscha init` writes `model_check.from_adr`: `ADR-001` on a repo with no ADRs,
   `ADR-008` on one whose last ADR is ADR-007; `doctor` proposes the next free number to a project
   that has ADRs and no key.
-- [ ] AC-MK-08 - both `uscha-adr-refine` SKILL twins and `templates/CLAUDE.md` carry the question
+- [ ] AC-MK-08 - the `uscha-adr-refine` SKILL.md and `templates/CLAUDE.md` carry the question
   and the rule (`model: required`, `not-needed`, `model_check.from_adr`).
 - [ ] AC-MK-09 - a run through an ad-hoc `--tlc-cmd` (not the declared `model_check.tlc_cmd`, not java
   + the pinned jar) is not recorded: under a gate the model still reads "not run" and blocks; the
@@ -2174,7 +2179,7 @@ never copies a rubric -- so the template, and the grader prompt the skill grades
 nowhere the agent could read. `uscha-adr-refine`, `uscha-discovery` and `uscha-devloop` had the same
 kind of reference. Measured by T179 over a real `install --target claude` into an isolated HOME.
 
-- [ ] AC-TP-01 - every `templates/...` path an installed `SKILL.md` names (both skill trees) exists
+- [ ] AC-TP-01 - every `templates/...` path an installed `SKILL.md` names exists
   inside that skill's own folder.
 - [ ] AC-TP-02 - each template a skill carries is byte-identical to the kit's canonical copy under
   `uscha-kit/templates/`, so the copies cannot drift.
@@ -2529,8 +2534,7 @@ changelog, never gated. T186 runs in a sandbox that sets `PYTHONDONTWRITEBYTECOD
   (`~/.cache/uscha/pycache`), not in the engine directory, and the second call compiles nothing; when no
   location is writable the engine still runs, prints the same bytes and compiles on every call (an
   injected failing write binds the importer too).
-- [ ] AC-PF-21 - `qa_ledger.py` is a shim of at most 34 lines; both skill trees carry identical bytes for
-  both files; the impl loads by path and has `build_parser`; `import qa_ledger` returns the impl, so an
+- [ ] AC-PF-21 - `qa_ledger.py` is a shim of at most 34 lines; the impl loads by path and has `build_parser`; `import qa_ledger` returns the impl, so an
   attribute patched through it changes what `main` does.
 - [ ] AC-PF-22 - `doctor` run through a link install (a junction on Windows, a symlink elsewhere) under
   `~/.claude/skills` classifies it as a global install and names the link path, as it did before the move:
@@ -2778,10 +2782,10 @@ never timed (T192).
   the test command, `qa_tools_external`, `slices` (declared and read), `model_check`, `fidelity` and the config
   lines of `doctor`. The v2.20.1 engine refused it in `test-run` / `qa-tools-check` and read it as language en,
   no `review_tiers`, no `slices`. UNMEASURED (the RED half) without the tag in git.
-- [ ] AC-SM-06 - a malformed config keeps each consumer's v2.20.1 posture and message, byte for byte: the test
-  command and `qa_tools_external` refuse with `_load`'s message, `slices` refuses naming the file, `fidelity`
-  exits 2 "unreadable", language / `review_tiers` / `slices` declared / `model_check` swallow it as not
-  declared. UNMEASURED (the byte comparison) without the tag in git.
+- [ ] AC-SM-06 - a malformed config is refused by every consumer of the one reader: the test command,
+  `qa_tools_external`, language, `review_tiers`, `slices` (declared and read), `model_check` and `fidelity` all
+  end in the same refusal (superseded in 2.21.0: in 2.20.2 each kept its own posture and four of them read it as
+  not declared; AC-UX-01 measures the message and the exit code).
 - [ ] AC-SM-07 - a command opens the config once: `doctor` opens `uscha.config.json` one time (six on v2.20.1)
   and `qa-tools-check` at most one, counted with a spy on `open` inside one process.
 - [ ] AC-SM-08 - nothing about the config survives a command in-process: after an edit between two `main()`
@@ -2814,11 +2818,146 @@ never timed (T192).
   asked again, nothing kept outside a scope, and nothing kept while `_NO_MEMO` is raised (the v2.20.1 stamps
   ignored it). The git processes and listings of `readiness`, `dashboard`, `phase`, `check-terminado` and
   `pr-gate` over one fixture equal the v2.20.1 engine's. UNMEASURED (the comparison) without the tag in git.
-- [ ] AC-SM-11 - `_oracle_hash`, a one-line alias of `_sha256_file`, is defined and named nowhere in either
-  engine twin, the twins stay byte-identical, and `lang-compare` still refuses arms whose oracles differ and
+- [ ] AC-SM-11 - `_oracle_hash`, a one-line alias of `_sha256_file`, is defined and named nowhere in the
+  engine, and `lang-compare` still refuses arms whose oracles differ and
   an arm with no oracle (exit 2, same messages).
 - [ ] AC-SM-12 - repo rule 9 in `CLAUDE.md` is a short paragraph that points at the docstring of
   `tools/release.py` for I1-I8 instead of re-narrating them, keeps the two facts the script cannot enforce
   (never amend X after the record; the tag waits for the 6-cell CI run), and that docstring carries each of
   I1-I8, the branch-3 / tag-6 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
   at the `test_runs` fields (AC-SM-09) instead of a frozen number. UNMEASURED outside this repo.
+
+## Config refusals, --json on the read verbs, the top ladder (2.21.0) - closes on green `AC-UX-nn` smoke assertions
+
+Three owner decisions, one block (T198). The RED halves compare with the v2.20.2 engine (the tag, else its
+commit): without git or the reference they read UNMEASURED, never a silent pass.
+
+- [ ] AC-UX-01 - a project config that exists and is not JSON is REFUSED by every consumer, with ONE message and
+  exit 1: language, `review_tiers`, `slices` (declared and read), `model_check`, the `profile` wait threshold,
+  `fidelity`, the test command and `qa_tools_external` each end in `[qa_ledger] <file> corrupto (JSON invalido:
+  <error>, line L column C)`, naming the file and the JSON error, and so do the commands that reach them
+  (`phase`, `converged`, `profile`, `fidelity`, `model-check`, `slice-plan`: exit 1, nothing on stdout; `doctor`
+  is the one exception, AC-UX-20).
+  Each of `profile`, `fidelity`, `model-check` and `slice-plan` refuses on its own, with the preflight of `main`
+  switched off. The v2.20.2 engine read it as the default language, no `review_tiers`, no `slices`, no
+  `model_check`, no threshold, and `fidelity` exited 2 "unreadable".
+- [ ] AC-UX-02 - a MISSING config is not a malformed one: language reads `en`, `review_tiers`, `slices` and
+  `model_check` read as not declared, and `profile`, `fidelity`, `phase` and `converged` print the same stdout,
+  stderr and exit code as the v2.20.2 engine.
+- [ ] AC-UX-03 - `converged --json` prints one JSON document `{repo, verdict (CONVERGED | NOT-CONVERGED),
+  converged, reasons[]}`; the reasons are the ones of the text line, the exit code is the text mode's (0 / 1), and
+  the text output is byte-identical to v2.20.2.
+- [ ] AC-UX-04 - `oscillation --json` prints `{repo, tool, verdict (OSCILLATING | CLEAR | UNMEASURED),
+  oscillating, detail}`, with the exit codes of the text mode (1 / 0 / 2); the text is byte-identical to v2.20.2.
+- [ ] AC-UX-05 - `check-coverage --json` prints `{repo, verdict (OK | BELOW), coverage_pct, threshold}` or, for the
+  two UNMEASURED readings (no report; a report not born of a recorded run), `{repo, verdict: UNMEASURED, reason}`,
+  with the exit codes of the text mode (0 / 1 / 2); the text is byte-identical to v2.20.2.
+- [ ] AC-UX-06 - `model-check --json` prints `{verdict (OK | FAIL | NOT-DECLARED | BLOCKED), from_adr, manifests,
+  adrs, findings[], advisories[]}` for the check, the findings being the lines the text prints, with the exit codes
+  of the text mode; `--run --json` is refused (exit 2: a run records, it is not a read). The text is byte-identical
+  to v2.20.2.
+- [ ] AC-UX-07 - `facts --check FILE... --json` prints `{verdict (OK | DRIFT), files_checked, problems[{file, line,
+  claim, claimed, actual}]}` with the exit code of the text mode (0 / 1); `--json` without `--check`, or with
+  `--write`, is refused (exit 2: deriving and writing are not reads). The text is unchanged.
+- [ ] AC-UX-08 - the verbs that are not readers take no `--json` (`cycle` appends a marker, `review-tier` sets a
+  tier) and `pr-gate`, whose only output is already one JSON document, keeps printing it.
+- [ ] AC-UX-09 - the `top` ladder has four states: `TOP_STATES`, the palette and the row hints of `uscha_top.py`
+  name exactly UNMEASURED, MEASURED_PASS, MEASURED_FAIL and QUARANTINE; `top --json` carries no `traced` or
+  `tagged` count and no obligation outside the four; neither engine file nor either `uscha_top.py` names the
+  removed rungs; the forced fixture and its two golden frames are gone. UNMEASURED (the RED half) without the tag
+  in git.
+- [ ] AC-UX-10 - every message the engine and the shipped scripts print is English: `tests/_spanish_scan.py` (a
+  word list over the printed-string literals and the non-comment lines, docstrings and comments excluded; its
+  limits are in its docstring) finds no Spanish in the engine, `uscha_top.py`, the installer, the hooks,
+  the progress and statusline scripts, the mirador renderer and template, `workbench-doctor.sh`, `tools/release.py`
+  and the harness; the suite's own summary and acceptance emitter lines are English (`RESULT`, `RESULT BASE`,
+  `criteria measured green`, `UNMEASURED`, `RED`); a Spanish message injected into a copy of the engine is flagged;
+  and the one message the human-approved `devloop-entry` golden still pins is allowed only while the golden holds it.
+- [ ] AC-UX-11 - `tools/release.py` reads the English summary lines AND the legacy Spanish ones (`RESULTADO:`,
+  `SIN MEDIR:`) to the same counts and the same unmeasured warning through `suite_counts` / `suite_notes`, a complete
+  run is not warned about, counts without an `ACCEPTANCE` line read as None, the suite emitter prints the shape the
+  parser reads, and the engine's `test-run` parses no printed summary line (it ingests what the run wrote). UNMEASURED
+  without the script (an extracted kit).
+- [ ] AC-UX-12 - RED: the scanner flags the 2.20.2 engine (at least 30 Spanish literals, among them `corrupto`) and
+  its suite emitter lines. UNMEASURED when that commit is not in git.
+
+## Progressive disclosure of the two longest documents (2.21.0) - closes on green `AC-DOC-nn` smoke assertions
+
+- [ ] AC-DOC-01 - the rare-phase sections of the devloop `SKILL.md` (parallel slices, rebuild 5b) live in
+  `references/slices.md` and `references/rebuild-5b.md` beside it: every file `SKILL.md` names exists, and
+  `references/` holds no file `SKILL.md` does not name.
+- [ ] AC-DOC-02 - each moved phase leaves a stub in `SKILL.md` that carries a `WHEN THIS APPLIES:` line (the
+  exact trigger) and a `STOP and READ` instruction naming its reference file, stays short (no more than 24
+  lines), and the reference file still opens with the section it took.
+- [ ] AC-DOC-03 - the installer carries the `references/` folder with the skill: an install into an isolated
+  HOME leaves the two files, byte-identical to the kit's, under the installed `uscha-devloop`.
+- [ ] AC-DOC-04 - the per-ADR sections of `uscha-kit/README.md` live in `uscha-kit/REFERENCE.md` and nowhere
+  else: every `REFERENCE.md#anchor` link the README holds resolves to a heading, the README lists every
+  REFERENCE section, no `##` heading is in both pages, and (in the repo) the page is in the claim-gated list, is
+  not excluded from the npm `files`, and is linked from the root README and `docs/adr/INDEX.md`. UNMEASURED
+  from an extracted kit for the repo-level half.
+
+## doctor reports a malformed config and runs the hooks (2.21.0) - closes on green `AC-UX-nn` smoke assertions
+
+Two owner decisions about the diagnostic tool, one block (T201). The RED halves compare with the base engine
+(commit 1ca9649): without git they read UNMEASURED, never a silent pass; the cases that execute a hook read
+UNMEASURED where no bash is found to run it through.
+
+- [ ] AC-UX-20 - `doctor` is the one command that does not refuse on a project config that is not JSON: it reports
+  the file as a failed check (`<file> invalid`, the JSON error with its line and column, the wording of the refusal),
+  skips only the checks that need the parsed config (project, effective settings, language, model-check and
+  review-tiers advice) and runs every other (Python, git, engine, skills, installed-skill freshness, hooks, QA tools),
+  in text and `--json`, exit 1. Every other command still refuses (exit 1, nothing on stdout). The base engine
+  printed only the refusal and ran no check.
+- [ ] AC-UX-21 - with a healthy config and no registered hook, `doctor` prints, in text and in `--json`, exactly what
+  the base engine prints.
+- [ ] AC-UX-22 - every guard the installer registers (`block-approved-writes.py`, `guard-pr-gate.py`), read from
+  `settings.json` (and the plugin `hooks.json` in a plugin install), is EXECUTED the way the host runs it (`bash -c`,
+  Git Bash on Windows; `sh -c` elsewhere): a healthy install reads `hook <name>: runs (probe exit 0)` for each and
+  exit 0. The base engine never ran a hook.
+- [ ] AC-UX-23 - a registered hook that cannot run is an ERROR, `hook <name>: NOT RUNNABLE`, naming the exit code and
+  the first stderr line, and `doctor` exits 1: a missing interpreter (exit 127) and a command with backslash paths
+  under bash. The base engine read the same install as healthy, exit 0.
+- [ ] AC-UX-24 - a hook that does not answer within the probe timeout (`HOOK_PROBE_TIMEOUT`, 20 s) is NOT RUNNABLE,
+  `timed out`, exit 1: the hook and what it started are killed and `doctor` is back within the timeout, not when
+  the hook would have ended.
+- [ ] AC-UX-25 - the probe is harmless: the payload is a `Read` PreToolUse call on a file inside the probe's cwd, the
+  cwd is a fresh temp directory (not the project) removed afterwards, and doctor runs only a plain
+  `[interpreter] <script>` naming a guard under `~/.claude/hooks` or the kit's `hooks/`: a registered command with
+  a shell operator, with extra arguments (`-c`), with a script elsewhere or a relative path is reported `not
+  probed` and never run, and a registered command that names no guard is never run.
+- [ ] AC-UX-26 - the guards `doctor` probes are exactly the `*.py` files of `uscha-kit/hooks/` (a third hook cannot
+  ship unprobed), and each of them, given the probe payload, exits 0, writes nothing to stdout or stderr and leaves
+  its cwd empty.
+
+## The Codex skills mirror is gone (2.21.0) - closes on green `AC-UX-nn` smoke assertions
+
+`uscha-kit/skills/` was a byte-identical copy of `uscha-kit/.claude/skills/`, kept because the Codex manifest said
+`"skills": "./skills/"`. Codex accepts a plugin component path that starts with `./`, has no `..` component and stays
+under the plugin root, with no ban on dot directories, so the manifest points at the canonical tree and the copy is
+deleted. The installer still stages `skills/` in the plugin directory it writes. Measured by T202 through the
+`.mirror-cases.json` sidecar; `AC-01` is rewritten above.
+
+- [ ] AC-UX-30 - no file is tracked under `uscha-kit/skills/` and the directory does not exist. UNMEASURED without git.
+- [ ] AC-UX-31 - the shipped Codex manifest's `skills` is `./.claude/skills/`, passes the rules Codex applies (starts
+  with `./`, no `..` component, not absolute, resolves under the plugin root), the directory exists and holds the
+  `SKILL.md` of every skill.
+- [ ] AC-UX-32 - `install --target codex` into a temp HOME stages `plugins/uscha/skills/` with every skill, and the
+  staged manifest says `./skills/`, passes the same rules against the staged plugin root, carries the kit version, and
+  equals the shipped manifest in every other field.
+- [ ] AC-UX-33 - `npm pack --dry-run` lists the `SKILL.md` of every skill under `uscha-kit/.claude/skills/` and no path
+  under `uscha-kit/skills/`. UNMEASURED without npm.
+- [ ] AC-UX-34 - `tools/gen-skill-blocks.py` walks exactly one tree (`uscha-kit/.claude/skills`) and `--check` exits 0
+  over the nine regions. UNMEASURED without `tools/`.
+- [ ] AC-UX-35 - the path rules are not vacuous: a path with no `./`, one with a `..` component, an absolute one, a
+  missing directory, one that climbs out of the root, a non-string and an empty value are all rejected, and
+  `./skills/` over a root that holds it is accepted.
+- [ ] AC-UX-40 - in the Claude-plugin layout (kit root with `hooks/` and `.claude/skills/uscha-devloop/`, no
+  `skills/`) `guard-pr-gate.py` locates the engine and allows a ready `gh pr create` when the gate is green: it does
+  not refuse with "engine was not found".
+- [ ] AC-UX-41 - in the staged Codex layout (`hooks/` beside `skills/uscha-devloop/`) the guard still locates the
+  engine and allows the same call.
+- [ ] AC-UX-42 - RED: the guard of commit 65955cc (it looked only at `<root>/skills/`) in the plugin layout refuses
+  every ready-for-review PR with "engine was not found". UNMEASURED without git or that commit.
+- [ ] AC-UX-43 - with the engine in neither tree the guard stays fail-closed ("engine was not found"): the lookup
+  is not vacuous.

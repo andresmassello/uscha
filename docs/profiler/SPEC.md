@@ -197,6 +197,8 @@ total `= W`. So the rows sum exactly to the cycle's wall time.
 - **The threshold `T`** comes from `profile --wait-threshold MIN`, else
   `defaults.profile.wait_threshold_min` in `uscha.config.json`, else 10. It applies only when the
   log is read: changing it re-classifies history and records nothing.
+  A `uscha.config.json` that exists and is not JSON is refused (exit 1, the file and the JSON error), like
+  everywhere since 2.21.0; an absent one reads as 10.
 
 ## 6. The `cycle` command
 

@@ -196,11 +196,11 @@ def _read_refusal(path, what, flag, exc):
         # init --config, and rebuild --baseline).
         hint = " -- run the dev loop first, or pass --ledger" if what == "ledger" else f" -- pass {flag}"
         return SystemExit(f"[qa_ledger] {what} '{path}' not found here{hint}")
-    if isinstance(exc, json.JSONDecodeError):
+    if isinstance(exc, ValueError):       # json.JSONDecodeError, and undecodable bytes (UnicodeDecodeError)
         return SystemExit(
-            f"[qa_ledger] {path} corrupto (JSON invalido: {exc}). Es un artefacto "
-            f"fuente-de-verdad del loop — restauralo desde git "
-            f"(`git checkout -- {path}`) o desde el ultimo backup; no lo edites a mano.")
+            f"[qa_ledger] {path} is corrupt (invalid JSON: {exc}). It is a "
+            f"source-of-truth artifact of the loop — restore it from git "
+            f"(`git checkout -- {path}`) or from the latest backup; do not edit it by hand.")
     return None
 
 
@@ -210,11 +210,11 @@ def _check_integrity(path, data):
         got = _integrity_hash(data)
         if want != got:
             raise SystemExit(
-                f"[qa_ledger] {path} NO pasa el checksum de integridad "
-                f"(esperado {str(want)[:12]}…, calculado {got[:12]}…): fue mutado "
-                f"fuera de qa_ledger o quedo a medio escribir. Restauralo desde git; "
-                f"si la edicion externa fue deliberada y la aceptas, borra el campo "
-                f"'integrity' del JSON (acto humano explicito).")
+                f"[qa_ledger] {path} does NOT pass the integrity checksum "
+                f"(expected {str(want)[:12]}…, computed {got[:12]}…): it was mutated "
+                f"outside qa_ledger or left half-written. Restore it from git; "
+                f"if the external edit was deliberate and you accept it, delete the "
+                f"'integrity' field from the JSON (an explicit human act).")
 
 
 # The ledger path the gates' witness resolves the LIVE config against (beside the ledger, the
@@ -3966,7 +3966,7 @@ def _tiers_cfg_from(frozen_cfg, ledger_path):
         key = ("review-tiers", os.path.realpath(live))
         if _LIVE_DOCS is None or key not in _LIVE_DOCS:
             rt, declared = None, False
-            doc, err = _live_doc(live)
+            doc, err = _live_doc_strict(live)
             if err is None:
                 declared = isinstance(doc, dict) and "review_tiers" in doc
                 rt = doc["review_tiers"] if declared else None
@@ -4882,6 +4882,16 @@ def cmd_snapshot(args):
         print("  " + note)
 
 
+def _coverage_unmeasured(args, why):
+    """check-coverage's exit 2: the same words as text, or as the `reason` of the JSON verdict."""
+    if args.json:
+        print(json.dumps({"repo": args.repo, "verdict": "UNMEASURED", "reason": why},
+                         indent=2, ensure_ascii=False))
+    else:
+        print(f"[qa_ledger] {args.repo}: coverage UNMEASURED -- {why}")
+    sys.exit(2)
+
+
 def cmd_check_coverage(args):
     ledger = _load(args.ledger)
     cfg = _repo_cfg(ledger, args.repo)
@@ -4891,22 +4901,24 @@ def cmd_check_coverage(args):
     cov = _coverage_live(ledger, args.repo, cfg)
     pct = cov["pct"]
     if cov.get("unattested"):
-        print(f"[qa_ledger] {args.repo}: coverage UNMEASURED -- {cov['unattested']}. Only a "
-              f"report born of a recorded test-run counts: run `qa_ledger.py test-run "
-              f"--repo {args.repo}`.")
-        sys.exit(2)
+        why = (f"{cov['unattested']}. Only a report born of a recorded test-run counts: run "
+               f"`qa_ledger.py test-run --repo {args.repo}`.")
+        _coverage_unmeasured(args, why)
     if not cov["report_found"]:
         # No coverage report at all is UNMEASURED, not a below-threshold verdict: on a
         # greenfield repo pct 0.0 + report_found False means no report was ever produced,
         # never that the code was tested and failed. Fail closed (exit 2) -- distinct from
         # exit 1 (a real report that reads below threshold) -- so callers do not confuse
         # "never measured" with "measured and failing".
-        print(f"[qa_ledger] {args.repo}: coverage UNMEASURED -- no coverage report found "
-              f"(looked for {_coverage_report_hint(cfg['type'])}). "
-              f"Run the test command with coverage first to produce a report.")
-        sys.exit(2)
+        _coverage_unmeasured(args, f"no coverage report found "
+                                   f"(looked for {_coverage_report_hint(cfg['type'])}). "
+                                   f"Run the test command with coverage first to produce a report.")
     below = pct < threshold
     state = "BELOW" if below else "OK"
+    if args.json:
+        print(json.dumps({"repo": args.repo, "verdict": state, "coverage_pct": pct,
+                          "threshold": threshold}, indent=2, ensure_ascii=False))
+        sys.exit(1 if below else 0)
     print(f"[qa_ledger] {args.repo}: coverage {pct}% vs threshold {threshold}% -> {state}")
     sys.exit(1 if below else 0)
 
@@ -5142,6 +5154,31 @@ def _live_doc_refusing(path, what="config", flag="--config"):
     return doc
 
 
+class _MalformedConfig(SystemExit):
+    """A project config that exists and is not JSON. A SystemExit with the message `_read_refusal`
+    has always given a refused file, exit 1: `main` lets it through where it turns a bad `language`
+    block into exit 2. `path` names the file (`doctor` titles its failed check with it)."""
+    path = None
+
+
+# set by `main` for the one command that reports a malformed config instead of refusing on it (2.21.0)
+_DOCTOR_BAD_CONFIG = [None]
+
+
+def _live_doc_strict(path):
+    """`_live_doc` for the consumers that used to read a MALFORMED config as 'not declared' (2.21.0):
+    a file that exists and is not JSON is refused here, by every one of them, with the message the
+    refusing consumers already gave (exit 1, the file and the JSON error with its line and column).
+    What is left of `error` is an OSError -- the file is absent or unreadable -- and each consumer
+    keeps its own posture for that."""
+    doc, exc = _live_doc(path)
+    if isinstance(exc, ValueError):
+        refusal = _MalformedConfig(_read_refusal(path, "config", "--config", exc).code)
+        refusal.path = path
+        raise refusal
+    return doc, exc
+
+
 def _live_project_config(config, ledger_path):
     """The LIVE project config to read, or None: `config` in the cwd, then beside the ledger --
     the 1.98.0 `_config_beside_ledger` order. The kit's own REFERENCE uscha.config.json is never
@@ -5189,7 +5226,7 @@ def _live_language(ledger_path):
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is None:
         return out
-    doc, err = _live_doc(live)
+    doc, err = _live_doc_strict(live)
     if err is not None:
         return out
     if not isinstance(doc, dict) or "language" not in doc:
@@ -6706,23 +6743,23 @@ def _derive_phase(ledger, name, node, k, qa_order):
     open_esc = [e for e in ledger.get("escalations", [])
                 if e.get("repo") == name and not e.get("resolved_at")]
     if open_esc:
-        return "escalated", [f"{len(open_esc)} escalacion(es) sin resolver "
-                             f"(la resolucion es un acto humano registrado)"]
+        return "escalated", [f"{len(open_esc)} unresolved escalation(s) "
+                             f"(resolving one is a recorded human act)"]
     spec_open = _open_spec_doubts(ledger, name)
     if spec_open:
         ids = ", ".join(s.get("id", "SD-?") for s in spec_open)
-        return "escalated", [f"spec-doubt abierto ({ids}): la SPEC requiere "
-                             f"revision humana antes de PR"]
+        return "escalated", [f"open spec-doubt ({ids}): the SPEC requires "
+                             f"human review before PR"]
     scr_open = _open_spec_change_requests(ledger, name)
     if scr_open:
         ids = ", ".join(r.get("id", "SCR-?") for r in scr_open)
-        return "escalated", [f"spec-change-request abierto ({ids}): requiere "
-                             f"decision humana y SPEC/ADR amended antes de PR"]
+        return "escalated", [f"open spec-change-request ({ids}): requires "
+                             f"a human decision and an amended SPEC/ADR before PR"]
     prod_open = _open_production_findings(ledger, name, gate_only=True)
     if prod_open:
         ids = ", ".join(p.get("id", "PF-?") for p in prod_open)
-        return "escalated", [f"production finding abierto ({ids}): feedback real "
-                             f"debe entrar al proximo discovery"]
+        return "escalated", [f"open production finding ({ids}): real feedback "
+                             f"must enter the next discovery"]
     # ADR-055/057 (2.10.0): the test evidence is re-derived NOW, not read from the verdict stored
     # at snapshot time, and every JUnit report must be born of a recorded test-run that is still
     # current. One function (`_evidence_live`) feeds this gate, the convergence veto and the
@@ -6743,7 +6780,7 @@ def _derive_phase(ledger, name, node, k, qa_order):
     if not last_tests.get("report_found"):
         reasons.append("falta evidencia medida de tests")
     elif (last_tests.get("executed", 0) or 0) <= 0 and not tests_red:
-        reasons.append("la evidencia medida no contiene tests ejecutados")
+        reasons.append("the measured evidence contains no executed tests")
     if live.get("attest") is False:
         tests_measured_green = False
         reasons.extend(live["reasons"])
@@ -6766,32 +6803,32 @@ def _derive_phase(ledger, name, node, k, qa_order):
         if _cu["malformed"] or _cu["ledger_errors"] or _cu["append_only"] == "violation":
             _bits = [m["candidate"] for m in _cu["malformed"][:3]]
             if _cu["ledger_errors"]:
-                _bits.append(BEHAVIOR_LEDGER_FILE + " malformado")
+                _bits.append(BEHAVIOR_LEDGER_FILE + " malformed")
             if _cu["append_only"] == "violation":
-                _bits.append(BEHAVIOR_LEDGER_FILE + " editado (append-only)")
-            reasons.append("curation invalida: " + "; ".join(_bits)
-                           + " -- corregir antes de avanzar")
+                _bits.append(BEHAVIOR_LEDGER_FILE + " edited (append-only)")
+            reasons.append("invalid curation: " + "; ".join(_bits)
+                           + " -- fix before advancing")
             conv = False
         elif _cu["unjudged"]:
-            reasons.append("candidata(s) sin veredicto humano: "
+            reasons.append("candidate(s) without a human verdict: "
                            + ", ".join(_cu["unjudged"][:3])
                            + (" (+%d)" % (len(_cu["unjudged"]) - 3)
                               if len(_cu["unjudged"]) > 3 else "")
-                           + " -- INV-CURATION-01: sin juicio no hay promocion")
+                           + " -- INV-CURATION-01: no judgment, no promotion")
             conv = False
     # CANDIDATE-DELTA gate (ADR-013): same invariant, typed storage. Creating the delta IS
     # the opt-in; an uncurated OBS blocks exactly like an unjudged .md candidate did.
     _dl = _delta_state(ledger, name, _cu_cfg.get("path", "."))
     if _dl is not None:
         if _dl["malformed"]:
-            reasons.append("CANDIDATE-DELTA invalido: " + "; ".join(_dl["malformed"][:3])
-                           + " -- corregir antes de avanzar")
+            reasons.append("invalid CANDIDATE-DELTA: " + "; ".join(_dl["malformed"][:3])
+                           + " -- fix before advancing")
             conv = False
         elif _dl["uncurated"]:
-            reasons.append("OBS sin veredicto humano: " + ", ".join(_dl["uncurated"][:3])
+            reasons.append("OBS without a human verdict: " + ", ".join(_dl["uncurated"][:3])
                            + (" (+%d)" % (len(_dl["uncurated"]) - 3)
                               if len(_dl["uncurated"]) > 3 else "")
-                           + " -- INV-CURATION-01: sin juicio no hay promocion")
+                           + " -- INV-CURATION-01: no judgment, no promotion")
             conv = False
     # operability gate (ADR-048). NAMING only: a failing record is already a BLOCKER through
     # _gate_open_and_sev and already vetoes convergence through _converged, so nothing new is
@@ -6831,12 +6868,12 @@ def _derive_phase(ledger, name, node, k, qa_order):
             _head = _hr.stdout.strip()
         _run = _cr_latest(ledger, name, _head) if _head else None
         if not _head:
-            reasons.append("clean-room declarado pero no se pudo resolver HEAD "
-                           "(no se mide, no se aprueba)")
+            reasons.append("clean-room declared but HEAD could not be resolved "
+                           "(not measured, not approved)")
             conv = False
         elif not _run or not _run.get("ok"):
-            reasons.append("falta clean-room verde para %s (evidencia del arbol no "
-                           "certifica el commit)" % _head[:8])
+            reasons.append("no green clean-room for %s (tree evidence does not "
+                           "certify the commit)" % _head[:8])
             conv = False
     # ADR-063: a slice project's gate also needs every declared slice integrated or dropped
     _sg = _slice_gate(ledger, _LAST_LEDGER_PATH)
@@ -6849,18 +6886,18 @@ def _derive_phase(ledger, name, node, k, qa_order):
         reasons.extend("model-check: " + p for p in _mks["problems"][:4])
         conv = False
     if conv and tests_measured_green and not tests_red and blk == 0:
-        evidence = ["ciclo de agente limpio", "tests verdes (medidos)",
-                    "0 BLOCKER/CRITICAL abiertos"]
+        evidence = ["clean agent cycle", "green tests (measured)",
+                    "0 open BLOCKER/CRITICAL"]
         if live.get("contradiction"):
             evidence.append("advisory: " + live["contradiction"])
         if _latest_static_by_tool(node):
-            evidence.insert(1, "static gates registrados sin findings gateados")
+            evidence.insert(1, "static gates recorded with no gated findings")
         return "pr-ready", evidence
     if node["iterations"]:
-        return "qa", reasons or ["pasos de QA registrados, aun sin converger"]
+        return "qa", reasons or ["QA steps recorded, not yet converged"]
     if node.get("snapshots"):
-        return "build", ["snapshots medidos, ningun paso de QA todavia"]
-    return "plan", ["ledger virgen para el repo — nada medido aun"]
+        return "build", ["measured snapshots, no QA step yet"]
+    return "plan", ["virgin ledger for the repo — nothing measured yet"]
 
 
 def _spike_branch(repo_path):
@@ -7307,7 +7344,7 @@ def _mk_blocks(ledger_path=None):
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     lb = fb = None
     if live is not None:
-        doc, err = _live_doc(live)
+        doc, err = _live_doc_strict(live)
         lb = block(doc) if err is None else None
     if ledger_path and os.path.isfile(ledger_path):
         try:
@@ -7534,17 +7571,32 @@ def _mk_status(ledger, ledger_path):
 
 
 def cmd_model_check(args):
-    """ADR-061: check (no Java) or --run (TLC) the project's models."""
+    """ADR-061: check (no Java) or --run (TLC) the project's models. `--json` is the check's verdict;
+    --run runs a model checker and records it, which is not a read, so the two do not combine."""
+    if args.json and args.run:
+        print("[qa_ledger] model-check: --json is the verdict of the check; --run runs TLC and "
+              "records it (drop one of the two).", file=sys.stderr)
+        sys.exit(2)
     root = os.path.realpath(args.root or (os.path.dirname(os.path.abspath(args.ledger))
                                           if args.ledger and os.path.isfile(args.ledger)
                                           else os.getcwd()))
     mc = _mk_config(args.ledger) or {}
     if args.from_adr is None and mc and _mk_block_problems(mc):
+        if args.json:
+            print(json.dumps({"verdict": "BLOCKED", "from_adr": None, "manifests": 0, "adrs": 0,
+                              "findings": _mk_block_problems(mc), "advisories": []},
+                             indent=2, ensure_ascii=False))
+            sys.exit(1)
         for b in _mk_block_problems(mc):
             print("MODEL-CHECK: " + b)
         sys.exit(1)
     from_n = _mk_from_number(args.from_adr or mc.get("from_adr"))
     if from_n is None:
+        if args.json:
+            print(json.dumps({"verdict": "NOT-DECLARED", "from_adr": None, "manifests": 0,
+                              "adrs": 0, "findings": [], "advisories": []},
+                             indent=2, ensure_ascii=False))
+            return 0
         print("MODEL-CHECK: no model_check.from_adr declared (uscha.config.json) and no "
               "--from-adr -- nothing to check. Declare the ADR the rule starts at (ADR-061).")
         return 0
@@ -7560,6 +7612,11 @@ def cmd_model_check(args):
         findings, advisories, checked, required, n_adr = _mk_scan(
             root, from_n, args.suite or mc.get("suite"), acc, strict_names=args.strict_names,
             suite_pattern=args.suite_pattern or mc.get("suite_pattern"))
+        if args.json:
+            print(json.dumps({"verdict": "FAIL" if findings else "OK", "from_adr": from_n,
+                              "manifests": len(checked), "adrs": n_adr, "findings": findings,
+                              "advisories": advisories}, indent=2, ensure_ascii=False))
+            sys.exit(1 if findings else 0)
         for a in advisories:
             print("MODEL-CHECK advisory: " + a)
         for f in findings:
@@ -7702,6 +7759,11 @@ def cmd_converged(args):
     qa_order = ledger["config"].get("defaults", {}).get("qa_tools_order")
     ok, reasons = _converged(node, args.tools_per_cycle, qa_order,
                              _evidence_live(ledger, args.repo))
+    if args.json:
+        print(json.dumps({"repo": args.repo, "verdict": "CONVERGED" if ok else "NOT-CONVERGED",
+                          "converged": bool(ok), "reasons": list(reasons)},
+                         indent=2, ensure_ascii=False))
+        sys.exit(0 if ok else 1)
     if ok:
         print(f"[qa_ledger] {args.repo}: CONVERGED")
     else:
@@ -7725,9 +7787,14 @@ def cmd_oscillation(args):
             if s.get("tool") == args.tool
             and (s.get("fingerprint") or s.get("finding_ids"))]
     if not runs:
-        print(f"[qa_ledger] {args.repo}/{args.tool}: no fingerprints/finding-ids logged "
-              f"-> cannot judge oscillation (ingest-gate records them automatically; "
-              f"pass --fingerprint to log-step)")
+        why = ("no fingerprints/finding-ids logged -> cannot judge oscillation (ingest-gate "
+               "records them automatically; pass --fingerprint to log-step)")
+        if args.json:
+            print(json.dumps({"repo": args.repo, "tool": args.tool, "verdict": "UNMEASURED",
+                              "oscillating": None, "detail": why},
+                             indent=2, ensure_ascii=False))
+        else:
+            print(f"[qa_ledger] {args.repo}/{args.tool}: {why}")
         sys.exit(2)
     osc = False
     detail = ""
@@ -7747,6 +7814,11 @@ def cmd_oscillation(args):
                 osc = True
                 detail = f" (exact fingerprint repeat vs pass N-{back - 1})"
                 break
+    if args.json:
+        print(json.dumps({"repo": args.repo, "tool": args.tool,
+                          "verdict": "OSCILLATING" if osc else "CLEAR", "oscillating": osc,
+                          "detail": detail.strip()}, indent=2, ensure_ascii=False))
+        sys.exit(1 if osc else 0)
     print(f"[qa_ledger] {args.repo}/{args.tool}: "
           f"{'OSCILLATING' + detail if osc else 'no oscillation detected'}")
     sys.exit(1 if osc else 0)
@@ -9992,11 +10064,11 @@ def cmd_fidelity(args):
     # nothing about it (1.69.0 fresh review, resolved 1.98.0).
     cfg_path, cfg_found = _config_beside_ledger(args.config, args.ledger)
     if cfg_found:
-        cfg, exc = _live_doc(cfg_path)
+        cfg, exc = _live_doc_strict(cfg_path)      # malformed: refused, exit 1 (2.21.0: one posture)
         if exc is not None:
-            # a config that cannot be parsed cannot declare gates -- swallowing the error
-            # would DISABLE the INV-ADVISORY-01 refusal on a syntax slip (fresh-review
-            # HIGH, reproduced). Malformation is exit 2, never a silent degrade.
+            # a config that cannot be read cannot declare gates -- swallowing the error
+            # would DISABLE the INV-ADVISORY-01 refusal (fresh-review HIGH, reproduced).
+            # An unreadable file is exit 2, never a silent degrade.
             print("[qa_ledger] fidelity: %s unreadable: %s -- refusing to guess what it "
                   "declares." % (cfg_path, exc), file=sys.stderr)
             sys.exit(2)
@@ -12844,7 +12916,14 @@ def cmd_facts(args):
     The founding fixture (recorded in ADR-012): the site claimed kit 1.65.0 with 32 engine
     subcommands while the repo was at 1.67.0 with 35 -- factual drift, live, in the project
     about factual drift. A claim that CI does not compare against a derived fact will
-    drift; this makes the comparison mechanical and the drift a named red."""
+    drift; this makes the comparison mechanical and the drift a named red.
+
+    `--json` is the verdict of `--check`: the derive and the `--write` are writes, so the flag
+    refuses there (exit 2)."""
+    if args.json and (args.write is not None or not args.check):
+        print("[qa_ledger] facts: --json is the verdict of --check FILE...; deriving and --write "
+              "write files and have no verdict to print.", file=sys.stderr)
+        sys.exit(2)
     facts = _derive_facts()
     if args.write is not None:
         # Until 1.97.0 there was no writer, so every bump was ~25 hand edits across ~13 files and
@@ -12923,6 +13002,14 @@ def cmd_facts(args):
                     continue
                 for m in re.finditer(r'<td class="t">([^<]+)</td>', line):
                     table_names.append(m.group(1).strip())
+        if args.json:
+            print(json.dumps({"verdict": "DRIFT" if problems else "OK",
+                              "files_checked": len(args.check),
+                              "problems": [{"file": path, "line": n, "claim": key,
+                                            "claimed": claimed, "actual": actual}
+                                           for path, n, key, claimed, actual in problems]},
+                             indent=2, ensure_ascii=False))
+            sys.exit(1 if problems else 0)
         if problems:
             print("FACTUAL DRIFT: %d claim(s) disagree with the derived facts"
                   % len(problems))
@@ -13107,8 +13194,8 @@ def cmd_summary(args):
     fty = summary["first_time_yield"]
     if fty["repos_through_qa"]:
         print(f"first-time yield: {fty['pct']}% "
-              f"({fty['repos_first_time']}/{fty['repos_through_qa']} repos limpios al 1er "
-              f"ciclo, sin regresiones ni escalacion — Lean, informativo, no gatea)")
+              f"({fty['repos_first_time']}/{fty['repos_through_qa']} repos clean on the 1st "
+              f"cycle, no regressions or escalation — Lean, informative, does not gate)")
     print(f"aggregate coverage: {a['coverage_pct']}%   "
           f"prod LOC: {a['prod_loc']}   test LOC: {a['test_loc']}   "
           f"tests: {a['test_count']}   tests/kLOC: {a['test_per_kloc']}")
@@ -13333,7 +13420,7 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
     golden_rec = _latest_static_by_tool(node).get("gate:golden-diff")
     golden_missing = bool(defaults.get("golden_required")) and golden_rec is None
     if golden_missing:
-        caps_active.append(("golden requerido: sin golden aprobado", GOLDEN_REQUIRED_CEILING))
+        caps_active.append(("golden required: no approved golden", GOLDEN_REQUIRED_CEILING))
     final, cap_reason = _apply_caps(raw, caps_active)
     return {
         "score": round(final, 1), "raw": round(raw, 1), "status": _band(final),
@@ -13422,21 +13509,21 @@ _MIRADOR_PHASES = [
     ("idea", "Idea", "00"), ("disc", "Discovery", "01"),
     ("spec", "SPEC", "02"), ("adr", "ADR . CONST", "03"),
     ("build", "Build", "04"), ("qa", "QA loop", "05"),
-    ("verify", "Verify", "06"), ("prod", "Produccion", "07"),
+    ("verify", "Verify", "06"), ("prod", "Production", "07"),
 ]
 _MIRADOR_TITLE = {
-    "READY": "Listo para release",
-    "RELEASE CANDIDATE": "Casi listo para release",
-    "IN PROGRESS": "En construccion",
+    "READY": "Ready for release",
+    "RELEASE CANDIDATE": "Almost ready for release",
+    "IN PROGRESS": "Under construction",
     # NOT READY has no fixed title: it is score-aware (see cmd_dashboard, kit 1.41.2).
 }
 # los 7 invariantes de la CONSTITUTION (lista fija: el engine NO lee CONSTITUTION.md
 # por diseno). El status se infiere del gate persistido donde hay mapeo; los que no
 # tienen gate (Seguridad, Dominio) quedan null — nunca se inventan.
-_MIRADOR_INV = ["Seguridad", "Dominio", "Simplicidad", "Reuso", "Golden",
-                "Tests efectivos", "Integridad del gate"]
-_INV_GATE = {"Simplicidad": "simplicity", "Reuso": "waste", "Golden": "golden",
-             "Tests efectivos": "pit-check", "Integridad del gate": "gate-check"}
+_MIRADOR_INV = ["Security", "Domain", "Simplicity", "Reuse", "Golden",
+                "Effective tests", "Gate integrity"]
+_INV_GATE = {"Simplicity": "simplicity", "Reuse": "waste", "Golden": "golden",
+             "Effective tests": "pit-check", "Gate integrity": "gate-check"}
 
 # execution_policy (kit 1.35.0) is routing metadata for the orchestrator/operator:
 # what the methodology is doing in each phase, and which model/effort tier should
@@ -13746,8 +13833,8 @@ def cmd_dashboard(args):
     # kit 1.41.2: NOT READY (band 0-49) is NOT "hasn't started". Above 0 the project HAS
     # started but lacks enough MEASURED evidence -- do not say "no arranca" at e.g. 22.
     if band == "NOT READY":
-        _title = ("Todavia sin evidencia medida" if (score or 0) < 1
-                  else "En construccion -- evidencia insuficiente")
+        _title = ("Still no measured evidence" if (score or 0) < 1
+                  else "Under construction -- insufficient evidence")
     else:
         _title = _MIRADOR_TITLE.get(band)
     readiness = {"score": score, "band": band,
@@ -13849,11 +13936,11 @@ def cmd_dashboard(args):
         bits = [f"{_mx} loop" + ("s" if _mx != 1 else "")]
         _esc = sum(1 for l in loops if l["state"] == "escalated")
         if _esc:
-            bits.append(f"{_esc} escalado" + ("s" if _esc != 1 else ""))
+            bits.append(f"{_esc} escalated")
         if rd.get("advice", {}).get("stalled_repos"):
             bits.append("plateau")
         elif loops and all(l["state"] == "converged" for l in loops):
-            bits.append("convergido")
+            bits.append("converged")
         qa_count = " · ".join(bits)
 
     # phases: esqueleto fijo de 8 nodos; status = proyeccion determinista del readiness
@@ -13905,25 +13992,25 @@ def cmd_dashboard(args):
 
     ev = {}
     if acceptance.get("found"):
-        _l = [f"archivo: {_esc(acceptance.get('file'))}",
-              f"criterios: {acceptance.get('total')} "
-              f"({len(acceptance.get('items') or [])} con ID AC-nn)",
-              f"cerrados por test verde: <span class='g'>"
+        _l = [f"file: {_esc(acceptance.get('file'))}",
+              f"criteria: {acceptance.get('total')} "
+              f"({len(acceptance.get('items') or [])} with an AC-nn ID)",
+              f"closed by a green test: <span class='g'>"
               f"{acceptance.get('measured_done')}</span>"]
         if acceptance.get("untagged"):
-            _l.append(f"<span class='a'>{acceptance['untagged']} sin ID</span> "
-                      f"— no pueden cerrarse medidos")
-        ev["spec"] = {"ey": "acceptance · medido",
-                      "title": "SPEC — criterios de aceptacion",
-                      "desc": "La moneda del engine: un AC-nn cierra solo con un "
-                              "testcase verde que lleva su nombre.",
+            _l.append(f"<span class='a'>{acceptance['untagged']} without an ID</span> "
+                      f"— they cannot close as measured")
+        ev["spec"] = {"ey": "acceptance · measured",
+                      "title": "SPEC — acceptance criteria",
+                      "desc": "The engine's currency: an AC-nn closes only with a "
+                              "green testcase that carries its name.",
                       "pre": "\n".join(_l)}
     if adrs:
         _l = [f"{_esc(a['id'])} — {_esc(a.get('adr_status') or a['status'])} — "
               f"{_esc(a.get('file', ''))}" for a in adrs[:8]]
-        ev["adr"] = {"ey": "decisiones · docs/adr",
-                     "title": f"{len(adrs)} ADR registrados",
-                     "desc": "Cada decision con su archivo fuente.",
+        ev["adr"] = {"ey": "decisions · docs/adr",
+                     "title": f"{len(adrs)} ADRs recorded",
+                     "desc": "Each decision with its source file.",
                      "pre": "\n".join(_l)}
     _l = []
     for name, rnode in ledger.get("repos", {}).items():
@@ -13941,7 +14028,7 @@ def cmd_dashboard(args):
             _tk = "g" if _ok else "r"
             _fr = (t.get("freshness") or {}).get("status", "?")
             _l.append(f"  tests: <span class='{_tk}'>{t.get('passed')}/"
-                      f"{t.get('executed')}</span> · evidencia {_fr}")
+                      f"{t.get('executed')}</span> · evidence {_fr}")
             for r in (t.get("reports") or [])[:3]:
                 _l.append(f"    {_esc(r.get('path'))} ({_fmtd(r.get('mtime'))})")
         if c.get("report_found"):
@@ -13949,16 +14036,16 @@ def cmd_dashboard(args):
             for rp in (c.get("reports") or [])[:3]:
                 _l.append(f"    {_esc(rp)}")
     if _l:
-        ev["build"] = {"ey": "snapshot · medido",
-                       "title": "Build — ultimo snapshot por repo",
-                       "desc": "Lo que el engine midio del arbol: tests, coverage y "
-                               "tamano, con sus reportes y frescura.",
+        ev["build"] = {"ey": "snapshot · measured",
+                       "title": "Build — latest snapshot per repo",
+                       "desc": "What the engine measured of the tree: tests, coverage and "
+                               "size, with their reports and freshness.",
                        "pre": "\n".join(_l)}
     _l = []
     for l in loops:
         if not l.get("iters"):
             continue
-        _l.append(f"{_esc(l['mod'])}: {l['iters']} ciclo(s) · fase {l.get('phase')} "
+        _l.append(f"{_esc(l['mod'])}: {l['iters']} cycle(s) · phase {l.get('phase')} "
                   f"· {l['state']}")
         for c in (l.get("series") or [])[-4:]:
             _tk = "r" if c.get("gated") else "g"
@@ -13966,42 +14053,42 @@ def cmd_dashboard(args):
                       f"· fixed {c['fixed']} · defer {c['deferred']}")
     _gates = rd.get("gates") or []
     if _gates:
-        _l.append(f"gates persistidos: {len(_gates)} "
+        _l.append(f"persisted gates: {len(_gates)} "
                   f"({', '.join(sorted({g.get('tool', '?') for g in _gates})[:6])})")
     if _l:
-        ev["qa"] = {"ey": "loop · medido",
-                    "title": "QA loop — pasadas y gates",
-                    "desc": "El burn-down por ciclo sale de los pasos registrados; "
-                            "los gates, de los reportes ingeridos.",
+        ev["qa"] = {"ey": "loop · measured",
+                    "title": "QA loop — passes and gates",
+                    "desc": "The per-cycle burn-down comes from the recorded steps; "
+                            "the gates, from the ingested reports.",
                     "pre": "\n".join(_l)}
     if snapshots:
         _last = snapshots[-1]
-        _l = [f"ultimo registro: {_fmtd(_last.get('date'))} — "
+        _l = [f"last record: {_fmtd(_last.get('date'))} — "
               f"readiness {_last.get('readiness')}",
-              f"ahora: <span class='{'g' if (score or 0) >= 80 else 'a'}'>"
+              f"now: <span class='{'g' if (score or 0) >= 80 else 'a'}'>"
               f"{score}</span> — {band}"]
         if cap:
             _l.append(f"<span class='r'>cap: {cap}</span>")
-        _l.append(f"historial: {len(snapshots)} registro(s) de `readiness --record`")
-        ev["verify"] = {"ey": "readiness · medido",
-                        "title": "Verify — el numero y su historia",
-                        "desc": "Cada registro es una corrida real de readiness; "
-                                "el time-lapse los reproduce.",
+        _l.append(f"history: {len(snapshots)} record(s) of `readiness --record`")
+        ev["verify"] = {"ey": "readiness · measured",
+                        "title": "Verify — the number and its history",
+                        "desc": "Each record is a real readiness run; "
+                                "the time-lapse replays them.",
                         "pre": "\n".join(_l)}
-    ev["prod"] = {"ey": "gate humano · por diseno",
-                  "title": "Produccion — sin evidencia, a proposito",
-                  "desc": "El metodo se detiene en el PR: mergear y deployar son "
-                          "actos humanos que el ledger no registra.",
-                  "pre": "el agente propone, mide y frena;\n"
-                         "<span class='m'>el humano decide</span>."}
+    ev["prod"] = {"ey": "human gate · by design",
+                  "title": "Production — no evidence, on purpose",
+                  "desc": "The method stops at the PR: merging and deploying are "
+                          "human acts the ledger does not record.",
+                  "pre": "the agent proposes, measures and brakes;\n"
+                         "<span class='m'>the human decides</span>."}
     _di = rd.get("discovery_intake") or {}
     _din = sum(len(_di.get(k) or []) for k in
                ("production_findings", "spec_doubts", "spec_change_requests"))
     if _din:
-        ev["disc"] = {"ey": "intake · abierto",
-                      "title": "Discovery intake — feedback esperando",
-                      "desc": "Hechos post-produccion que deben entrar al proximo "
-                              "ciclo de discovery.",
+        ev["disc"] = {"ey": "intake · open",
+                      "title": "Discovery intake — feedback waiting",
+                      "desc": "Post-production facts that must enter the next "
+                              "discovery cycle.",
                       "pre": "\n".join(
                           f"{k.replace('_', ' ')}: {len(_di.get(k) or [])}"
                           for k in ("production_findings", "spec_doubts",
@@ -14017,24 +14104,24 @@ def cmd_dashboard(args):
                f"</span>\n    {_esc(c.get('report'))}") for c in _cases]
         _reds = any(not c.get("ok") for c in _cases)
         if _st == "measured":
-            _desc = "Cerrado MEDIDO: estos testcases verdes llevan su nombre."
-            _pre = "\n".join(_l) or "cerrado por test verde"
+            _desc = "Closed as MEASURED: these green testcases carry its name."
+            _pre = "\n".join(_l) or "closed by a green test"
         elif _reds:
-            _desc = ("NO cierra: la evidencia roja veta (fail-closed) — un criterio "
-                     "cierra con >=1 testcase verde y 0 rojos.")
-            _pre = "<span class='r'>veto rojo</span>\n" + "\n".join(_l)
+            _desc = ("Does NOT close: the red evidence vetoes (fail-closed) — a criterion "
+                     "closes with >=1 green testcase and 0 red.")
+            _pre = "<span class='r'>red veto</span>\n" + "\n".join(_l)
             if _st == "narrated":
-                _pre += ("\n<span class='a'>ademas esta tildado a mano</span> — "
-                         "el checkbox no anula un rojo.")
+                _pre += ("\n<span class='a'>it is also ticked by hand</span> — "
+                         "the checkbox does not override a red.")
         elif _st == "narrated":
-            _pre = (f"<span class='a'>tildado a mano</span> — ningun testcase "
-                    f"'{_esc(it.get('id'))}_...' lo respalda.\n"
-                    "El checkbox es relato; el test es hecho.")
-            _desc = "Narrado: el humano lo marco, la evidencia no lo confirma."
+            _pre = (f"<span class='a'>ticked by hand</span> — no testcase "
+                    f"'{_esc(it.get('id'))}_...' backs it.\n"
+                    "The checkbox is narrative; the test is fact.")
+            _desc = "Narrated: a human ticked it, the evidence does not confirm it."
         else:
-            _pre = "sin test y sin tilde — criterio abierto."
-            _desc = "Abierto: nada lo respalda todavia."
-        ev[f"ac:{it['id']}"] = {"ey": f"criterio · {_st}",
+            _pre = "no test and no tick — open criterion."
+            _desc = "Open: nothing backs it yet."
+        ev[f"ac:{it['id']}"] = {"ey": f"criterion · {_st}",
                                 "title": f"{it['id']} — {(it.get('text') or '')[:70]}",
                                 "desc": _desc, "pre": _pre}
     out = {
@@ -14100,7 +14187,7 @@ def cmd_dashboard(args):
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return
     head = (f"MIRADOR: readiness {score}/100 — {band}"
-            if score is not None else "MIRADOR: sin readiness medido")
+            if score is not None else "MIRADOR: no measured readiness")
     if cap:
         head += f" (cap: {cap})"
     print(head)
@@ -14111,12 +14198,10 @@ def cmd_dashboard(args):
 
 TOP_SCHEMA = "uscha-top/v0.1"
 
-# `uscha top` state ladder (ADR-032). TRACED and TAGGED are declared here and NEVER emitted
-# in v0.1: no general-project source exists for either (the only "does source name this AC"
-# scan is bench-wired, and JUnit has no "written but unexecuted" case). They keep their names
-# so the renderer can class them gray instead of inventing them into PASS (INV-TOP-02).
-TOP_STATES = ("UNMEASURED", "TRACED", "TAGGED", "MEASURED_PASS", "MEASURED_FAIL",
-              "QUARANTINE")
+# `uscha top` state ladder (ADR-032): the four states `cmd_top` assigns. Two more rungs were declared
+# here until 2.21.0 and never emitted (no general-project source for either); they are gone, not
+# parked -- a rung comes back with the source that can reach it (ADR-035/5).
+TOP_STATES = ("UNMEASURED", "MEASURED_PASS", "MEASURED_FAIL", "QUARANTINE")
 
 
 def _top_dt(iso):
@@ -14956,8 +15041,6 @@ def cmd_top(args):
 
     total = len(obligations)
     done, fail, quar = _n("MEASURED_PASS"), _n("MEASURED_FAIL"), _n("QUARANTINE")
-    # TRACED/TAGGED are declared in TOP_STATES for the renderer and NEVER assigned above
-    # (v0.1 has no source for either), so only UNMEASURED can carry a count here.
     unmeasured = _n("UNMEASURED")
     pct = _top_pct(done, total)
     # INV-TOP-06 (ADR-038): DONE never publishes 100% while the seal is MEASURED broken --
@@ -14984,7 +15067,7 @@ def cmd_top(args):
         # fixed per-kind map above -- in the engine, so the TUI authors no verdict of its own.
         "events_tail": _top_events(ledger),
         "counts": {"measured_pass": done, "measured_fail": fail, "quarantine": quar,
-                   "unmeasured": _n("UNMEASURED"), "traced": 0, "tagged": 0, "total": total},
+                   "unmeasured": _n("UNMEASURED"), "total": total},
         # `sealed` is DERIVED at read time from the ledger plus the tree (ADR-038); it is
         # never stored, so it cannot go stale the way the claim it guards can.
         "terminado": {"done": done, "total": total, "pct": pct, "unmeasured": unmeasured,
@@ -15261,7 +15344,7 @@ def cmd_readiness(args):
     golden_missing_repos = sorted(n for n, r in repos.items()
                                   if r["facts"].get("golden_missing"))
     if golden_missing_repos:
-        caps_active.append((f"golden requerido: sin golden aprobado en "
+        caps_active.append((f"golden required: no approved golden in "
                             f"{', '.join(golden_missing_repos)}",
                             GOLDEN_REQUIRED_CEILING, "golden_required"))
     final, cap_reason = _apply_caps(raw, caps_active)
@@ -15272,11 +15355,11 @@ def cmd_readiness(args):
             # provenance is three-way for the golden cap: profile-origin vs explicit config
             profile = defaults.get("risk_profile")
             from_profile = "golden_required" in (defaults.get("_risk_profile_keys") or [])
-            cap_source = (f"requerimiento (perfil {profile})"
-                          if (from_profile and profile) else "requerimiento (config)")
+            cap_source = (f"requirement (profile {profile})"
+                          if (from_profile and profile) else "requirement (config)")
         else:
-            cap_source = ("requerimiento (config)" if cap_key in declared_caps
-                          else "default del kit")
+            cap_source = ("requirement (config)" if cap_key in declared_caps
+                          else "kit default")
 
     # plateau / stop-signal (ADVISORY: recomienda, jamas gatea)
     qa_order = defaults.get("qa_tools_order")
@@ -15438,10 +15521,10 @@ def cmd_readiness(args):
     if acc_traceable and total and not measured_closed and stale_reports:
         # 2.10.0 (ADR-055): every report was discarded (stale or unattested) -- 0% would read as
         # a measured verdict; nothing was measured
-        print(f"  acceptance medido: UNMEASURED (0/{total} measured — every JUnit report was "
+        print(f"  acceptance measured: UNMEASURED (0/{total} measured — every JUnit report was "
               f"discarded as stale or not born from a recorded test-run; does not gate)")
     elif acc_traceable and total:
-        print(f"  acceptance medido: {out['acceptance']['measured_pct']}% "
+        print(f"  acceptance measured: {out['acceptance']['measured_pct']}% "
               f"({len(measured_closed)}/{total} criteria closed by a green test "
               f"— measured, does not gate)")
     if not acc_found:
@@ -15661,9 +15744,9 @@ def cmd_readiness(args):
     for d in dims:
         print(f"  {d:13s} {weights[d]:3d} | {dims[d]:.2f} | "
               f"{out['dimensions'][d]['contribution']:5.1f}")
-    acc_str = (f"medida {len(measured_closed)}/{total}" if acc_traceable
-               else "sin trazar")
-    thr_src = ("declarado" if "coverage_threshold" in defaults else "default del kit")
+    acc_str = (f"measured {len(measured_closed)}/{total}" if acc_traceable
+               else "untraced")
+    thr_src = ("declared" if "coverage_threshold" in defaults else "kit default")
     print(f"--- acceptance: {done}/{total} tasks ({acc_str})   "
           f"coverage: {round(agg_cov_pct,1)}% (thr {threshold}, {thr_src})   "
           f"gated open: {total_open}   converged: {sum(conv_flags)}/{len(conv_flags)}")
@@ -16167,27 +16250,27 @@ def _simplicity_flags(m, b):
     f = []
     if m["max_nesting"] > b["max_nesting_depth"]:
         f.append(f"max_nesting (indentation proxy) {m['max_nesting']} > "
-                 f"{b['max_nesting_depth']} — aplanar: guard clauses / extraer función "
+                 f"{b['max_nesting_depth']} — flatten: guard clauses / extract a function "
                  f"(CWE-1124). Proxy: {_NESTING_PROXY_NOTE}")
     if m["new_abstractions"] > b["max_new_abstractions"]:
-        f.append(f"{m['new_abstractions']} tipos/capas nuevos > "
-                 f"{b['max_new_abstractions']} — ¿todos pedidos? "
-                 f"(YAGNI / generalidad especulativa)")
+        f.append(f"{m['new_abstractions']} new types/layers > "
+                 f"{b['max_new_abstractions']} — were all of them asked for? "
+                 f"(YAGNI / speculative generality)")
     if m["abstraction_density"] > b["max_abstraction_density"]:
-        f.append(f"densidad {m['abstraction_density']}/100 LOC > "
-                 f"{b['max_abstraction_density']} — mucha abstracción por línea útil")
+        f.append(f"density {m['abstraction_density']}/100 LOC > "
+                 f"{b['max_abstraction_density']} — too much abstraction per useful line")
     if m["lines_added"] > b["max_lines_added"]:
-        f.append(f"+{m['lines_added']} líneas > {b['max_lines_added']} — "
-                 f"¿el cambio es más chico que esto?")
+        f.append(f"+{m['lines_added']} lines > {b['max_lines_added']} — "
+                 f"could the change be smaller than this?")
     if m["net_lines"] > b["max_net_lines"]:
-        f.append(f"crecimiento neto +{m['net_lines']} > {b['max_net_lines']} — "
-                 f"restar antes de sumar")
+        f.append(f"net growth +{m['net_lines']} > {b['max_net_lines']} — "
+                 f"subtract before adding")
     if m["max_hunk_added"] > b["max_hunk_added"]:
-        f.append(f"hunk de +{m['max_hunk_added']} > {b['max_hunk_added']} — "
-                 f"un bloque gigante; partir en piezas legibles")
+        f.append(f"hunk of +{m['max_hunk_added']} > {b['max_hunk_added']} — "
+                 f"one giant block; split it into readable pieces")
     if m["files_changed"] > b["max_files_changed"]:
-        f.append(f"{m['files_changed']} archivos > {b['max_files_changed']} — "
-                 f"cambio disperso; ¿una sola responsabilidad?")
+        f.append(f"{m['files_changed']} files > {b['max_files_changed']} — "
+                 f"scattered change; a single responsibility?")
     return f
 
 
@@ -16520,12 +16603,12 @@ def _waste_score(m, b):
 def _waste_flags(m, b):
     flags = []
     for ex in m["examples_vs_repo"]:
-        flags.append(f"bloque de {b['window_size']}+ lineas ya existe en "
-                     f"{ex['clone_of']} (agregado en {ex['added_in']}) — reusar, "
-                     f"no reimplementar (DRY / CWE-1041)")
+        flags.append(f"a block of {b['window_size']}+ lines already exists in "
+                     f"{ex['clone_of']} (added in {ex['added_in']}) — reuse it, "
+                     f"do not reimplement (DRY / CWE-1041)")
     if m["dup_windows_internal"]:
-        flags.append(f"{m['dup_windows_internal']} ventana(s) de {b['window_size']}+ "
-                     f"lineas duplicadas DENTRO del cambio — extraer un helper")
+        flags.append(f"{m['dup_windows_internal']} window(s) of {b['window_size']}+ "
+                     f"lines duplicated INSIDE the change — extract a helper")
     return flags
 
 
@@ -16612,16 +16695,16 @@ def cmd_pit_check(args):
     print(f"  mutants {m['total']} · killed {m['killed']} · "
           f"survived {m['survived']} · uncovered {m['no_coverage']}")
     if m.get("excluded"):
-        print(f"  ({m['excluded']} excluidos NON_VIABLE/RUN_ERROR — fuera del score, como PIT)")
+        print(f"  ({m['excluded']} excluded NON_VIABLE/RUN_ERROR — outside the score, like PIT)")
     if hotspots:
         print("--- hotspots (more surviving mutants = weaker tests there) ---")
         for f, c in hotspots:
-            print(f"  ! {f}: {c['survived']} sobreviven, {c['no_coverage']} sin cubrir")
+            print(f"  ! {f}: {c['survived']} survive, {c['no_coverage']} uncovered")
     else:
         print("  no survivors — the tests catch the mutations")
     if m["no_coverage"]:
-        print(f"  nota: {m['no_coverage']} mutante(s) sin NINGÚN test "
-              f"(coverage-gap, distinto de assertion-gap)")
+        print(f"  note: {m['no_coverage']} mutant(s) with NO test at all "
+              f"(coverage-gap, different from assertion-gap)")
     sys.exit(0 if passed else 1)
 
 
@@ -16656,7 +16739,7 @@ _GC_CONFIG = re.compile(
 # castigar escribir tests. Solo se escanean lineas AGREGADAS: sacar un secreto
 # del codigo es bueno y no debe frenar el diff que lo saca.
 _GC_SECRETS_HARD = [
-    ("clave privada PEM", re.compile(
+    ("PEM private key", re.compile(
         r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY")),
     ("AWS access key id", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(
@@ -16877,12 +16960,12 @@ def cmd_gate_check(args):
                     # --repo's scope are not this run's business: their hunks are skipped whole.
                     path = None
                 elif path is not None and p != "/dev/null" and _GC_KEYFILE.search(path):
-                    secrets.append(f"{path}: contenedor de claves agregado/modificado")
+                    secrets.append(f"{path}: key container added/modified")
             elif raw.startswith("Binary files "):
                 # los .p12/.jks binarios no traen +++ — el lado b/ vive en esta linea
                 m = re.search(r" and b/(.+) differ$", raw)
                 if m and _GC_KEYFILE.search(m.group(1)) and _gc_in_scope(m.group(1), scope):
-                    secrets.append(f"{m.group(1)}: contenedor de claves agregado/modificado (binario)")
+                    secrets.append(f"{m.group(1)}: key container added/modified (binary)")
             continue
         if not path:
             continue
@@ -17630,9 +17713,9 @@ def _spec_check_text(text):
     non_ears = [c for c in criteria if not _SC_EARS.search(c)]
     blockers = []
     if not has_outscope:
-        blockers.append("falta sección de alcance/exclusiones (out-of-scope) — sin ella no hay oráculo para 'scoped-but-absent'")
+        blockers.append("missing scope/exclusions (out-of-scope) section — without it there is no oracle for 'scoped-but-absent'")
     if not accept_section or not criteria:
-        blockers.append("sin criterios de aceptación testables (falta sección Acceptance/Criterios o está vacía)")
+        blockers.append("no testable acceptance criteria (the Acceptance/Criteria section is missing or empty)")
     return {
         "has_outscope": has_outscope,
         "n_criteria": len(criteria),
@@ -17652,24 +17735,24 @@ def _acceptance_traceability(path):
     blockers, advisory = [], []
     items, found = _parse_acceptance_items(path)
     if not found:
-        blockers.append(f"acceptance no encontrado: {path}")
+        blockers.append(f"acceptance not found: {path}")
         return blockers, advisory
     if not items:
-        blockers.append("acceptance sin criterios (cero checkboxes)")
+        blockers.append("acceptance has no criteria (zero checkboxes)")
         return blockers, advisory
     ids = [i["id"] for i in items if i["id"]]
     if not ids:
-        blockers.append("cero criterios trazables — cada criterio lleva ID "
-                        "estable: '- [ ] AC-01 — cuando X entonces Y' "
-                        "(o con familia: '- [ ] AC-BC-01 — ...')")
+        blockers.append("zero traceable criteria — each criterion carries a "
+                        "stable ID: '- [ ] AC-01 — when X then Y' "
+                        "(or with a family: '- [ ] AC-BC-01 — ...')")
         return blockers, advisory
     dupes = sorted({x for x in ids if ids.count(x) > 1})
     if dupes:
-        blockers.append(f"IDs duplicados (normalizados): {', '.join(dupes)}")
+        blockers.append(f"duplicate IDs (normalized): {', '.join(dupes)}")
     untagged = sum(1 for i in items if not i["id"])
     if untagged:
-        advisory.append(f"{untagged} criterio(s) sin AC-ID — no podran "
-                        f"cerrar MEDIDO en el readiness")
+        advisory.append(f"{untagged} criterion/criteria without an AC-ID — they cannot "
+                        f"close as MEASURED in readiness")
     return blockers, advisory
 
 
@@ -17728,18 +17811,18 @@ def _rubric_structure(path):
     blockers = []
     items, threshold, found = _parse_rubric(path)
     if not found:
-        return [f"rubrica no encontrada: {path}"]
+        return [f"rubric not found: {path}"]
     positives = [i for i in items if not i["negative"]]
     if not positives:
-        blockers.append("rubrica sin criterios positivos ('- [ ] RB-01 (peso N) — ...')")
+        blockers.append("rubric has no positive criteria ('- [ ] RB-01 (weight N) — ...')")
     ids = [i["id"] for i in items]
     dupes = sorted({x for x in ids if ids.count(x) > 1})
     if dupes:
-        blockers.append(f"IDs duplicados (normalizados): {', '.join(dupes)}")
+        blockers.append(f"duplicate IDs (normalized): {', '.join(dupes)}")
     if threshold is None:
-        blockers.append("threshold ausente (linea 'threshold: 0.NN')")
+        blockers.append("threshold missing (line 'threshold: 0.NN')")
     elif not 0 < threshold <= 1:
-        blockers.append(f"threshold {threshold} fuera de (0, 1]")
+        blockers.append(f"threshold {threshold} outside (0, 1]")
     return blockers
 
 
@@ -17765,8 +17848,8 @@ def cmd_rubric_ingest(args):
         assert isinstance(criteria, list)
         assert all(isinstance(c, dict) for c in criteria)  # entradas no-dict = contrato roto
     except (OSError, json.JSONDecodeError, KeyError, TypeError, AssertionError) as exc:
-        raise SystemExit(f"[qa_ledger] reporte del grader invalido ({args.report}): {exc} "
-                         f'— contrato: {{"criteria": [{{"id","verdict","evidence","note"}}]}}')
+        raise SystemExit(f"[qa_ledger] invalid grader report ({args.report}): {exc} "
+                         f'— contract: {{"criteria": [{{"id","verdict","evidence","note"}}]}}')
 
     def _rb_norm(raw):
         # mismo normalizado que la rubrica: RB-01 == RB_1 == rb1 (por numero)
@@ -17778,15 +17861,15 @@ def cmd_rubric_ingest(args):
     unknown = [str(c.get("id")) for c in criteria
                if _rb_norm(c.get("id")) not in by_id]
     if unknown:
-        raise SystemExit(f"[qa_ledger] IDs del reporte que no existen en la rubrica: "
-                         f"{', '.join(unknown)} — el grader no inventa criterios.")
+        raise SystemExit(f"[qa_ledger] report IDs that do not exist in the rubric: "
+                         f"{', '.join(unknown)} — the grader does not invent criteria.")
     norm_ids = [_rb_norm(c["id"]) for c in criteria]
     rep_dupes = sorted({x for x in norm_ids if norm_ids.count(x) > 1})
     if rep_dupes:
         # dos veredictos para el mismo criterio = contrato roto (si no, el
         # ultimo pisa al primero en silencio — vector de gaming del grader)
-        raise SystemExit(f"[qa_ledger] IDs duplicados en el reporte (normalizados): "
-                         f"{', '.join(rep_dupes)} — un veredicto por criterio.")
+        raise SystemExit(f"[qa_ledger] duplicate IDs in the report (normalized): "
+                         f"{', '.join(rep_dupes)} — one verdict per criterion.")
 
     verdicts = {_rb_norm(c["id"]): c for c in criteria}
     unsupported = []   # veredictos que afectan el score SIN evidencia -> no puntuan
@@ -17818,8 +17901,8 @@ def cmd_rubric_ingest(args):
     gated = bool(args.gate or rub_cfg.get("gate") is True)
 
     note = (f"score {score:.2f} vs threshold {threshold:.2f} "
-            f"({n_pos - len(failed_pos)}/{n_pos} positivos con evidencia)"
-            + (" [GATE declarado]" if gated else " [advisory]"))
+            f"({n_pos - len(failed_pos)}/{n_pos} positives with evidence)"
+            + (" [GATE declared]" if gated else " [advisory]"))
     failing = (not passed) and gated
     _append_gate_record(ledger, node, args.repo, "rubric:grade", args.iteration,
                         failing, len(failed_pos), note)
@@ -17899,15 +17982,15 @@ def cmd_spec_check(args):
         sys.exit(1 if fail else 0)
 
     label = "" if structural else " (advisory)"
-    print(f"SPEC-QUALITY: {verdict}{label}  ({m['n_criteria']} criterios de aceptación)")
+    print(f"SPEC-QUALITY: {verdict}{label}  ({m['n_criteria']} acceptance criteria)")
     for b in m["blockers"]:
-        print(f"  ! estructura (FACT — bloquea): {b}")
+        print(f"  ! structure (FACT — blocks): {b}")
     for b in acc_block:
-        print(f"  ! trazabilidad (FACT — bloquea): {b}")
+        print(f"  ! traceability (FACT — blocks): {b}")
     for a in acc_adv:
-        print(f"  · trazabilidad (advisory): {a}")
+        print(f"  · traceability (advisory): {a}")
     if m["untestable"]:
-        print(f"  ~ testabilidad ({len(m['untestable'])}): criterios vagos sin métrica —")
+        print(f"  ~ testability ({len(m['untestable'])}): vague criteria with no metric —")
         for c in m["untestable"][:5]:
             print(f"      · {c[:80]}")
     if m["stack_hits"]:
@@ -17999,7 +18082,7 @@ def _load_scrub_rules(root):
         # shape estricta: un typo ('reglas', lista a secas) NO puede degradar
         # a 'cero reglas' en silencio — eso saltearia el scrub sin avisar.
         if not isinstance(spec, dict) or not isinstance(spec.get("rules"), list):
-            raise TypeError('se espera {"rules": [{"pattern": ..., "replace": ...}]}')
+            raise TypeError('expected {"rules": [{"pattern": ..., "replace": ...}]}')
         rules = []
         for r in spec["rules"]:
             rules.append((re.compile(r["pattern"]), r["replace"], r["pattern"]))
@@ -18042,7 +18125,7 @@ def _load_golden_labels(path):
         sys.exit(2)
     fixtures = raw.get("fixtures", raw) if isinstance(raw, dict) else None
     if not isinstance(fixtures, dict):
-        print('[qa_ledger] golden labels invalidos: se espera {"fixtures": {...}}',
+        print('[qa_ledger] invalid golden labels: expected {"fixtures": {...}}',
               file=sys.stderr)
         sys.exit(2)
     out = {}
@@ -18117,7 +18200,7 @@ def cmd_golden_diff(args):
         fixtures.append(fixture)
         if not os.path.exists(app):
             fixture["result"] = "missing_approved"
-            diverged.append((rec, "sin .approved ? fixture nuevo, requiere aprobaci?n humana"))
+            diverged.append((rec, "no approved file -- new fixture, requires human approval"))
             continue
         try:
             with open(rec, "rb") as fr:
@@ -18179,7 +18262,7 @@ def cmd_golden_diff(args):
             expected_diverged += 1
         else:
             fixture["result"] = "diverged"
-            diverged.append((rec, "diff NO aprobado contra .approved"))
+            diverged.append((rec, "diff NOT approved against the approved file"))
 
     unconsumed = sorted(k for k in divergences if k not in consumed_declarations)
     passed = len(diverged) == 0
@@ -18221,7 +18304,7 @@ def cmd_golden_diff(args):
         print(f"  ... and {len(diverged) - 12} more")
     if passed:
         print("  behaviour matches the approved golden byte for byte"
-              + (" (volatiles declarados enmascarados)" if matched_scrubbed else ""))
+              + (" (declared volatiles masked)" if matched_scrubbed else ""))
     else:
         print("  the .approved is field truth: if the diff is right a HUMAN approves it — the agent never touches it")
     sys.exit(0 if passed else 1)
@@ -18276,6 +18359,138 @@ def _doctor_hook_registered(settings_path):
         return None
     blob = json.dumps(cfg.get("hooks", {}).get("PreToolUse", []))
     return next((n for n in HOOK_NAMES if n in blob), None)
+
+
+# --------------------------------------------------------------------------- #
+# the hooks `doctor` EXECUTES (2.21.0)
+# --------------------------------------------------------------------------- #
+# A hook that is registered and cannot run is a guard that is silently off: a Windows command with
+# backslash paths made bash exit 127 and `doctor` still reported the hook as installed, because it
+# read the configuration and never ran the command. It now runs each guard the installer registers,
+# the way the host does (bash -c; sh -c where there is no Git Bash to look for), with a PreToolUse
+# `Read` call, from an empty temp directory, under a timeout. Both guards allow that call without
+# touching anything: block-approved-writes.py lets read-only tools through, and guard-pr-gate.py acts
+# only on a shell command or a forge MCP call. Doctor runs ONLY a plain `[interpreter] <script>` whose
+# script is one of those guards under the directories the installer writes to (~/.claude/hooks, the kit's
+# hooks/): a registered command with a shell operator, extra arguments (`python -c ...`), a script
+# elsewhere or a relative path is reported `not probed` and never run, because a probe is only known to
+# be read-only for the shipped guards. Retyped from install-uscha.py's `hook_runs`, which lives at the
+# kit root and is not installed beside the engine.
+HOOK_PROBE_SCRIPTS = ("block-approved-writes.py", "guard-pr-gate.py")
+HOOK_PROBE_TIMEOUT = 20
+_HOOK_OPERATORS = re.compile(r"[;&|<>`\r\n]|\$\(")
+_PLUGIN_ROOT_VAR = "$" + "{CLAUDE_PLUGIN_ROOT}"
+
+
+def _doctor_probe_payload(cwd):
+    """The PreToolUse call the probe sends: a Read of a file that does not exist, in `cwd`."""
+    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read", "cwd": cwd,
+                       "tool_input": {"file_path": os.path.join(cwd, "uscha-doctor-probe.txt")}})
+
+
+def _doctor_hook_commands(doc):
+    """[(script, command)] for the PreToolUse "*" command hooks of a settings or hooks.json document
+    that name one of the guards, in registration order, each pair once."""
+    hooks = doc.get("hooks", {}) if isinstance(doc, dict) else {}
+    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
+    found = []
+    for group in groups if isinstance(groups, list) else []:
+        items = group.get("hooks", []) if isinstance(group, dict) and group.get("matcher") == "*" else []
+        for item in items if isinstance(items, list) else []:
+            cmd = item.get("command") if isinstance(item, dict) and item.get("type") == "command" else None
+            if not isinstance(cmd, str):
+                continue
+            for name in HOOK_PROBE_SCRIPTS:
+                if ("/" + name in cmd or "\\" + name in cmd) and (name, cmd) not in found:
+                    found.append((name, cmd))
+    return found
+
+
+def _doctor_hook_unprobed(command, name, hook_dirs):
+    """None when `command` is a plain `[interpreter] <script>` naming the guard `name` under one of
+    `hook_dirs`; else why doctor does not run it."""
+    text = command
+    if _HOOK_OPERATORS.search(text):
+        return "the registered command carries a shell operator, so doctor cannot prove the probe is read-only"
+    try:
+        words = _mk_shlex.split(text)
+    except ValueError:
+        words = []
+
+    def key(path):
+        return os.path.normcase(path).replace("\\", "/")
+
+    if not (len(words) in (1, 2) and key(text.rstrip().rstrip("\"'")).endswith("/" + name)
+            and any(key(os.path.join(d, name)) in key(text) for d in hook_dirs)):
+        return ("the registered command is not a plain `[interpreter] <script>` for a guard under "
+                "~/.claude/hooks or the kit's hooks/, and a probe is only known to be read-only for those")
+    return None
+
+
+def _doctor_hook_shell():
+    """The argv prefix that runs a command string the way the host does, or None: Git Bash on Windows
+    (never the WSL launcher in System32), sh elsewhere."""
+    if os.name != "nt":
+        return ["/bin/sh" if os.path.isfile("/bin/sh") else "sh", "-c"]
+    cands = [os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")]
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+        if os.environ.get(var):
+            cands.append(os.path.join(os.environ[var], "Git", "bin", "bash.exe"))
+    if os.environ.get("LOCALAPPDATA"):
+        cands.append(os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Git", "bin", "bash.exe"))
+    git = shutil.which("git")
+    if git:
+        cands.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(git))), "bin", "bash.exe"))
+    found = shutil.which("bash")
+    if found and not {"system32", "windowsapps"} & set(found.lower().replace("\\", "/").split("/")):
+        cands.append(found)
+    bash = next((c for c in cands if c and os.path.isfile(c)), None)
+    return [bash, "-c"] if bash else None
+
+
+def _doctor_probe_hook(shell, command, cwd, env):
+    """None when the hook allowed the probe (exit 0), else why it did not, in ASCII. Output goes to a
+    temp file, not a pipe, and a hook that outlives the timeout is killed with everything it started:
+    with a pipe, a grandchild holding it would keep `doctor` waiting long after the shell was gone."""
+    popen = {"stdin": subprocess.PIPE, "stdout": subprocess.DEVNULL, "cwd": cwd, "env": env}
+    if os.name != "nt":
+        popen["start_new_session"] = True
+    else:
+        command += " "      # an argument with no whitespace is not wrapped by the Windows quoting, and Git Bash
+                            # then loses the closing quote of a command that is one quoted word
+    with tempfile.TemporaryFile() as err:
+        try:
+            proc = subprocess.Popen(shell + [command], stderr=err, **popen)
+        except OSError as exc:
+            return "could not start: %s" % exc
+        try:
+            try:
+                proc.stdin.write(_doctor_probe_payload(cwd).encode("utf-8"))
+                proc.stdin.close()
+            except OSError:
+                pass                        # it exited without reading its input: its exit code says why
+            proc.wait(timeout=HOOK_PROBE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            try:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=10)
+                else:
+                    os.killpg(proc.pid, 9)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            proc.wait()
+            return "timed out after %ss" % HOOK_PROBE_TIMEOUT
+        if proc.returncode == 0:
+            return None
+        err.seek(0)
+        first = next((ln.strip() for ln in err.read().decode("utf-8", "replace").splitlines() if ln.strip()), "")
+    return ("exit %d%s" % (proc.returncode, ": " + first[:200] if first else "")).encode(
+        "ascii", "replace").decode("ascii")
 
 
 # --------------------------------------------------------------------------- #
@@ -18417,6 +18632,7 @@ def _profile_ignore_advice(ledger_path):
 
 def cmd_doctor(args):
     checks = []   # (nivel 'ok'|'warn'|'error', titulo, detalle)
+    bad_cfg = _DOCTOR_BAD_CONFIG[0]   # 2.21.0: a config that is not JSON, reported below instead of refused
 
     def ok(t, d=""):
         checks.append(("ok", t, d))
@@ -18452,8 +18668,8 @@ def cmd_doctor(args):
 
     is_plugin = _under(engine_dir, home_plugins)
     is_global = (not is_plugin) and _under(engine_dir, home_skills)
-    mode = ("instalacion como PLUGIN (~/.claude/plugins, 1.24.0)" if is_plugin
-            else "instalacion global (~/.claude/skills)" if is_global
+    mode = ("installed as a PLUGIN (~/.claude/plugins, 1.24.0)" if is_plugin
+            else "global installation (~/.claude/skills)" if is_global
             else "per-project installation")
     # the entry point is qa_ledger.py (a shim over this file since 2.18.3): print what 2.18.2 printed
     ok(f"engine: {os.path.join(engine_dir, 'qa_ledger.py')}", mode)
@@ -18478,12 +18694,12 @@ def cmd_doctor(args):
            ", ".join(USCHA_SKILLS))
     else:
         if missing:
-            err(f"skills faltantes en {skills_root}: {', '.join(missing)}",
+            err(f"missing skills in {skills_root}: {', '.join(missing)}",
                 "install: copy uscha-kit/.claude/skills/* to ~/.claude/skills/ "
                 "(kit README > Installation, option B) - from the uscha-kit-X.Y.Z zip "
                 "or from your checkout of the uscha repo")
         if mismatched:
-            err(f"SKILL.md con frontmatter name distinto al directorio: {', '.join(mismatched)}")
+            err(f"SKILL.md with a frontmatter name different from its directory: {', '.join(mismatched)}")
 
     # --- installed skills vs the kit's VERSION (2.2.0) ----------------------
     # A discovery once ran on prose from 1.54.0 while the kit was 1.97.0, and nothing said so.
@@ -18557,8 +18773,55 @@ def cmd_doctor(args):
              "re-run `uscha install` to write the PreToolUse snippet")
     else:
         warn(f"hook .ps1 registered but no powershell/pwsh on PATH",
-             "instala pwsh, o usa el hook .py (portable) via `uscha install`: "
+             "install pwsh, or use the .py hook (portable) via `uscha install`: "
              "https://learn.microsoft.com/powershell/scripting/install/installing-powershell")
+
+    # --- the registered hooks, EXECUTED (2.21.0) -----------------------------------------------
+    probes = []                               # (script, command, where, run as a plugin hook)
+    for _sp in settings_paths:
+        if os.path.isfile(_sp):
+            try:
+                with open(_sp, "r", encoding="utf-8") as fh:
+                    probes += [(n, c, _sp, False) for n, c in _doctor_hook_commands(json.load(fh))]
+            except (OSError, ValueError):
+                pass
+    _hj = os.path.join(kit_root, "hooks", "hooks.json")
+    if is_plugin and os.path.isfile(_hj):
+        try:
+            with open(_hj, "r", encoding="utf-8") as fh:
+                probes += [(n, c, _hj, True) for n, c in _doctor_hook_commands(json.load(fh))]
+        except (OSError, ValueError):
+            pass
+    if probes:
+        _shell = _doctor_hook_shell()
+        _seen = set()
+        with tempfile.TemporaryDirectory(prefix="uscha-doctor-") as _probe_cwd:
+            for name, command, where, plugin in probes:
+                if (name, command) in _seen:
+                    continue
+                _seen.add((name, command))
+                # a plugin command carries the root variable the host expands; it is substituted here, with
+                # forward slashes, because Git Bash mangles a quoted `${...}` handed to it through argv
+                _root = kit_root.replace("\\", "/")
+                _run = command.replace(_PLUGIN_ROOT_VAR, _root) if plugin else command
+                _skip = _doctor_hook_unprobed(_run, name, hook_dirs)
+                if _skip:
+                    warn("hook %s: not probed" % name,
+                         "%s, so doctor does not run it: %s (%s)" % (_skip, command, where))
+                    continue
+                if _shell is None:
+                    warn("hook %s: not probed" % name,
+                         "no shell found to run it the way the host does (Git Bash on Windows): "
+                         "%s (%s)" % (command, where))
+                    continue
+                _env = dict(os.environ, CLAUDE_PLUGIN_ROOT=kit_root) if plugin else None
+                _why = _doctor_probe_hook(_shell, _run, _probe_cwd, _env)
+                if _why is None:
+                    ok("hook %s: runs (probe exit 0)" % name, "%s (%s)" % (command, where))
+                else:
+                    err("hook %s: NOT RUNNABLE" % name,
+                        "%s -- %s (%s); the guard is registered but dead: re-run `uscha install`"
+                        % (_why, command, where))
 
     # --- proyecto (si hay config aca) ---------------------------------------
     qa_order = ["code-review", "judgment-day", "improve"]   # default del kit
@@ -18575,14 +18838,18 @@ def cmd_doctor(args):
             frozen_cfg = _load(args.ledger).get("config") or {}
         except SystemExit:
             frozen_cfg = None   # reported by the ledger check below
-    try:
-        qa_ext_info = _effective_qa_external(frozen_cfg, args.ledger, config=cfg_path)
-    except SystemExit as exc:
-        qa_ext_info = None
-        warn("qa_tools_external not resolvable", str(exc))
+    qa_ext_info = None
+    if bad_cfg is None:
+        try:
+            qa_ext_info = _effective_qa_external(frozen_cfg, args.ledger, config=cfg_path)
+        except SystemExit as exc:
+            warn("qa_tools_external not resolvable", str(exc))
     if qa_ext_info is not None:
         qa_external = qa_ext_info["value"]
-    if os.path.isfile(cfg_path):
+    if bad_cfg is not None:
+        # every other command refuses on this file; the diagnostic reports it and runs what it can
+        err(f"{bad_cfg.path} invalid", str(bad_cfg.code))
+    elif os.path.isfile(cfg_path):
         try:
             # what="ledger" keeps the wording this call has always had (it was `_load(cfg_path)`)
             cfg = _live_doc_refusing(cfg_path, what="ledger", flag="--ledger")
@@ -18671,11 +18938,11 @@ def cmd_doctor(args):
                 if r.get("type") == "gradle" and (
                         os.path.isfile(os.path.join(r.get("path", "."), "gradlew"))
                         or os.path.isfile(os.path.join(r.get("path", "."), "gradlew.bat"))):
-                    ok(f"toolchain {r['name']} (gradle): gradlew del repo")
+                    ok(f"toolchain {r['name']} (gradle): the repo's gradlew")
                 elif shutil.which(tool):
                     ok(f"toolchain {r['name']} ({r.get('type')}): {tool} on PATH")
                 else:
-                    warn(f"toolchain {r['name']} ({r.get('type')}): {tool} NO esta on PATH",
+                    warn(f"toolchain {r['name']} ({r.get('type')}): {tool} NOT on PATH",
                          f"install: {DOCTOR_FIX.get(tool, 'see the toolchain docs')} "
                          f"(or it may live only in CI)")
             rub_cfg = defaults.get("rubric", {}) if isinstance(defaults.get("rubric"), dict) else {}
@@ -18683,13 +18950,13 @@ def cmd_doctor(args):
                 if os.path.isfile(rub_cfg["file"]):
                     rb_block = _rubric_structure(rub_cfg["file"])
                     if rb_block:
-                        warn(f"rubrica {rub_cfg['file']} con estructura invalida",
+                        warn(f"rubric {rub_cfg['file']} has an invalid structure",
                              "; ".join(rb_block) + " - ver " + _rubric_template_path())
                     else:
-                        ok(f"rubrica declarada: {rub_cfg['file']}"
+                        ok(f"rubric declared: {rub_cfg['file']}"
                            + (" (GATE declared)" if rub_cfg.get("gate") is True else " (advisory)"))
                 else:
-                    warn(f"rubrica declarada pero ausente: {rub_cfg['file']}",
+                    warn(f"rubric declared but absent: {rub_cfg['file']}",
                          "install: create it from " + _rubric_template_path() + " (weighted RB-nn "
                          "criteria + threshold)")
             ledger_path = args.ledger
@@ -18711,9 +18978,10 @@ def cmd_doctor(args):
 
     # --- project language (ADR-064): always printed, advisory, exit code unchanged ----------
     # (an invalid block never gets here: main() refuses it first, exit 2)
-    _lg = _live_language(args.ledger)
-    ok("language: conversation=%s (%s), artifacts=%s (%s)"
-       % (_lg["conversation"] + _lg["artifacts"]))
+    if bad_cfg is None:
+        _lg = _live_language(args.ledger)
+        ok("language: conversation=%s (%s), artifacts=%s (%s)"
+           % (_lg["conversation"] + _lg["artifacts"]))
 
     # --- ledger writers (ADR-065, 2.19.0): advisory, the exit code is unchanged ---------------
     # Engines at 2.18.3 or older take no ledger lock: the save check catches most of what they write,
@@ -18741,9 +19009,9 @@ def cmd_doctor(args):
     missing_qa = [r["tool"] for r in qa_res if r["source"] == "MISSING"]
     if not missing_qa:
         shown = ", ".join("%s (%s)" % (r["tool"], r["source"]) for r in qa_res)
-        ok(f"QA tools del loop resueltas: {shown}")
+        ok(f"loop QA tools resolved: {shown}")
     else:
-        warn(f"QA tools no instaladas: {', '.join(missing_qa)}",
+        warn(f"QA tools not installed: {', '.join(missing_qa)}",
              "install them in your agent's skills root (~/.claude/skills/, ~/.agents/skills/, "
              "... or a project .claude/skills/), enable a plugin that provides them, or "
              "declare them in config.defaults.qa_tools_external if they are harness-provided "
@@ -18752,10 +19020,12 @@ def cmd_doctor(args):
     # --- veredicto ----------------------------------------------------------
     # ADR-061: propose the model-check boundary to a project that has ADRs and declared none
     try:
-        _mkc = _mk_config(getattr(args, "ledger", None))
+        _mkc = None if bad_cfg is not None else _mk_config(getattr(args, "ledger", None))
     except Exception:
         _mkc = None
-    if _mkc and _mk_block_problems(_mkc):
+    if bad_cfg is not None:
+        pass                                   # the config cannot be read: nothing to propose about it
+    elif _mkc and _mk_block_problems(_mkc):
         warn("model_check cannot be read (ADR-061)", "; ".join(_mk_block_problems(_mkc)))
     elif not (_mkc or {}).get("from_adr"):
         _nums = _mk_adr_numbers(os.getcwd())
@@ -18851,11 +19121,11 @@ def _slices_file(ledger_path):
 
 
 def _slices_declared(ledger, ledger_path):
-    """Does the config (live first, then the frozen copy) carry a `slices` key at all? Quiet: an
-    unreadable file is 'not declared' here -- the commands that need the block read it loudly."""
+    """Does the config (live first, then the frozen copy) carry a `slices` key at all? A malformed
+    file is refused like everywhere else; an absent or unreadable one is 'not declared'."""
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is not None:
-        doc, err = _live_doc(live)
+        doc, err = _live_doc_strict(live)
         if err is None and isinstance(doc, dict) and SLICES_KEY in doc:
             return True
     cfg = ledger.get("config") if isinstance(ledger, dict) else None
@@ -18870,9 +19140,9 @@ def _slices_cfg(ledger, ledger_path):
     block, where = None, None
     live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
     if live is not None:
-        doc, err = _live_doc(live)
+        doc, err = _live_doc_strict(live)
         if err is not None:
-            raise _SliceRefusal("%s cannot be read as JSON, so `slices` cannot be read" % live)
+            raise _SliceRefusal("%s cannot be read, so `slices` cannot be read: %s" % (live, err))
         if isinstance(doc, dict) and SLICES_KEY in doc:
             block, where = doc[SLICES_KEY], live
     if where is None:
@@ -19642,6 +19912,7 @@ def build_parser():
     add_ledger(pc)
     pc.add_argument("--repo", required=True)
     pc.add_argument("--threshold", type=float, default=None)
+    pc.add_argument("--json", action="store_true")
     pc.set_defaults(func=cmd_check_coverage)
 
     pl = sub.add_parser("log-step", help="record one QA tool pass")
@@ -19730,6 +20001,8 @@ def build_parser():
                      help="regex a replayed id must match in --suite; {id} is the escaped id")
     pmk.add_argument("--no-record", action="store_true",
                      help="run without recording in the ledger (the repo's CI wrapper)")
+    pmk.add_argument("--json", action="store_true",
+                     help="the verdict of the check as JSON (not with --run)")
     pmk.set_defaults(func=cmd_model_check)
 
     pcd = sub.add_parser("confirm-deferral", help="HUMAN act: confirm the deferral of one "
@@ -19809,12 +20082,14 @@ def build_parser():
     add_ledger(pv)
     pv.add_argument("--repo", required=True)
     pv.add_argument("--tools-per-cycle", type=int, default=3)
+    pv.add_argument("--json", action="store_true")
     pv.set_defaults(func=cmd_converged)
 
     po = sub.add_parser("oscillation", help="advisory oscillation check")
     add_ledger(po)
     po.add_argument("--repo", required=True)
     po.add_argument("--tool", required=True)
+    po.add_argument("--json", action="store_true")
     po.set_defaults(func=cmd_oscillation)
 
     pe = sub.add_parser("escalate", help="record a human-escalation event")
@@ -19848,6 +20123,8 @@ def build_parser():
                      help="files whose recognised claims are REWRITTEN to the derived facts "
                           "(spelled-out claims stay spelled out), then re-checked: exit 1 if "
                           "anything still disagrees")
+    pfa.add_argument("--json", action="store_true",
+                     help="the verdict of --check as JSON (not with the derive or --write)")
     pfa.set_defaults(func=cmd_facts)
 
     prt = sub.add_parser("roundtrip",
@@ -21097,7 +21374,7 @@ def cmd_profile(args):
     d, led = os.path.dirname(led_path), os.path.basename(led_path)
     thr = args.wait_threshold
     if thr is None:
-        doc, err = _live_doc(os.path.join(d, "uscha.config.json"))
+        doc, err = _live_doc_strict(os.path.join(d, "uscha.config.json"))
         try:
             if err is not None:
                 raise err
@@ -21182,6 +21459,12 @@ def _main_run(argv=None):
     _LIVE_DOCS = {}                            # 2.20.2: the config is read once per command
     try:
         _live_language(getattr(args, "ledger", None))
+    except _MalformedConfig as exc:            # 2.21.0: a config that is not JSON refuses, exit 1
+        if args.func is cmd_doctor:            # ... except `doctor`, the diagnostic: it reports it and goes on
+            _DOCTOR_BAD_CONFIG[0] = exc
+        else:
+            _LIVE_DOCS = None
+            raise
     except SystemExit as exc:                  # ADR-064: a bad language block refuses, exit 2
         _LIVE_DOCS = None
         print(exc, file=sys.stderr)
@@ -21215,6 +21498,7 @@ def _main_run(argv=None):
         _GIT_READS = None
         _LIVE_DOCS = None
         _CMD[0] = None
+        _DOCTOR_BAD_CONFIG[0] = None
 
 
 if __name__ == "__main__":
