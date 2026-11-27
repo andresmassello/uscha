@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # qa_ledger.py: entry shim (2.18.3). The engine is _qa_ledger_impl.py -- a script is recompiled on every
 # call, an import is cached as bytecode. Same name and usage text; import qa_ledger returns the impl.
+import time; _T0 = (time.time_ns(), time.perf_counter_ns())   # ADR-067: startup is measured from here
 import os
 import sys
 _d = os.path.dirname(os.path.realpath(__file__))
@@ -27,6 +28,7 @@ if __name__ == "__main__":             # a script run only: a plain import leave
 import _qa_ledger_impl as _impl  # noqa: E402
 if __name__ == "__main__":
     _impl._ENTRY = os.path.abspath(__file__)
+    _impl._START = _T0
     _impl.main()
 else:
     sys.modules[__name__] = _impl

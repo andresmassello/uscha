@@ -1,6 +1,6 @@
 # FIXTURES -- built-in profiler (governed by ADR-067)
 
-> **Status: Proposed. Nothing here is shipped.** These are the scenarios for the RED cases. Each
+> **Status: Accepted (to ship as 2.20.0).** These are the scenarios for the RED cases. Each
 > row feeds one criterion `AC-PROF-nn` from `SPEC.md` §9. The criteria are promoted to
 > `ACCEPTANCE.md` on acceptance. Where a later suite differs from a row, the suite is the authority.
 
@@ -43,7 +43,7 @@ expected engine output and exit code.
 | R-04a | RED | `base-pr`; `USCHA_PROFILE=0 Q log-step ...` | no `.uscha/` (AC-PROF-04) |
 | R-04b | RED | an empty temp dir; `Q spec-check --spec x.md` (exits 2) | no `.uscha/` in that dir, because it holds neither `uscha.config.json` nor the ledger (AC-PROF-04) |
 | R-05 | RED | `base-pr` after one `test-run`; record the ledger's sha256 and `mtime_ns`; `Q phase`, `Q readiness`, `Q converged`, `Q check-terminado` | the ledger's sha256 and `mtime_ns` are unchanged. `QA-LEDGER.json.lock` does not exist if it did not exist before. Four lines were appended (AC-PROF-05) |
-| R-06 | RED | in-process: the suite's git-counting spy (`smoke-engine.sh` ~25976) installed; `mod.main(["readiness", ...])` once with profiling on and once with `USCHA_PROFILE=0` | the spy counts are equal across the two runs. The line's `n.git` equals that count. After each `main()`, the four stdlib attributes are the same objects as before (`is`) (AC-PROF-06) |
+| R-06 | RED | in-process: the suite's git-counting spy (`smoke-engine.sh` ~25976) installed; `mod.main(["readiness", ...])` once with profiling on and once with `USCHA_PROFILE=0` | the spy counts are equal across the two runs. The line's `n.git` equals that count. After each `main()`, the stdlib attributes (including `os.scandir`) are the same objects as before (`is`) (AC-PROF-06) |
 | R-07a | RED | in-process, scripted clock; `mod.main(["log-step", ...])` | every `ns[k]` is a multiple of `STEP`, and `wall_ns − Σ ns ≥ 0`. `startup` is `null`. The same values on a second identical run (AC-PROF-07) |
 | R-07b | RED | in-process, scripted clock; a test-only command body that calls a hooked `_load` which calls `glob.glob` once | `n.walk = 1`, `n.ledger_load = 1`. The `glob` interval is charged to `walk` and NOT also to `ledger_load`: `ns.ledger_load` excludes it (AC-PROF-07) |
 | R-07c | RED | through the shim: `python qa_ledger.py phase ...` | `startup` is non-null and `≥ 0`; no time value is asserted (AC-PROF-07) |
@@ -53,6 +53,9 @@ expected engine output and exit code.
 | R-17b | RED | `Q cycle start "rate limit!"` | exit 2, naming `^[A-Za-z0-9._-]{1,64}$`. Nothing is appended (AC-PROF-17) |
 | R-18 | RED | `Q log-step ... --note "SENTINEL-7f3a"`; `Q escalate ... --note "SENTINEL-9b2c"`; then a human-act command with `--human SENTINEL-HUMAN` | the log bytes contain none of the three sentinels. Each line's keys are exactly the SPEC §3 set (AC-PROF-18) |
 | R-19 | **RED** | `base-pr`; count the lines; `Q dashboard --json`, `Q top --json`, `Q profile --last`, `Q cycle start rate-limit`; then `Q phase --repo backend-api` and `Q pr-gate --cwd .` | the observers add 0 `call` lines, and `cycle` adds exactly 1 `kind: cycle` line. `phase` and `pr-gate` add one `call` line each. Every command's output equals its `USCHA_PROFILE=0` twin (AC-PROF-19) |
+
+| R-19b | RED | the same repo; `Q profile --bogus`, `Q cycle badop`, `Q dashboard --bogus`, `Q top --bogus` | each is refused by argparse and appends nothing (AC-PROF-19) |
+| R-09b | RED | a fresh git repo with NO `.gitignore`: `Q init` (profiling off), commit, then a profiled `Q phase` | `git status --porcelain` is empty, `git add -A` stages nothing, and `.uscha/.gitignore` holds `*`. With that file removed, `doctor` advises once and the tree measurements still do not move (AC-PROF-09) |
 
 ## 2. Cycles (aggregator, pure; AC-PROF-10..13)
 
@@ -85,6 +88,9 @@ with `req=pr-ready` (a reader: it never closes a cycle).
 | O-2 | rotated mid-cycle | `.1` holds `PH(0,1,0)`, `RS(5,1,0)`, `LS(10,1,0)`; the current file holds `LS(20,1,0)`, `CT(30,1,0)` | one cycle `[5, 31]`, read across both files, and not flagged: it begins after the first line of `.1` (AC-PROF-13) |
 | O-3 | start possibly rotated out | `.1` starts at `LS(10,1,0)` (an older generation, now dropped, held the cycle's `RS`); the current file holds `CT(30,1,0)` | the cycle begins at the first line of `.1`, so it is flagged `possibly_truncated`. A cycle that begins later in `.1` (O-2) is not flagged (AC-PROF-13) |
 | O-4 | stable id | O-2's log; rotate again so `.1` holds the current file | the id of the cycle that is still visible is unchanged. Its positional index may change (AC-PROF-13) |
+| O-5 | per-ledger first line | `.1` holds `PH(0,1,0)` for `QA-LEDGER.slice-a.json` first, then `LS(10,1,0)`; the current file holds `CT(30,1,0)` | the default ledger's cycle begins at the first line of `.1` that is ITS OWN, so it is flagged `possibly_truncated` (AC-PROF-13) |
+| O-6 | rotation that cannot happen | the log at 5,242,880 bytes and `.1` a directory; one call | exit 0 and the line is appended to the current file (AC-PROF-13) |
+| T-2 | corrupt values | `t0` = 10**30, a negative `ns` value, a non-integer `n` value, a negative `wall_ns` | four unreadable lines, no traceback, exit 0 (AC-PROF-14) |
 | T-1 | torn lines | valid lines, plus `{"v":1,"kind":"call","t0":17` (torn), `garbage`, and `{"v":2,...}` | `unreadable_lines: 3`, the report completes, exit 0 (AC-PROF-14) |
 
 ## 3. Output (AC-PROF-15, 16)

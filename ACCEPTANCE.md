@@ -2644,3 +2644,64 @@ mtime, falls back to `unchanged` (fail closed) and the NO_REPORT message names t
   delete-and-recreate whose `st_ino` reads 0 (patched) with the old `mtime_ns` restored.
 - [ ] AC-BR-07 - the upgrade flip: a run that exits 1 and rewrites a green report byte-identical makes the gate
   report that run's exit code, where 2.18.3 reads the report green through an older exit-0 run.
+
+## Built-in profiler (ADR-067, 2.20.0) - closes on green `AC-PROF-nn` smoke assertions
+
+The gap: a field `readiness` ran 55 minutes (3,314 s, 137,150 git processes) and nobody could see where the
+time went without an investigation by hand. Every engine call now appends one line to `.uscha/profile.jsonl`
+(time per category with counts; never the ledger, no lock) and `profile` says where a feature cycle's time
+went. The time outside the engine is reported as unattributed, never as "LLM". Measured by T190 over temp git
+repos (`backend-api`), a scripted clock seam in-process, and hand-written log fixtures: no criterion compares
+against a real clock. Concurrent appends on Windows can tear a line (the reader skips and counts it).
+
+- [ ] AC-PROF-01 - one writer call, one reader call and one argparse refusal each append exactly one `call` line
+  with every field of the schema (`cmd: null` for the refusal); the first creates `.uscha/` and the second does
+  not call `mkdir`; the append count per call is exactly 1.
+- [ ] AC-PROF-02 - over commands that exit 0, 1 and 2 (a refusal among them) run on byte-identical fixture copies
+  with `USCHA_PROFILE=0` and with profiling on, stdout, stderr and the exit code are byte-identical, and the
+  ledgers are equal once the clock fields are normalised.
+- [ ] AC-PROF-03 - with `.uscha` a regular file, and with the append raising `OSError`, the command's stdout,
+  stderr and exit code equal the unprofiled run and there is no traceback.
+- [ ] AC-PROF-04 - with `USCHA_PROFILE=0` no `.uscha/` is created, and neither does a call in a directory holding
+  neither `uscha.config.json` nor the ledger.
+- [ ] AC-PROF-05 - `phase`, `readiness` (no `--record`), `converged` and `check-terminado` with profiling on leave
+  the ledger's bytes and `mtime_ns` unchanged and create no `QA-LEDGER.json.lock`.
+- [ ] AC-PROF-06 - a `readiness` run under a git-counting `subprocess.run` spy records `n.git` equal to the spy's
+  count, the spy's count is the same with profiling on and off, and after `main()` the four stdlib attributes
+  (and `os.scandir`) are the same objects as before.
+- [ ] AC-PROF-07 - with a scripted clock each `ns` value is step times the charged intervals, `other` is
+  `wall_ns` minus the sum and never negative, a `glob.glob` inside a hooked `_load` is charged to `walk` only,
+  and `startup` is `null` in-process and non-null through the shim.
+- [ ] AC-PROF-08 - `test-run` on a fixture whose declared command is held on a handshake records `n.tests = 1`
+  with `ns.tests` covering the `_run_declared` interval, and the ledger's run record equals an unprofiled run's.
+- [ ] AC-PROF-09 - on a repo whose `.gitignore` does not list `.uscha/`, the `check-terminado` exit code,
+  `origin.dirty`, the review tree stamp and the fast-path untracked count equal their `USCHA_PROFILE=0` values;
+  with the engine's own `.uscha/.gitignore` removed so the footprint rule is what is measured;
+  `_review_exclusions` names `.uscha/`; in a fresh repo with NO `.gitignore`, after a profiled call
+  `git status --porcelain` is empty and `git add -A` stages nothing (`.uscha/.gitignore` holds `*`); a generated
+  `.gitignore` lists `.uscha/` and an existing one stays byte-identical; `doctor` is quiet while the directory ignores
+  itself, advises once it does not, and its exit code is unchanged.
+- [ ] AC-PROF-10 - the derived cycle rule over rows D-1..D-8 (FIXTURES section 2): basic, repeated seals, never
+  sealed, readers first, `init` reopening, the phase going back, a writer that wrote nothing, and
+  `phase --require pr-ready` not closing a multi-repo cycle.
+- [ ] AC-PROF-11 - markers win, over rows M-1..M-5: span, no end, overlapping starts, unmatched end, a derived
+  cycle cut by a marker.
+- [ ] AC-PROF-12 - over rows C-1..C-5 with exact integers: `W = busy + outside + wait`, `overlap = sum(calls) -
+  busy`, a clock step counted, the threshold from the flag, then the config, then the default.
+- [ ] AC-PROF-13 - rotation: a log at or above 5 MB is renamed to `.1` before the append, `profile` reads `.1`
+  then the current file, a cycle beginning at the first line of `.1` is `possibly_truncated`, and a cycle id is
+  stable across a rotation that keeps it. `possibly_truncated` is judged per ledger (the first line of `.1` of
+  THAT ledger), and a rotation that cannot happen (`.1` is a directory) still appends the line.
+- [ ] AC-PROF-14 - a torn line, a non-JSON line and a line with `v: 2` are skipped and counted as
+  `unreadable_lines: 3`; so are a `t0` of 10**30, a negative or non-integer `ns` or `n` value and a negative
+  `wall_ns` (no traceback); the report completes and exits 0.
+- [ ] AC-PROF-15 - `profile --last` prints the rows and the top 5 subcommands by engine time, `--json` carries the
+  same numbers, and with no log it exits 2 with `no profile data` (`{"status":"no-data"}` with `--json`).
+- [ ] AC-PROF-16 - both `uscha-status/SKILL.md` copies instruct `profile --last --json`, name `no profile data`
+  and carry the amended contract sentence, and are byte-identical.
+- [ ] AC-PROF-17 - `cycle start F` and `cycle end F` each append exactly one `kind: cycle` line and no `call`
+  line, leave the ledger's bytes identical, print one line and exit 0; an invalid `F` exits 2 and writes nothing.
+- [ ] AC-PROF-18 - a `--note` text and a `--human` value leave no trace in the log: only the schema's fields.
+- [ ] AC-PROF-19 - `dashboard --json`, `top --json`, `profile --last` and `cycle start F` append no `call` line
+  (`cycle` only its marker), even when argparse refuses them (`profile --bogus`, `cycle badop`), while `phase`
+  and `pr-gate` each append one.

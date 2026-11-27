@@ -5,9 +5,10 @@ description: >
   where the statusline is not visible (Claude Desktop, Codex, plain terminals, CI
   logs). Reads the same measured facts the statusline reads (ledger["measured"],
   refreshed via uscha_progress.py) and prints a compact block: derived phase, loop
-  odometer, measured acceptance bar, tests, next criterion, roadmap. Read-only:
-  it NEVER runs tests, gates or readiness — it renders persisted evidence or says
-  honestly that there is none. Invoke for "uscha status", "/uscha-status",
+  odometer, measured acceptance bar, tests, next criterion, roadmap, and one line
+  from the profiler. Read-only: it NEVER runs tests, gates or readiness (its one
+  engine read is `profile --last --json`, a read of a local log) — it renders
+  persisted evidence or says honestly that there is none. Invoke for "uscha status", "/uscha-status",
   "como vamos", "where are we", "progreso".
 allowed-tools: Read, Bash, Glob
 ---
@@ -58,7 +59,7 @@ that surface the warning cannot come from the skill itself. The `doctor` seam is
 that still works there — it runs from any kit checkout and reads the installs from outside.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.19.1 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.20.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
@@ -97,8 +98,10 @@ only the method documents, never code, comments or commits. Engine output and ev
 
 ## Contract
 
-- **Read-only over persisted facts.** Never run `readiness`, tests, or gates. The
-  numbers come from what the loop already recorded; if nothing was recorded, SAY SO
+- **Read-only over persisted facts.** Never run `readiness`, tests, or gates;
+  the one engine read allowed is `profile --last --json` (ADR-067), which reads a local log
+  (`.uscha/profile.jsonl`) and nothing else: it is not a test, a gate or `readiness`.
+  The numbers come from what the loop already recorded; if nothing was recorded, SAY SO
   — never measure on the fly, never invent.
 - **Source, in order:**
   1. If `.claude/scripts/uscha_progress.py` exists, run it (fast: it parses JSON +
@@ -160,6 +163,14 @@ declared (`mode: "final"`) and the latest run does not match the current HEAD, a
 **Roundtrip (ADR-009 slice 2):** if the ledger carries a `roundtrip` run, add ONE line:
 `roundtrip: N/M promoted traceable by uscha-spec id (advisory)`. Absent key → no line —
 silence is honest when the loop was never measured.
+
+**Profile (ADR-067):** run `python <kit>/.claude/skills/uscha-devloop/qa_ledger.py profile --last --json`
+(read-only: it reads `.uscha/profile.jsonl` and nothing else) and add ONE line for the latest feature
+cycle, built only from its `cycle.rows` and `cycle.wall_s`:
+`profile: sealed cycle 16m41s -- tests 0s · engine 4s · outside the engine 3s · wait / human 16m34s`.
+Engine is every row except `tests`, `outside`, `wait` and `overlap`, minus the overlap. When the command
+exits 2 or prints `status: no-data`, the line is `profile: no profile data` -- never an invented number.
+`outside the engine` is unattributed time (the LLM, other tools, the human): never call it "LLM".
 
 ## Degradation (honest, specific)
 

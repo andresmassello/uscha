@@ -12,7 +12,7 @@ model: not-needed -- aggregation over an append-only local log; each engine call
 ---
 # ADR-067: A built-in profiler -- every engine call appends one line to a local log, and `profile` says where a feature cycle's time went
 
-## Status: Proposed (for 2.20.0) — decided by the owner on 2026-11-26 (an `adr-refine` interview, eight questions).
+## Status: Accepted (to ship as 2.20.0) — decided by the owner on 2026-11-26 (an `adr-refine` interview, eight questions).
 
 The eight decisions below were confirmed by the owner in the interview. The three follow-up
 questions the first draft raised (observers, the closer, the AC prefix) were answered by the owner
@@ -99,7 +99,8 @@ What the engine can observe today (measured at 613669a):
    - **One JSON line per engine call,** with no lock. The exception is the observers of
      decision 11, which append no call line. It is rotated at 5 MB to `profile.jsonl.1`,
      and one generation is kept.
-   - **Never committed.** The generated `.gitignore` lists `.uscha/`.
+   - **Never committed.** The engine writes `.uscha/.gitignore` containing `*` with the directory, so it
+     ignores itself in any project; the generated `.gitignore` lists `.uscha/` as well.
    - **The ledger is not written by profiling.** A read-only command stays read-only and takes no
      ADR-065 lock.
 
@@ -170,7 +171,7 @@ What the engine can observe today (measured at 613669a):
 - **A separate file, not the ledger.** ADR-065 made every ledger write take an OS lock. Profiling
   through the ledger would make every reader a writer and serialize it.
 - **Stdlib chokepoints instead of 78 edits.** For the duration of one `main()` call the profiler
-  wraps four stdlib attributes (`subprocess.run`, `os.walk`, `glob.glob`, `os.listdir`) and restores
+  wraps five stdlib attributes (`subprocess.run`, `os.walk`, `glob.glob`, `os.listdir`, `os.scandir`) and restores
   them afterwards. It also hooks four engine functions (`_load`, `_save`, `_ledger_lock`,
   `_run_declared`). Per-site wrapping would touch 30 + 48 call sites. SPEC §2 gives the trade-off.
 - **Unattributed, not guessed.** The gap between calls holds the LLM, other tools and the human

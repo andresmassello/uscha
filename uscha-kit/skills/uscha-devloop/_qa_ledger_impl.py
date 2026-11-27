@@ -57,6 +57,8 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py spec-check --spec SPEC.md [--spec ACCEPTANCE.md] [--strict] [--json]
   qa_ledger.py golden-diff [--dir .] [--labels golden-labels.json] [--json]
   qa_ledger.py operability --repo backend-api [--json]   (ADR-048: exit 0 always)
+  qa_ledger.py profile     [--last | --cycle N|ID] [--wait-threshold MIN] [--json]   (ADR-067: read-only)
+  qa_ledger.py cycle       start|end FEATURE      (ADR-067: one marker line in .uscha/profile.jsonl)
 """
 
 import argparse
@@ -79,7 +81,7 @@ import tempfile
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 DEFAULT_LEDGER = "QA-LEDGER.json"
 
@@ -463,6 +465,8 @@ def _is_ledger_footprint(path, ledger_path=None):
     content, not a change. A project whose .gitignore predates 2.19.0 does not list it, so the engine
     keeps it out of every tree measurement itself (ADR-065 decision 7)."""
     name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    if ".uscha" in path.replace("\\", "/").rstrip("/").split("/"):    # ADR-067: the profiler's directory
+        return True
     if _FOOTPRINT_RX.match(name):
         return True
     if ledger_path:
@@ -474,10 +478,12 @@ def _is_ledger_footprint(path, ledger_path=None):
 
 
 def _ledger_footprint_paths(ledger_path):
-    """The lock (always named) and any tmp or recovery file that exists beside a ledger."""
+    """The lock (always named), any tmp or recovery file that exists beside a ledger, and the profiler's
+    log and its one rotated generation (ADR-067, always named)."""
     lp = os.path.abspath(ledger_path)
+    prof = os.path.join(os.path.dirname(lp), ".uscha", "profile.jsonl")      # ADR-067
     return ([lp + ".lock"] + sorted(glob.glob(glob.escape(lp) + ".*.tmp"))
-            + sorted(glob.glob(glob.escape(lp) + ".recovery-*")))
+            + sorted(glob.glob(glob.escape(lp) + ".recovery-*")) + [prof, prof + ".1"])
 
 
 def _file_mode(path):
@@ -18285,6 +18291,26 @@ def _lock_ignore_advice(ledger_path):
             "every tree measurement)")
 
 
+def _profile_ignore_advice(ledger_path):
+    """ADR-067: (title, detail) when `.uscha/` EXISTS beside the ledger, the directory is a git work tree and
+    git says the LOG is not ignored -- it is tracked, or the directory predates its own `.gitignore` (the
+    engine writes `.uscha/.gitignore` on the next profiled call); else None. Same shape as the lock advice."""
+    try:
+        ud = os.path.join(os.path.dirname(os.path.realpath(ledger_path)), ".uscha")
+        if not os.path.isdir(ud):
+            return None
+        r = subprocess.run(["git", "check-ignore", "-q", "--", ".uscha/profile.jsonl"], cwd=os.path.dirname(ud),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    if r.returncode != 1:
+        return None
+    return (".gitignore does not ignore .uscha/ (ADR-067)",
+            "the profiler's log is local state, never evidence: it is tracked (`git rm --cached -r .uscha`) or "
+            "`.uscha/.gitignore` is missing (the next profiled call writes it; or add .uscha/ to your .gitignore; "
+            "`install-uscha init` lists it in a .gitignore it creates; USCHA_PROFILE=0 turns the profiler off)")
+
+
 def cmd_doctor(args):
     checks = []   # (nivel 'ok'|'warn'|'error', titulo, detalle)
 
@@ -18594,6 +18620,9 @@ def cmd_doctor(args):
        ("outdated install(s) that may still write the ledger without it: " + ", ".join(_stale))
        if _stale else "")
     _adv = _lock_ignore_advice(args.ledger)
+    if _adv:
+        warn(*_adv)
+    _adv = _profile_ignore_advice(args.ledger)
     if _adv:
         warn(*_adv)
 
@@ -20336,10 +20365,701 @@ def build_parser():
     pgd.add_argument("--json", action="store_true")
     pgd.set_defaults(func=cmd_golden_diff)
 
+    pprof = sub.add_parser("profile",
+                           help="ADR-067: where a feature cycle's time went -- reads .uscha/profile.jsonl "
+                                "only (read-only). Exit 2 with `no profile data` when there is none")
+    add_ledger(pprof)
+    pg_ = pprof.add_mutually_exclusive_group()
+    pg_.add_argument("--last", action="store_true", help="the most recent cycle")
+    pg_.add_argument("--cycle", default=None, metavar="N|ID", help="one cycle, by index or by stable id")
+    pprof.add_argument("--wait-threshold", type=float, default=None, metavar="MIN",
+                       help="minutes: a gap longer than this is `wait / human` (default "
+                            "defaults.profile.wait_threshold_min, else 10)")
+    pprof.add_argument("--json", action="store_true")
+    pprof.set_defaults(func=cmd_profile)
+
+    pcy = sub.add_parser("cycle",
+                         help="ADR-067: mark a feature cycle -- appends ONE marker line to "
+                              ".uscha/profile.jsonl and never touches the ledger")
+    pcy.add_argument("op", choices=["start", "end"])
+    pcy.add_argument("feature", help="^[A-Za-z0-9._-]{1,64}$")
+    add_ledger(pcy)
+    pcy.set_defaults(func=cmd_cycle)
+
     return p
 
 
+# --------------------------------------------------------------------------- #
+# ADR-067: the built-in profiler. Every engine call appends ONE line to <ledger dir>/.uscha/profile.jsonl
+# (time per category, with counts); `profile` reads the log, `cycle` appends a marker. It never writes the
+# ledger, takes no lock, and a failure of any part of it is swallowed: the command's stdout, stderr and
+# exit code are the ones it would have had with USCHA_PROFILE=0.
+# --------------------------------------------------------------------------- #
+_PROF_CLOCK = (time.time_ns, time.perf_counter_ns)    # (wall, monotonic): the seam a test replaces
+_START = None                    # (time_ns, perf_counter_ns) the shim stamped on its first line
+_PROF_MAX = 5 * 1024 * 1024      # rotate to profile.jsonl.1 at this size (one generation kept)
+_PROF_OBSERVERS = ("dashboard", "top", "profile", "cycle")
+_PROF_COUNTED = ("ledger_load", "ledger_save", "git", "walk", "tests", "tools")
+_PROF_ROWS = ("tests", "tools", "startup", "lock_wait", "ledger_load", "ledger_save", "git", "walk")
+_PROF_ARGS = [None]              # the parsed args of the call being profiled (set by _main_run)
+_PROF_ACTIVE = [False]
+_PROF_BOUND = 4 * 10**18        # a time or a count above this is a corrupt line, not a measurement
+_PROF_SAME = object()
+_PROF_FEATURE_RX = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
+
+
+class _Prof(object):
+    """Exclusive charging: each instant of a call belongs to the innermost active category, so the
+    categories never double-count. `other` is never stored (wall minus the rest, at read time)."""
+
+    def __init__(self, pc):
+        self.pc = pc
+        self.cur = "other"
+        self.mark = 0
+        self.stack = []
+        self.ns = dict((k, 0) for k in _PROF_ROWS)
+        self.n = dict((k, 0) for k in _PROF_COUNTED)
+
+    def enter(self, cat, count=True):
+        if self.cur == cat:                       # nested in the same category: one interval
+            self.stack.append(_PROF_SAME)
+            return
+        now = self.pc()
+        if self.cur != "other":
+            self.ns[self.cur] += now - self.mark
+        self.stack.append(self.cur)
+        self.cur, self.mark = cat, now
+        if count and cat in self.n:
+            self.n[cat] += 1
+
+    def exit(self):
+        prev = self.stack.pop()
+        if prev is _PROF_SAME:
+            return
+        now = self.pc()
+        self.ns[self.cur] += now - self.mark
+        self.cur, self.mark = prev, now
+
+
+def _prof_wrap(p, orig, cat):
+    """`cat` is a category name, or a function of (args, kwargs) naming one."""
+    def wrapper(*a, **k):
+        p.enter(cat(a, k) if callable(cat) else cat)
+        try:
+            return orig(*a, **k)
+        finally:
+            p.exit()
+    return wrapper
+
+
+def _prof_spawn_cat(a, k):
+    argv = a[0] if a else k.get("args")
+    if isinstance(argv, (list, tuple)) and argv:
+        base = os.path.basename(str(argv[0])).lower()
+        if base == "git" or base == "git.exe":
+            return "git"
+    return "tools"
+
+
+class _ProfScandir(object):
+    """os.scandir's iterator, with each step charged to `walk` (the open is charged by the wrapper)."""
+
+    def __init__(self, it, p):
+        self._it, self._p = it, p
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        self._p.enter("walk", False)
+        try:
+            return next(self._it)
+        finally:
+            self._p.exit()
+
+    def __enter__(self):
+        self._it.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._it.__exit__(*exc)
+
+    def close(self):
+        self._it.close()
+
+
+class _ProfLock(object):
+    """The wait for the ledger lock (up to its yield) is `lock_wait`; the body is not."""
+
+    def __init__(self, cm, p):
+        self._cm, self._p = cm, p
+
+    def __enter__(self):
+        self._p.enter("lock_wait")
+        try:
+            return self._cm.__enter__()
+        finally:
+            self._p.exit()
+
+    def __exit__(self, *exc):
+        return self._cm.__exit__(*exc)
+
+
+def _prof_install(p, undo):
+    """Wrap the four stdlib attributes, os.scandir and four engine functions for the length of one
+    main(). `undo` is the CALLER's list: each (owner, name, original) is appended as its wrapper is
+    installed, so a failure half-way still leaves the caller everything it must put back. What is
+    current NOW is what is restored, so a test's own spies keep counting."""
+
+    def put(owner, name, make):
+        orig = owner[name] if isinstance(owner, dict) else getattr(owner, name)
+        if isinstance(owner, dict):
+            owner[name] = make(orig)
+        else:
+            setattr(owner, name, make(orig))
+        undo.append((owner, name, orig))
+    # (the append above runs after the swap; a make() that raises leaves nothing swapped and nothing listed)
+
+    def walk_gen(orig):
+        def wrapper(*a, **k):
+            it = orig(*a, **k)
+            first = True
+            try:
+                while True:
+                    p.enter("walk", first)
+                    first = False
+                    try:
+                        item = next(it)
+                    except StopIteration:
+                        return
+                    finally:
+                        p.exit()
+                    yield item
+            finally:
+                close = getattr(it, "close", None)
+                if close:
+                    close()
+        return wrapper
+
+    def scandir_open(orig):
+        def wrapper(*a, **k):
+            p.enter("walk")
+            try:
+                it = orig(*a, **k)
+            finally:
+                p.exit()
+            return _ProfScandir(it, p)
+        return wrapper
+
+    g = globals()
+    put(subprocess, "run", lambda o: _prof_wrap(p, o, _prof_spawn_cat))
+    put(os, "walk", walk_gen)
+    put(glob, "glob", lambda o: _prof_wrap(p, o, "walk"))
+    put(os, "listdir", lambda o: _prof_wrap(p, o, "walk"))
+    put(os, "scandir", scandir_open)
+    put(g, "_load", lambda o: _prof_wrap(p, o, "ledger_load"))
+    put(g, "_save", lambda o: _prof_wrap(p, o, "ledger_save"))
+    put(g, "_run_declared", lambda o: _prof_wrap(p, o, "tests"))
+    put(g, "_ledger_lock", lambda o: (lambda *a, **k: _ProfLock(o(*a, **k), p)))
+    return undo
+
+
+def _prof_restore(undo):
+    for owner, name, orig in reversed(undo):
+        try:
+            if isinstance(owner, dict):
+                owner[name] = orig
+            else:
+                setattr(owner, name, orig)
+        except Exception:
+            pass
+
+
+def _prof_target(args, cwd0):
+    """(directory, ledger basename or None) the log belongs to: the resolved --ledger (--out for init),
+    else the directory the command started in."""
+    cmd = getattr(args, "cmd", None)
+    led = getattr(args, "out", None) if cmd == "init" else getattr(args, "ledger", None)
+    if isinstance(led, str) and led:
+        path = os.path.abspath(os.path.join(cwd0, led))
+        return os.path.dirname(path), os.path.basename(path)
+    return cwd0, None
+
+
+def _prof_is_project(d, led):
+    return (os.path.exists(os.path.join(d, "uscha.config.json"))
+            or os.path.exists(os.path.join(d, led or DEFAULT_LEDGER)))
+
+
+def _prof_append(path, data):
+    """The ONE low-level write of the profiler: a single os.write on an O_APPEND descriptor."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o666)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+def _prof_record(d, data):
+    """Append one line under <d>/.uscha: one stat of the log, one stat of the self-ignore file, one
+    makedirs only when .uscha is absent (and the file `.uscha/.gitignore` holding `*` with it, so no project
+    .gitignore is ever needed), one rename only when rotating, exactly one append. A rotation that cannot
+    happen (`.1` is not a regular file, the rename fails) is skipped for this call and the line is still
+    appended."""
+    ud = os.path.join(d, ".uscha")
+    path = os.path.join(ud, "profile.jsonl")
+    try:
+        size = os.stat(path).st_size
+    except OSError:
+        size = None
+    if not os.path.isdir(ud):
+        os.makedirs(ud, exist_ok=True)
+    _prof_selfignore(ud)
+    if size is not None and size >= _PROF_MAX:
+        one = path + ".1"
+        try:
+            if not os.path.lexists(one) or os.path.isfile(one):
+                os.replace(path, one)
+        except OSError:
+            pass
+    _prof_append(path, data)
+
+
+def _prof_selfignore(ud):
+    """`.uscha/.gitignore` = `*`: the directory ignores itself (and this file), whatever the project's own
+    .gitignore says. Written when absent; a failure is swallowed like the rest of the profiler."""
+    p = os.path.join(ud, ".gitignore")
+    try:
+        if os.path.exists(p):
+            return
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+        try:
+            os.write(fd, b"*\n")
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def _prof_line(rec):
+    return (json.dumps(rec, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def _prof_finish(p, undo, t0, pc0, cwd0, code, exc, startup, argv0=()):
+    _prof_restore(undo)
+    try:
+        wall_ns = p.pc() - pc0
+        args = _PROF_ARGS[0]
+        cmd = getattr(args, "cmd", None) if args is not None else None
+        if cmd in _PROF_OBSERVERS or (args is None and argv0 and argv0[0] in _PROF_OBSERVERS):
+            return                   # an observer, even one argparse refused
+        d, led = _prof_target(args, cwd0) if args is not None else (cwd0, None)
+        if not _prof_is_project(d, led):
+            return
+        repo = getattr(args, "repo", None) if args is not None else None
+        req = getattr(args, "require", None) if cmd == "phase" else None
+        ns = dict(p.ns)
+        ns["startup"] = startup
+        rec = {"v": 1, "kind": "call", "t0": t0, "wall_ns": wall_ns, "pid": os.getpid(), "cmd": cmd,
+               "req": req if isinstance(req, str) else None,
+               "repo": repo[:200] if isinstance(repo, str) else None,
+               "ledger": led[:200] if led else None, "exit": code, "ns": ns, "n": dict(p.n)}
+        if exc:
+            rec["exc"] = True
+        _prof_record(d, _prof_line(rec))
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        pass                     # profiling never fails or alters the command
+
+
 def main(argv=None):
+    if _PROF_ACTIVE[0] or os.environ.get("USCHA_PROFILE") == "0":
+        return _main_run(argv)
+    p = None
+    undo = []
+    try:
+        wall, pc = _PROF_CLOCK
+        start = globals()["_START"]
+        globals()["_START"] = None
+        t0 = start[0] if start else wall()
+        pc0 = start[1] if start else pc()
+        cwd0 = os.getcwd()
+        argv0 = list(argv) if argv is not None else sys.argv[1:]
+        mine = _Prof(pc)
+        startup = (pc() - pc0) if start else None
+        _PROF_ARGS[0] = None
+        _prof_install(mine, undo)
+        _PROF_ACTIVE[0] = True
+        p = mine
+    except Exception:
+        _prof_restore(undo)
+        _PROF_ACTIVE[0] = False
+        p = None
+    code, exc = 0, False
+    try:
+        return _main_run(argv)
+    except SystemExit as e:
+        code = 0 if e.code is None else (e.code if isinstance(e.code, int) else 1)
+        raise
+    except BaseException:
+        code, exc = 1, True
+        raise
+    finally:
+        if p is not None:
+            _PROF_ACTIVE[0] = False
+            _prof_finish(p, undo, t0, pc0, cwd0, code, exc, startup, argv0)
+            _PROF_ARGS[0] = None
+
+
+# -- cycle: an explicit marker -------------------------------------------------------------------
+def cmd_cycle(args):
+    """`cycle start|end <feature>`: append ONE marker line to the profile log. It never opens the ledger."""
+    if not _PROF_FEATURE_RX.match(args.feature):
+        print("[qa_ledger] cycle: <feature> must match ^[A-Za-z0-9._-]{1,64}$ (got %r) -- nothing recorded"
+              % args.feature, file=sys.stderr)
+        sys.exit(2)
+    if os.environ.get("USCHA_PROFILE") == "0":
+        print("profiling disabled (USCHA_PROFILE=0) -- nothing recorded")
+        return
+    d, led = _prof_target(args, os.getcwd())
+    try:
+        if not _prof_is_project(d, led):
+            raise OSError("%s holds neither uscha.config.json nor %s" % (d, led or DEFAULT_LEDGER))
+        rec = {"v": 1, "kind": "cycle", "op": args.op, "feature": args.feature, "t0": _PROF_CLOCK[0](),
+               "pid": os.getpid(), "ledger": led}
+        _prof_record(d, _prof_line(rec))
+    except (OSError, ValueError, TypeError) as exc:
+        print("[qa_ledger] cycle: cannot append to .uscha/profile.jsonl (%s) -- nothing recorded" % exc,
+              file=sys.stderr)
+        sys.exit(2)
+    print("cycle %s %s recorded (.uscha/profile.jsonl)" % (args.op, args.feature))
+
+
+# -- profile: the reader ---------------------------------------------------------------------------
+def _prof_isint(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _prof_valid(o):
+    if not isinstance(o, dict) or not _prof_isint(o.get("v")) or o["v"] != 1:
+        return False
+    led = o.get("ledger")
+    if led is not None and not isinstance(led, str):
+        return False
+    if o.get("kind") == "call":
+        cmd = o.get("cmd")
+        if not (_prof_isint(o.get("t0")) and 0 <= o["t0"] < _PROF_BOUND and _prof_isint(o.get("wall_ns"))
+                and 0 <= o["wall_ns"] < _PROF_BOUND and _prof_isint(o.get("exit"))
+                and (cmd is None or isinstance(cmd, str))
+                and isinstance(o.get("ns"), dict) and isinstance(o.get("n"), dict)):
+            return False
+        return all((v is None and k == "startup") or (_prof_isint(v) and 0 <= v < _PROF_BOUND)
+                   for k, v in list(o["ns"].items()) + list(o["n"].items()))
+    if o.get("kind") == "cycle":
+        return (o.get("op") in ("start", "end") and isinstance(o.get("feature"), str)
+                and _prof_isint(o.get("t0")) and 0 <= o["t0"] < _PROF_BOUND)
+    return False
+
+
+def _prof_read(d):
+    """(entries in file order, unreadable line count, clock anomalies, first entry of the older generation).
+    An unparsable, torn or foreign-version line is skipped and counted, never fatal."""
+    ents, bad, anomalies, first_older, top = [], 0, 0, {}, None
+    seen = False
+    for gen in (".1", ""):
+        try:
+            with open(os.path.join(d, ".uscha", "profile.jsonl" + gen), "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            continue
+        seen = True
+        for ln in raw.split(b"\n"):
+            if not ln.strip():
+                continue
+            try:
+                o = json.loads(ln.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                bad += 1
+                continue
+            if not _prof_valid(o):
+                bad += 1
+                continue
+            o["_o"] = len(ents)
+            if gen == ".1":
+                first_older.setdefault(o.get("ledger"), o)       # the first line of .1, per ledger
+            if o["kind"] == "call":
+                end = o["t0"] + o["wall_ns"]
+                if top is not None and end < top - 10**9:
+                    anomalies += 1
+                top = end if top is None else max(top, end)
+            ents.append(o)
+    return ents, bad, anomalies, first_older, seen
+
+
+def _prof_is_opener(e):
+    return e["kind"] == "call" and _prof_isint(e["n"].get("ledger_save")) and e["n"]["ledger_save"] > 0
+
+
+def _prof_is_closer(e):
+    return e["kind"] == "call" and e["cmd"] == "check-terminado" and e["exit"] == 0
+
+
+def _prof_cycles(ents, nulls, first_older):
+    """The cycle rule of SPEC section 4, a pure function over one ledger's lines (sorted here by t0, then
+    pid, then file order). Returns (cycles sorted by start, lines between cycles, unmatched ends)."""
+    ents = sorted(ents, key=lambda e: (e["t0"], e.get("pid") if _prof_isint(e.get("pid")) else 0, e["_o"]))
+    cycles, between, unmatched = [], 0, 0
+    span = dc = None
+    dstate, pend = "between", []
+
+    def new(calls):
+        return {"calls": list(calls), "flags": [], "feature": None, "marked": False, "endt": None}
+
+    def done(c, state):
+        c["state"] = state
+        cycles.append(c)
+
+    for e in ents:
+        if e["kind"] == "cycle":
+            if e["op"] == "start":
+                if dstate == "open":
+                    dc["flags"].append("cut_by_marker")
+                    done(dc, "unsealed")
+                elif dstate == "closing":
+                    done(dc, "sealed")
+                    between += len(pend)
+                dstate, pend, dc = "between", [], None
+                if span is not None:
+                    span["flags"].append("closed_by_next_start")
+                    span["endt"] = e["t0"]
+                    done(span, "closed")
+                span = new([])
+                span.update(marked=True, feature=e["feature"], start=e["t0"])
+            elif span is not None and span["feature"] == e["feature"]:
+                span["endt"] = e["t0"]
+                done(span, "closed")
+                span = None
+            else:
+                unmatched += 1
+            continue
+        if span is not None:
+            span["calls"].append(e)
+        elif dstate == "between":
+            if _prof_is_opener(e):
+                dc, dstate = new([e]), "open"
+            else:
+                between += 1
+        elif dstate == "open":
+            if _prof_is_closer(e):
+                dc["calls"].append(e)
+                dstate, pend = "closing", []
+            elif e["cmd"] == "init" and _prof_is_opener(e):
+                done(dc, "unsealed")
+                dc = new([e])
+            else:
+                dc["calls"].append(e)
+        else:
+            if _prof_is_closer(e):
+                dc["calls"] += pend + [e]
+                pend = []
+            elif _prof_is_opener(e):
+                done(dc, "sealed")
+                between += len(pend)
+                dc, dstate, pend = new([e]), "open", []
+            else:
+                pend.append(e)
+    if dstate == "open":
+        done(dc, "open")
+    elif dstate == "closing":
+        done(dc, "sealed")
+        between += len(pend)
+    if span is not None:
+        done(span, "open")
+    for c in cycles:
+        calls = c["calls"]
+        c["S"] = c["start"] if c["marked"] else calls[0]["t0"]
+        ends = [x["t0"] + x["wall_ns"] for x in calls] + ([c["endt"]] if c["endt"] is not None else [])
+        c["E"] = max(ends + [c["S"]])
+        if not c["marked"] and first_older is not None and calls[0] is first_older:
+            c["flags"].append("possibly_truncated")
+    cycles.sort(key=lambda c: c["S"])
+    for x in sorted(nulls, key=lambda e: (e["t0"], e["_o"])):   # ledger-less lines join the cycle holding them
+        home = [c for c in cycles if c["S"] <= x["t0"] <= c["E"]]
+        if home:
+            home[0]["calls"].append(x)
+            home[0]["E"] = max(home[0]["E"], x["t0"] + x["wall_ns"])
+        else:
+            between += 1
+    return cycles, between, unmatched
+
+
+def _prof_stamp(ns):
+    secs, rem = divmod(ns, 10**9)
+    dt = datetime(1970, 1, 1) + timedelta(seconds=secs)
+    return dt.strftime("%Y%m%dT%H%M%S") + ".%03dZ" % (rem // 10**6)
+
+
+def _prof_cycle_math(c, led, index, thr_ns):
+    S, E = c["S"], c["E"]
+    calls = c["calls"]
+    iv = sorted((x["t0"], x["t0"] + x["wall_ns"]) for x in calls)
+    cur, busy, outside, wait = S, 0, 0, 0
+    for a, b in iv:
+        a, b = max(a, S), min(b, E)
+        if a > cur:
+            if a - cur > thr_ns:
+                wait += a - cur
+            else:
+                outside += a - cur
+            cur = a
+        if b > cur:
+            busy += b - cur
+            cur = b
+    if E > cur:
+        if E - cur > thr_ns:
+            wait += E - cur
+        else:
+            outside += E - cur
+    rows = dict((k, 0) for k in _PROF_ROWS)
+    rows["other"] = 0
+    counts = {"calls": len(calls)}
+    for k in _PROF_COUNTED:
+        counts[k] = 0
+    per = {}
+    for x in calls:
+        used = 0
+        mine = {}
+        for k in _PROF_ROWS:
+            v = x["ns"].get(k)
+            v = v if _prof_isint(v) else 0
+            rows[k] += v
+            mine[k] = v
+            used += v
+        mine["other"] = x["wall_ns"] - used
+        rows["other"] += mine["other"]
+        for k in _PROF_COUNTED:
+            v = x["n"].get(k)
+            counts[k] += v if _prof_isint(v) else 0
+        a = per.setdefault(x["cmd"] or "(none)", {"calls": 0, "ns": 0, "max": 0, "cat": dict((k, 0) for k in mine)})
+        a["calls"] += 1
+        a["ns"] += x["wall_ns"]
+        a["max"] = max(a["max"], x["wall_ns"])
+        for k, v in mine.items():
+            a["cat"][k] += v
+    total = sum(x["wall_ns"] for x in calls)
+    rows["overlap"] = total - busy
+    rows["outside"], rows["wait"] = outside, wait
+    order = _PROF_ROWS + ("other",)
+    top = []
+    for name, a in per.items():
+        dom = max(order, key=lambda k: (a["cat"][k], -order.index(k)))
+        top.append({"cmd": name, "calls": a["calls"], "engine_s": a["ns"] / 1e9, "max_s": a["max"] / 1e9,
+                    "dominant": dom})
+    top.sort(key=lambda t: (-t["engine_s"], t["cmd"]))
+    return {"id": "%s@%s" % (led, _prof_stamp(S)), "index": index, "ledger": led, "feature": c["feature"],
+            "state": c["state"], "flags": list(c["flags"]), "wall_s": (E - S) / 1e9, "wall_ns": E - S,
+            "start_ns": S, "end_ns": E, "rows": dict((k, v / 1e9) for k, v in rows.items()), "rows_ns": rows,
+            "counts": counts, "top_total": len(top), "top": top[:5]}
+
+
+def _prof_fmt(ns):
+    return "%10.3f s" % (ns / 1e9)
+
+
+def _prof_table(c, thr_min, total):
+    r, n = c["rows_ns"], c["counts"]
+    out = ["cycle %d of %d  %s  [%s]  wall %.3f s" % (c["index"], total, c["id"], c["state"], c["wall_s"])]
+    if c["feature"]:
+        out.append("  feature: %s" % c["feature"])
+    if c["flags"]:
+        out.append("  flags: %s" % ", ".join(c["flags"]))
+    spec = (("tests", "tests (declared test command)", n["tests"]), ("tools", "tools (non-git spawns)", n["tools"]),
+            ("startup", "startup", None), ("lock_wait", "lock wait", None),
+            ("ledger_load", "ledger load", n["ledger_load"]), ("ledger_save", "ledger save", n["ledger_save"]),
+            ("git", "git", n["git"]), ("walk", "directory walks", n["walk"]),
+            ("other", "other Python (remainder)", None))
+    for key, label, cnt in spec:
+        out.append("  %-34s %s%s" % (label, _prof_fmt(r[key]), "" if cnt is None else "  x%d" % cnt))
+    if r["overlap"]:
+        out.append("  %-34s %s" % ("- overlap (calls in parallel)", _prof_fmt(r["overlap"])))
+    out.append("  %-34s %s" % ("outside the engine (unattributed)", _prof_fmt(r["outside"])))
+    out.append("  %-34s %s" % ("wait / human (> %g min)" % thr_min, _prof_fmt(r["wait"])))
+    out.append("  %-34s %s" % ("= wall", _prof_fmt(c["wall_ns"])))
+    out.append("top commands by engine time (%d of %d)" % (len(c["top"]), c["top_total"]))
+    for t in c["top"]:
+        out.append("  %-18s %4d calls  %10.3f s  slowest %10.3f s  %s"
+                   % (t["cmd"], t["calls"], t["engine_s"], t["max_s"], t["dominant"]))
+    return out
+
+
+def cmd_profile(args):
+    """Read-only: where a feature cycle's time went. Reads .uscha/profile.jsonl (and the config for the wait
+    threshold) and nothing else. Exit 2 with `no profile data` when there is nothing to read."""
+    led_path = os.path.abspath(args.ledger)
+    d, led = os.path.dirname(led_path), os.path.basename(led_path)
+    thr = args.wait_threshold
+    if thr is None:
+        try:
+            with open(os.path.join(d, "uscha.config.json"), encoding="utf-8") as fh:
+                v = ((json.load(fh).get("defaults") or {}).get("profile") or {}).get("wait_threshold_min")
+            thr = v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+        except (OSError, ValueError, AttributeError):
+            thr = None
+    thr = 10 if thr is None else thr
+    if thr <= 0:
+        print("[qa_ledger] profile: --wait-threshold must be greater than 0", file=sys.stderr)
+        sys.exit(2)
+    thr_ns = int(round(thr * 60 * 10**9))
+
+    def nodata(reason):
+        if args.json:
+            print(json.dumps({"status": "no-data", "reason": reason}, indent=2))
+        else:
+            print("no profile data (%s)" % reason)
+        sys.exit(2)
+    ents, bad, anomalies, first_older, seen = _prof_read(d)
+    if not seen:
+        nodata(".uscha/profile.jsonl absent")
+    if not ents:
+        nodata(".uscha/profile.jsonl holds no readable line")
+    mine = [e for e in ents if e.get("ledger") == led]
+    nulls = [e for e in ents if e["kind"] == "call" and e.get("ledger") is None] if led == DEFAULT_LEDGER else []
+    cycles, between, unmatched = _prof_cycles(mine, nulls, first_older.get(led))
+    objs = [_prof_cycle_math(c, led, i + 1, thr_ns) for i, c in enumerate(cycles)]
+    head = {"status": "ok", "threshold_s": int(thr * 60) if thr * 60 == int(thr * 60) else thr * 60,
+            "unreadable_lines": bad, "clock_anomalies": anomalies, "unmatched_end": unmatched,
+            "between_cycles": between}
+    pick = None
+    if args.last or args.cycle is not None:
+        if not objs:
+            nodata("no cycle for %s in .uscha/profile.jsonl" % led)
+        if args.last:
+            pick = objs[-1]
+        else:
+            want = args.cycle.strip()
+            pick = next((o for o in objs if o["id"] == want or (want.isdigit() and o["index"] == int(want))), None)
+            if pick is None:
+                nodata("no cycle %s for %s" % (want, led))
+    if args.json:
+        out = dict(head)
+        if pick is not None:
+            out["cycle"] = pick
+        else:
+            out["cycles"] = objs
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return
+    if pick is not None:
+        print("\n".join(_prof_table(pick, thr, len(objs))))
+    else:
+        print("profile: %d cycle(s) for %s (wait threshold %g min); `profile --last` or `--cycle N|ID` for one"
+              % (len(objs), led, thr))
+        for o in objs:
+            print("  %2d  %s  [%s]  wall %.3f s%s" % (o["index"], o["id"], o["state"], o["wall_s"],
+                                                      "  feature %s" % o["feature"] if o["feature"] else ""))
+    if bad or anomalies or unmatched:
+        print("unreadable lines: %d  clock anomalies: %d  unmatched cycle end: %d" % (bad, anomalies, unmatched))
+
+
+def _main_run(argv=None):
     # Windows console defaults to a legacy codepage (cp1252); force UTF-8 so the
     # ledger's own output (accents, em-dashes) prints cleanly instead of mojibake.
     for _stream in (sys.stdout, sys.stderr):
@@ -20348,6 +21068,7 @@ def main(argv=None):
         except Exception:
             pass
     args = build_parser().parse_args(argv)
+    _PROF_ARGS[0] = args
     try:
         _live_language(getattr(args, "ledger", None))
     except SystemExit as exc:                  # ADR-064: a bad language block refuses, exit 2

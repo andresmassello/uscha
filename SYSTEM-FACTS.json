@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 67,
+    "count": 69,
     "list": [
       "bench",
       "bench-curate",
@@ -46,6 +46,7 @@
       "corpus-run",
       "curate",
       "curation-check",
+      "cycle",
       "dashboard",
       "discover",
       "doctor",
@@ -73,6 +74,7 @@
       "pr-gate",
       "pr-opened-not-ready",
       "production-finding",
+      "profile",
       "promote",
       "qa-tools-check",
       "readiness",
@@ -99,5 +101,5 @@
       "waste-check"
     ]
   },
-  "version": "2.19.1"
+  "version": "2.20.0"
 }

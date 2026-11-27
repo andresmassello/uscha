@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.19.1 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.20.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -1202,9 +1202,40 @@ python3 $QL readiness
   tagged `AC-01`). Never narrate the report: a checklist a human ticked is evidence, a checklist
   an agent wrote is not.
 
+## Profiler (ADR-067, 2.20.0) - where did this feature's time go?
+
+Every engine call appends ONE line to `.uscha/profile.jsonl` (next to the ledger; the directory carries its own
+`.gitignore` of `*`, so no project file needs editing, and the engine also keeps it out of every tree measurement):
+the call's wall time split into `startup`, `lock_wait`, `ledger_load`, `ledger_save`, `git`, `walk`, `tests`
+and `tools`, with a count for each. What is left is `other Python`, computed when the log is read. It never
+writes the ledger, takes no lock, and prints nothing: stdout, stderr and the exit code are byte-identical
+with `USCHA_PROFILE=0`, and a failed write is skipped silently. `dashboard`, `top`, `profile` and `cycle`
+append no call line (the mirador's timer would otherwise split every wait). The log rotates at 5 MB to
+`profile.jsonl.1` and keeps one generation.
+
+```
+python qa_ledger.py profile --last                    # the latest cycle: a table + the top 5 commands
+python qa_ledger.py profile --json                    # every cycle; --cycle N|ID picks one
+python qa_ledger.py cycle start rate-limit            # an explicit marker (one line, never the ledger)
+python qa_ledger.py cycle end rate-limit
+```
+
+A cycle is DERIVED from the log: a call that wrote the ledger opens it and `check-terminado` exit 0 (the
+seal) closes it; an unsealed one reads `open`, and the marker is the remedy. The gap between calls is
+*outside the engine* (unattributed: the LLM, other tools, the human) and, past 10 minutes (`--wait-threshold
+MIN`, or `defaults.profile.wait_threshold_min`), *wait / human* -- never "LLM". The rows sum exactly to the
+cycle's wall time. `profile` with no log exits 2 and prints `no profile data`. `uscha-status` shows one line
+from `profile --last --json`.
+
+Upgrade note: a `.uscha/` directory appears in each project the first time a 2.20.0 engine runs there, and
+each call appends one line. Set `USCHA_PROFILE=0` to turn it off; `doctor` advises when git does not ignore the
+log (it is tracked: `git rm --cached -r .uscha`). An existing `.gitignore` is never edited. Limits: on Windows two concurrent appends can tear a
+line (the reader skips and counts it); a call killed before it ends leaves no line; `walk` is listing time,
+not per-file work; the derived rule cannot see the phase going back without a seal.
+
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - dashboard - discover - doctor - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (67 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (69 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
 
 `gate-check --repo R` SCOPES the diff to `repos[R].path` (2.2.0): in a monorepo one `git diff`
 carries every repo's hunks, and a sibling's findings are neither this repo's report nor this

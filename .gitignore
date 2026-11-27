@@ -19,6 +19,8 @@ QA-LEDGER.json
 QA-LEDGER*.json.lock
 QA-LEDGER*.json.*.tmp
 QA-LEDGER*.json.recovery-*
+# the profiler's local log (ADR-067, 2.20.0): local state, never committed.
+.uscha/
 # ...but THIS repo now measures itself, so its own root ledger is versioned on
 # purpose: uscha's readiness gets a history like any project it governs.
 !/QA-LEDGER.json

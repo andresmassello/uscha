@@ -1,8 +1,7 @@
 # SPEC -- built-in profiler (governed by ADR-067)
 
-> **Status: Proposed. Nothing here is shipped.** ADR-067's eight decisions were made by the owner
-> on 2026-11-26. The criteria `AC-PROF-01..19` are drafted here and are NOT in `ACCEPTANCE.md`;
-> they are promoted on acceptance. Where this SPEC and a later engine differ, the engine is the
+> **Status: Accepted (to ship as 2.20.0).** ADR-067's eight decisions were made by the owner
+> on 2026-11-26. The criteria `AC-PROF-01..19` are promoted into `ACCEPTANCE.md`. Where this SPEC and a later engine differ, the engine is the
 > authority (repo rule 2).
 
 > **Placement and line references.** The narrative SPEC and the FIXTURES sit in `docs/profiler/`
@@ -26,7 +25,7 @@ between commands. This SPEC adds both, without writing the ledger and without ch
 | `git` | `subprocess.run(["git", ...])` | 22 of the 31 spawn sites: three helpers (`_seal_git` 14289, called from 33 sites; the `_git` closure in `_evidence_origin` 2860; a closure in `cmd_cleanroom` 8615) and 19 direct calls (3017, 3732, 6614, 6662, 7607, 7614, 7624, 7663, 7864, 7918, 7970, 8547, 8858, 8862, 8961, 9120, 15699, 18117, 18831) | **No** chokepoint in the engine's code. **Yes** at the stdlib attribute: all 30 `subprocess.run` sites look up `subprocess.run` when they call it, including the function-local `import subprocess` at 6660 and 15695, which bind the same module object | Wrap the attribute `subprocess.run` for the call's duration. The wrapper classifies the call as `git` when `argv[0]` is a list or tuple element whose basename is `git`, and as `tools` otherwise |
 | `tools` | non-git spawns the engine makes | 8 `subprocess.run` sites: `taskkill` 3133, corpus 5860, TLC 7422, the golden-coverage harness 8509, cleanroom setup and run 8651 and 8658, the node probe 9225, the oracle case 10766 | as above | the same wrapper |
 | `tests` | the declared test command of `test-run` | 1 `subprocess.Popen` site in `_run_declared` (3145-3190), called only by `cmd_test_run` (4567) | **Yes**: one function | Hook `_run_declared`, from entry to return. Its own reader thread calls nothing that is profiled |
-| `walk` | directory listing | 6 `os.walk` (955, 1059, 1583, 9290, 15516, 16176), 27 `glob.glob`, 15 `os.listdir`; no `rglob`, `scandir` or `iterdir` | **No** in the engine. **Yes** at the stdlib attributes | Wrap `os.walk`, `glob.glob` and `os.listdir` for the call's duration. `os.walk` is a generator: the wrapper times each `next()`, so the loop body is never charged to `walk` |
+| `walk` | directory listing | 6 `os.walk` (955, 1059, 1583, 9290, 15516, 16176), 27 `glob.glob`, 15 `os.listdir`; no `rglob` or `iterdir`; `os.scandir` appears from 2.19.1 (`_scan_entries`) and is wrapped too (shipped in 2.20.0: the open is charged to `walk`, and so is each step of the iterator it returns) | **No** in the engine. **Yes** at the stdlib attributes | Wrap `os.walk`, `glob.glob`, `os.listdir` and `os.scandir` for the call's duration. `os.walk` is a generator: the wrapper times each `next()`, so the loop body is never charged to `walk` |
 | `ledger_load` | `_load` (160) | 63 call sites. Five of them load the config or a baseline (`what=` at 2795, 2967, 5021, 15557, 15583) | **Yes** | Hook `_load`. The category covers every file loaded through `_load`, including config and baseline, and its name says "ledger" for brevity. It is not split by `what` (SPEC §8) |
 | `ledger_save` | `_save` (491) | 42 call sites | **Yes** | Hook `_save` |
 | `lock_wait` | `_ledger_lock` (338), ADR-065 | 2 call sites: phase B (439) and `main()` (20212) | **Yes** | Hook entry into the context manager up to its `yield`: wait plus acquire, up to 120 s |
@@ -37,7 +36,7 @@ between commands. This SPEC adds both, without writing the ledger and without ch
 
 | Option | Edits | Risk | Chosen |
 |---|---|---|---|
-| (a) Wrap `subprocess.run`, `os.walk`, `glob.glob` and `os.listdir` as module attributes, inside `main()`, then restore them in `finally` | 4 install and restore pairs, 0 call sites | The wrappers are visible to anything else in the process for that call. They are not reentrant across threads, and the one engine thread (the `_run_declared` pump) calls none of them. The suite already reassigns `subprocess.run` with git-counting spies before it calls `mod.main()` in-process (`smoke-engine.sh` ~25700 and ~25976). The wrapper captures whatever attribute is current at install and restores exactly that, so the spies keep counting (AC-PROF-06) | ● |
+| (a) Wrap `subprocess.run`, `os.walk`, `glob.glob`, `os.listdir` and `os.scandir` as module attributes, inside `main()`, then restore them in `finally` | 5 install and restore pairs, 0 call sites | The wrappers are visible to anything else in the process for that call. They are not reentrant across threads, and the one engine thread (the `_run_declared` pump) calls none of them. The suite already reassigns `subprocess.run` with git-counting spies before it calls `mod.main()` in-process (`smoke-engine.sh` ~25700 and ~25976). The wrapper captures whatever attribute is current at install and restores exactly that, so the spies keep counting (AC-PROF-06) | ● |
 | (b) An engine helper `_spawn()` and `_walk()`, with every site edited to call it | 30 + 48 call sites | A mechanical diff of about 80 lines and a review cost. A site added later must remember to use the helper | -- |
 
 - **The wrappers never alter a call.** They take the same arguments, return the same value and
@@ -83,7 +82,8 @@ The line is printed on several lines here for readability. In the file it is one
 
 **When nothing is written:**
 
-- the call is an observer: `dashboard`, `top`, `profile` or `cycle` (owner follow-up Q-A).
+- the call is an observer: `dashboard`, `top`, `profile` or `cycle` (owner follow-up Q-A), including one argparse
+  refused (`profile --bogus`, `cycle badop`: the first argv word names it);
   `cycle` writes only its marker line (§6);
 - `USCHA_PROFILE` is exactly `0`, read once per call;
 - the target directory holds neither `uscha.config.json` nor the ledger (one `stat`);
@@ -95,9 +95,11 @@ The line is printed on several lines here for readability. In the file it is one
 **Filesystem operations per call, beyond the command's own:**
 
 - one `stat` of the target directory's marker file;
-- one `stat` of the log;
-- one `mkdir` only when `.uscha/` is absent;
-- one `os.replace` only when rotating;
+- one `stat` of the log and one of `.uscha/.gitignore`;
+- one `os.makedirs` only when `.uscha/` is absent, and the self-ignore file written with it (the FIRST call in a
+  project writes one extra file; a directory found without the file gets it on the next call);
+- one `os.replace` only when rotating; a rotation that cannot happen (`.1` is not a regular file, the rename
+  fails) is skipped for that call and the line is still appended;
 - exactly one append.
 
 ## 4. The cycle rule
@@ -159,7 +161,7 @@ as `spec-check` or `golden-diff`.
 
 **Rotation and truncation.** One generation is kept, so the reader cannot know whether an older,
 dropped generation held a cycle's start. A cycle that begins at the very first line of
-`profile.jsonl.1` is therefore flagged `possibly_truncated`. Every other cycle is complete.
+`profile.jsonl.1` OF ITS OWN LEDGER is therefore flagged `possibly_truncated`. Every other cycle is complete.
 
 ## 5. Category math
 
@@ -216,8 +218,10 @@ qa_ledger.py cycle end   <feature> [--ledger QA-LEDGER.json]
 
 ## 7. Footprint
 
-An existing `.gitignore` is never edited (ADR-049). The engine keeps the profiler's files out of
-tree measurements itself, by the same predicate ADR-065 introduced:
+An existing `.gitignore` is never edited (ADR-049). The engine writes `.uscha/.gitignore` containing `*`
+(2.20.0), so the directory ignores itself in any project; in a fresh repo with no `.gitignore` a plain `git add -A`
+stages nothing. As defence in depth it also keeps the profiler's files out of tree measurements itself, by the
+same predicate ADR-065 introduced:
 
 - **`_is_ledger_footprint`** (458) also returns true for `.uscha/` and any path under it. Its four
   call sites inherit the change:
@@ -228,8 +232,8 @@ tree measurements itself, by the same predicate ADR-065 introduced:
 - **`_review_exclusions`** (3639) gets its paths from `_ledger_footprint_paths` (474), not from the
   predicate. That helper also returns `.uscha/profile.jsonl` and `.uscha/profile.jsonl.1`.
 - **`gitignore_bytes`** in `install-uscha.py` lists `.uscha/` in a generated `.gitignore`.
-- **`doctor`** gives one advisory line when `.uscha/` exists and git does not ignore it (the same
-  shape as the lock advice at 18117). Its exit code is unchanged.
+- **`doctor`** gives one advisory line when `.uscha/` exists and git does not ignore the log (it is tracked, or
+  the inner `.gitignore` is missing; the same shape as the lock advice). Its exit code is unchanged.
 - **This repo's `.gitignore`** carries `.uscha/`.
 
 ## 8. Honest limits
@@ -243,13 +247,14 @@ tree measurements itself, by the same predicate ADR-065 introduced:
     processes can overwrite or tear a line.
   - On NFS, `O_APPEND` is not honoured.
   - The remedy is the reader: an unparsable line is skipped and counted (`unreadable_lines: k`),
-    and never stops the report (AC-PROF-14).
+    and never stops the report (AC-PROF-14). A line that was OVERWRITTEN by another is invisible: only torn
+    lines are counted.
 - **Rotation races.** Two processes rotating at once can drop one generation. Only profiling
   history is lost, never the ledger.
 - **Calls with no line.** A kill, a Ctrl-C or the BrokenPipe `os._exit` leaves no line, and that
   time reads as *outside the engine*. A 55-minute command killed at minute 54 is invisible.
 - **`walk` is listing time only.** Per-file work inside a walk loop (hashing, reading) is `other`.
-  `os.scandir` called directly is not wrapped: the engine has 0 such sites at 613669a. A walk that moves to `os.scandir` (a pending engine change does this) must add `os.scandir` to the wrapped set in the same change.
+  `os.scandir` is wrapped (2.20.0), because 2.19.1 moved the report walks onto it. A directory entry iterated through a bare `os.scandir` costs two clock reads; inside a wrapped `glob.glob` or `os.walk` it costs none (the nested interval is the same category).
 - **`ledger_load` includes config and baseline loads** that go through `_load`.
 - **`startup` misses interpreter boot,** and is `null` in-process.
 - **`outside the engine` is unattributed.** It holds the LLM, non-engine tools and the human. The
@@ -294,7 +299,7 @@ Each criterion is deterministic:
 
 | Piece | Engine lines (one copy; the twin is byte-identical) |
 |---|---|
-| Profiler core: the seam, the stack, four stdlib wrappers, four engine hooks, the line builder, the writer, rotation | ~170 |
+| Profiler core: the seam, the stack, five stdlib wrappers, four engine hooks, the line builder, the writer, rotation | ~170 |
 | `main()` wrap and the shim stamp | ~25 (+3 per shim) |
 | Footprint predicate, `_review_exclusions`, `doctor` advice | ~20 |
 | `cycle` subcommand | ~45 |

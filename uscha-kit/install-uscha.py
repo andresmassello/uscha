@@ -1218,6 +1218,8 @@ def gitignore_bytes(repo_type):
     lines.extend(patterns)
     lines.append("# the ledger's write lock, its tmp and its recovery files (ADR-065) are never committed.")
     lines.extend(LEDGER_FOOTPRINT_PATTERNS)
+    lines.append("# the profiler's local log (ADR-067) is never committed.")
+    lines.append(".uscha/")
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
