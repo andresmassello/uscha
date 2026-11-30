@@ -2961,3 +2961,128 @@ deleted. The installer still stages `skills/` in the plugin directory it writes.
   every ready-for-review PR with "engine was not found". UNMEASURED without git or that commit.
 - [ ] AC-UX-43 - with the engine in neither tree the guard stays fail-closed ("engine was not found"): the lookup
   is not vacuous.
+
+## The security gate (2.22.0) - closes on green `AC-SEC-nn` smoke assertions
+
+ADR-068, promoted from `docs/security-gate/SPEC.md`. `readiness` could read green over a committed secret or a
+fixable critical CVE. The engine now runs the scanners a project declares (`security.scanners`: gitleaks for
+secrets, osv-scanner for dependencies), witnesses the report each run leaves, and reads the verdict from the
+report's content. Measured by T204 through the `.security-cases.json` sidecar with fixtures shaped like the
+upstream reports and stub scanners; the real gitleaks and osv-scanner are not run by the suite.
+
+- [ ] AC-SEC-01 - `security-scan` runs the declared commands and records the witnessed result with the tree stamp;
+  a report that was not born of that run (absent before and present after, or changed by its own stat) does not
+  count; the declared block is validated like every other config key and the engine-owned report is deleted.
+- [ ] AC-SEC-02 - a secret found on the branch blocks `pr-gate` in `advisory` and in `gate` mode; in `gate` mode it
+  also blocks `check-terminado`.
+- [ ] AC-SEC-03 - a critical or high CVE with a fix blocks in `gate` and advises in `advisory`; without a fix, or of
+  medium or low severity, it advises in every mode.
+- [ ] AC-SEC-04 - a finding whose severity or fix availability the report does not carry is UNMEASURED with a
+  named reason, never counted as fixable or as safe.
+- [ ] AC-SEC-05 - a declared scanner not installed, timing out, exiting unexpectedly, leaving an invalid SARIF or
+  JSON, or osv-scanner's exit 128 leaves the gate UNMEASURED, never green.
+- [ ] AC-SEC-06 - a change to the tree or to a dependency manifest or lockfile after the scan makes the result
+  stale, and stale reads UNMEASURED.
+- [ ] AC-SEC-07 - exceptions: a valid entry silences its fingerprint until it expires; an expired one blocks
+  again; an `origin: agent` entry (or one with no `origin`) without a `confirmed` marker does not count; SARIF
+  `suppressions` and `gitleaks:allow` comments do not count.
+- [ ] AC-SEC-08 - the text of a seeded secret appears nowhere in the ledger, stdout, stderr or any file the engine
+  writes.
+- [ ] AC-SEC-09 - the gitleaks fingerprint (rule id, path, salted scrypt hash of the secret, AC-SEC-16) is stable
+  across two scans of the same finding; the osv-scanner fingerprint is the hash of the inputs of its
+  `primaryLocationLineHash`.
+- [ ] AC-SEC-10 - a project that declares no scanner sees one added readiness line ("security: not declared") and
+  no other change, exit code unchanged.
+- [ ] AC-SEC-11 - `doctor` and `qa-tools-check` report a declared scanner that is not installed; `init` proposes
+  declaring gitleaks and osv-scanner without activating or installing anything.
+- [ ] AC-SEC-12 - README, REFERENCE and the devloop SKILL describe what the engine does (repo rule 2).
+
+The security review (ADR-068 amendment of 2026-11-30), measured by T205 through the `.security2-cases.json` sidecar:
+
+- [ ] AC-SEC-13 - a SARIF scanner that exits 1 and reports no finding is UNMEASURED ("a scan error"), as is a SARIF
+  whose invocation says `executionSuccessful: false` (its findings still count); a clean exit 0 is clean.
+- [ ] AC-SEC-14 - the tree stamp skips only the exact files the engine owns (the ledger, its footprint beside it,
+  the profiler's two files under the ledger folder's `.uscha`, the exceptions file); a secret under `any/.uscha/x`
+  or in a file named like a ledger footprint in a subfolder makes the scan stale (AC-SEC-22 makes "exact" exact).
+- [ ] AC-SEC-15 - a declared command that runs gitleaks without `--ignore-gitleaks-allow` is UNMEASURED with that
+  reason; `install-uscha init` proposes both gitleaks commands with the flag.
+- [ ] AC-SEC-16 - the secret fingerprint is `sha256(rule, path, scrypt(secret, project salt))`; the salt and the kdf
+  live in the exceptions file and only `security-scan` creates them; a read never writes; the kdf the file names is
+  the kdf used, an unknown one reads UNMEASURED; an unreadable file is never overwritten.
+- [ ] AC-SEC-17 - the scanner's report lives under `<ledger folder>/.uscha/sec-tmp-<pid>-*` (the directory ignores
+  itself), is removed in `finally`, and a leftover whose owner is dead or that is older than the timeout is swept by
+  the next scan.
+- [ ] AC-SEC-18 - with any scanner declared, `pr-gate` and the guard block in every mode while the scan is stale or
+  absent ("security scan stale/absent: run security-scan"); an uninstalled or failing scanner on a fresh scan blocks
+  in `gate` mode only.
+- [ ] AC-SEC-19 - the security configuration changed on the branch (the `security` block against the base, the
+  exceptions file, `.gitleaksignore`, `.gitleaks.toml`, `.osv-scanner.toml` / `osv-scanner.toml`) is listed in `pr-gate` (JSON
+  `security.changed_on_branch`) and in the guard's message, never blocking; an unknown base is said, not guessed;
+  removing the declaration is listed.
+- [ ] AC-SEC-20 - an exception counts for at most 90 days from `accepted_on` (mandatory, AC-SEC-26) and the output says
+  so; every valid exception silencing a finding is listed in `pr-gate` and `readiness`; a missing `origin` is an
+  agent's unless `confirmed` is present.
+- [ ] AC-SEC-21 - the constitution, the ADR, the SPEC, REFERENCE, the SKILL and the changelog claim exactly what the
+  code does: a visible, named trace and not a prevention, a marker and not proof, a draft PR not gated.
+
+The second adversarial review (ADR-068 amendment of 2026-11-30), measured by T206 through the `.security3-cases.json`
+sidecar:
+
+- [ ] AC-SEC-22 - a file in the ledger folder is not the tree under scan only when its name is exactly one the engine
+  writes (`<ledger>.lock`, `<ledger>.<8 random [a-z0-9_]>.tmp`,
+  `<ledger>.recovery-<command>-<UTC stamp>-<pid>.json`) and git does not track it: a tracked file with such a name,
+  or any other name, holding a secret makes the scan stale (a tracked lock that is byte for byte what the
+  engine writes, AC-SEC-30, is the one exception).
+- [ ] AC-SEC-23 - the ledger is hashed without its engine-written fields; a secret added to the rest of it stales the
+  scan (committed or not) and a `security-scan` followed by `readiness`, `doctor`, `check-terminado` or `pr-gate`
+  does not stale itself.
+- [ ] AC-SEC-24 - the exceptions file is hashed without `salt`, `kdf` (in the shape the engine writes, AC-SEC-29)
+  and the known fields of its entries; an unknown
+  top-level field or an unknown entry field holding a secret stales the scan, editing an entry does not.
+- [ ] AC-SEC-25 - the secrets of the previous record stay while no SARIF scanner measured on the fresh scan,
+  whatever the scanners are called, and a scanner that did not measure keeps its own findings; a measured secret scan
+  clears them; an osv scan clears nothing.
+- [ ] AC-SEC-26 - `accepted_on` is mandatory on an exception: an entry without it does not count and is listed as
+  ignored with the field named; the 90-day cap counts from it.
+- [ ] AC-SEC-27 - an unwritable `.uscha` makes the scanner UNMEASURED and leaves nothing in the system temp; the slow
+  hash of the secrets is bounded by the scanner's timeout; the limits that remain (unsalted fingerprints from an
+  unreadable exceptions file, the local `main` as a base, the known fields of an entry not hashed) are written down.
+
+The third adversarial review (ADR-068 amendment of 2026-11-30), measured by T207 through the
+`.security4-cases.json` sidecar:
+
+- [ ] AC-SEC-28 - the ledger fields the stamp does not hash (`security_scans`, `updated_at`, `integrity`, `measured`,
+  `readiness_history`) are validated by SHAPE, not ignored: known keys only, a type and a bound for every value,
+  closed lists for the enums, `_now()` timestamps, 64-hex digests. A field out of shape stays in the hash, so foreign
+  text there (a string in `readiness_history`, an extra key in `measured` or in a scan record, a free `updated_at`, a
+  reason past its bound) stales the scan, committed or not; what the engine writes (`readiness --record`, rescans
+  with findings of both kinds) keeps it current. Bounded free-text leaves of the engine's own records stay a limit.
+- [ ] AC-SEC-29 - in the exceptions file `salt` and `kdf` are left out of the hash only in the shape the engine
+  writes: `salt` 32 lowercase hex characters, `kdf` one of the two names it knows; any other value stales the scan.
+- [ ] AC-SEC-30 - a tracked lock is exempt only when it is byte for byte what the engine writes (`{"pid": N,
+  "command": C, "since": T}`, at most one newline, N below 2^32 with no leading zero, C a subcommand of the parser,
+  T `YYYY-MM-DDTHH:MM:SS+00:00` and a real date) or empty; any other byte makes it count.
+- [ ] AC-SEC-31 - REFERENCE, the ADR, the SPEC, ACCEPTANCE and the changelog say exactly that, including the limits
+  that remain: the bounded free-text leaves of the engine's records and the known fields of an exception entry.
+
+## The golden guard reads paths, not text (2.22.0, smoke T208)
+
+`uscha-kit/hooks/block-approved-writes.py` (INV-GOLDEN-01) decides on the FILE PATH a call names. Code that merely
+mentions the golden suffix is not a golden. Best-effort, as before: an indirect write still gets through.
+
+- [ ] AC-GG-01 - Write, Edit, MultiEdit and Agent/Task calls whose content, `old_string`, `new_string` or prompt mention
+  the golden suffix (an enum constant, a lowercase mention) are allowed when their path argument is not a golden.
+- [ ] AC-GG-02 - Write, Edit, MultiEdit and NotebookEdit naming a golden path (basename ending in the suffix, with or
+  without extensions, any case) in `file_path` / `notebook_path` are blocked; a NotebookEdit of an ordinary notebook is not.
+- [ ] AC-GG-03 - in Bash the suffix is a PATH token: `cp`/`mv`/redirect onto a golden path (quoted, globbed, with a
+  directory, any case) is blocked; `cat`/`diff` of a golden and an enum constant in written code
+  (`echo PaymentState.APPROVED > Foo.java`, followed by `;` or `)`) are allowed.
+- [ ] AC-GG-04 - an unknown tool is judged on path-like keys only (a path, a list of paths, a nested `destination`) and a
+  free-text key never blocks it; Read is allowed; a malformed or non-object payload is blocked (fail-closed).
+- [ ] AC-GG-05 - `install --target claude` removes a legacy `block-approved-writes.ps1` PreToolUse registration,
+  keeps foreign hooks and the single `.py` registration, reports `remove-legacy-hook`, and `--dry-run` plans it
+  without touching settings.
+- [ ] AC-GG-06 - `doctor` reports `legacy_hook_registered: true` (JSON; the key is absent on a clean target) and names the legacy file (text) while one is
+  registered, never marks it in a clean install, and a clean install stays healthy.
+- [ ] AC-GG-07 - the hook docstring, REFERENCE, the constitution and the changelog state the path-not-text rule
+  (reads the repo root: UNMEASURED from an extracted kit).

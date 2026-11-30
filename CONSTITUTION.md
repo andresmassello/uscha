@@ -36,7 +36,8 @@ readiness until a human `--resolve`s it.
   `CHANGELOG-<version>.md`, in the same commit.
 
 - **INV-GOLDEN-01 — Never author or rename a `.approved`.** The approved golden is the one
-  artifact the agent is mechanically forbidden from creating; the `PreToolUse` hook enforces it.
+  artifact the agent is mechanically forbidden from creating; the `PreToolUse` hook enforces it on the
+  FILE PATH a call names (best-effort: it reads paths, not the text of code that mentions the suffix).
 
 - **INV-MODEL-01 — The engine stays model-agnostic.** `qa_ledger.py` never reads tokens, model
   names or vendor telemetry. A model's judgment enters only through a JSON contract, in an
@@ -68,3 +69,19 @@ readiness until a human `--resolve`s it.
   as blocking — attempting it is an error, not a configuration. Facts block; guesses advise;
   and the boundary is enforced by the engine, not by convention. *(Introduced with ADR-014;
   the INV-GOLDEN-01 lesson applied to judgment itself.)*
+
+- **INV-SECRET-01 — The engine never keeps a secret it finds.** A scanner report may carry the
+  plaintext secret (gitleaks puts it in `region.snippet.text`); the engine redacts it on read and never
+  writes it to the ledger, stdout, stderr or any file it produces. Fingerprints use a salted, slow hash of
+  the secret (scrypt), never the secret. *(Introduced with ADR-068; the hash made salted and slow in 2.22.0.)*
+
+- **INV-SECRET-02 — A secret found on the branch blocks the PR, and silencing it leaves a visible trace.**
+  Whatever `security.mode` says, `pr-gate` refuses while a secret finding on the branch is neither fixed nor
+  covered by an unexpired exception, and while the scan is stale or absent; a secret survives a renamed or broken
+  scanner until a measured secret scan clears it. What this does NOT claim: local
+  enforcement cannot prove who wrote an exception entry (`origin: human` and `confirmed` are markers an entry
+  carries, not proof), so an agent can write one. What it claims is the trace: every exception silencing a
+  finding, and every change on the branch to the security configuration (the `security` block, the exceptions
+  file, `.gitleaksignore`, `.gitleaks.toml`, `.osv-scanner.toml` / `osv-scanner.toml`), is named in the `pr-gate` output and in the PR
+  message the guard asks for. The human reviewer of the PR is the check that is out of the agent's reach.
+  *(Introduced with ADR-068; rewritten to claim exactly this in 2.22.0.)*

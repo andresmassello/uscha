@@ -22,7 +22,7 @@
     {
       "step": "phase",
       "exit": 0,
-      "stdout": "PHASE repo-x: qa  (derived from the ledger — not declared)\n  · only 1 agent steps (need a full cycle of 3)\n  · falta evidencia medida de tests\n",
+      "stdout": "PHASE repo-x: qa  (derived from the ledger — not declared)\n  · only 1 agent steps (need a full cycle of 3)\n  · no measured test evidence\n",
       "stderr": ""
     },
     {

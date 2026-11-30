@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 69,
+    "count": 70,
     "list": [
       "bench",
       "bench-curate",
@@ -85,6 +85,7 @@
       "review-tier",
       "roundtrip",
       "rubric-ingest",
+      "security-scan",
       "simplicity-check",
       "slice-drop",
       "slice-integrate",
@@ -101,5 +102,5 @@
       "waste-check"
     ]
   },
-  "version": "2.21.0"
+  "version": "2.22.0"
 }

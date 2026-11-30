@@ -27,6 +27,7 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Field truth for greenfield — `corpus-run` (ADR-046)](REFERENCE.md#field-truth-for-greenfield--corpus-run-adr-046)
 - [The smoke run as measured evidence — `smoke-ingest` (ADR-047)](REFERENCE.md#the-smoke-run-as-measured-evidence--smoke-ingest-adr-047)
 - [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
+- [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -466,8 +467,20 @@ found up from the cwd, in a control folder beside the repo that maps it (`"path"
 "../backend-api"`), or at `USCHA_LEDGER`; none -> allow; a ledger without a readable engine ->
 block. A draft opened while red is recorded with
 `pr-opened-not-ready` and printed by `readiness` as an EXCEPTION. `doctor` reports `pr_guard:
-enforced | advisory` beside `golden_guard`. Like the golden hook it reads text: `gh api`, a script
-or a browser get through.
+enforced | advisory` beside `golden_guard`. Like the golden hook it reads the call, not its effects:
+`gh api`, a script or a browser get through.
+
+**The golden guard (INV-GOLDEN-01, `block-approved-writes.py`) reads paths, not text** (2.22.0,
+AC-GG-01..07). Write, Edit, MultiEdit and NotebookEdit are judged on the path argument only: its
+basename ends in `.approved` or `.approved.<ext>`, any case. `content`, `old_string` and `new_string` are
+never read, so ordinary code (`PaymentState.APPROVED`) writes freely. In Bash the command is split into
+tokens and a golden is a PATH token (`x.approved`, `x.approved.json`, `dir/x.approved`, quoted or globbed)
+that a command able to write (default-deny, unchanged) names; the exact uppercase `.APPROVED` without a
+directory reads as an enum constant and passes (a stated gap: `cp a.received.json a.APPROVED.json` is not
+caught in Bash). Any other tool is read on path-like keys only (`path`, `file_path`, `filename`,
+`destination`, `source`, `target`, ...); Agent and Task write nothing themselves. An unparseable payload
+still blocks. `install` retires a legacy `block-approved-writes.ps1` registration and reports it;
+`doctor` warns (`legacy_hook_registered: true`, a key present only then) while one is left.
 
 ## Evidence origin (ADR-007) - green, but green at *what*?
 
@@ -717,3 +730,151 @@ each call appends one line. Set `USCHA_PROFILE=0` to turn it off; `doctor` advis
 log (it is tracked: `git rm --cached -r .uscha`). An existing `.gitignore` is never edited. Limits: on Windows two concurrent appends can tear a
 line (the reader skips and counts it); a call killed before it ends leaves no line; `walk` is listing time,
 not per-file work; the derived rule cannot see the phase going back without a seal.
+
+## Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?
+
+`readiness` could read green over a committed API key or a dependency with a critical CVE: the static gate measures
+code quality, not secrets or the supply chain. The security gate is its own gate, with its own declared tools. The
+engine RUNS the scanners you declare (as `test-run` runs your test command) and reads the report of that run; it
+never trusts a report a project left lying around.
+
+```jsonc
+// uscha.config.json
+"security": {
+  "mode": "advisory",                       // advisory (default) | gate
+  "scanners": {                              // name -> command; the engine puts its own path where {out} is
+    "secrets": "gitleaks git --log-opts=\"main..HEAD\" --ignore-gitleaks-allow --report-format sarif --report-path {out} .",
+    "secrets_tree": "gitleaks dir --ignore-gitleaks-allow --report-format sarif --report-path {out} .",
+    "dependencies": "osv-scanner scan source --format json --output {out} ."
+  },
+  "timeout_s": 300,
+  "exceptions": "SECURITY-EXCEPTIONS.json"  // beside the ledger
+}
+```
+
+A scanner is a string (platform shell) or a JSON list (argv, no shell). `install-uscha init` writes this block
+under a key the engine ignores (`_security`), as a proposal; renaming it to `security` is the owner's act. The kit
+installs nothing: `doctor` and `qa-tools-check` report a declared scanner that is not on PATH.
+
+```bash
+python3 $QL security-scan [--json]   # run the declared scanners, record the witnessed result (exit 0 clear/advisory, 1 blocking, 2 UNMEASURED)
+```
+
+**What blocks.**
+
+| Finding | Verdict |
+|---|---|
+| a secret in the working tree or the branch's commits | **blocks `pr-gate` in every mode** (INV-SECRET-02); in `gate` mode it also blocks `check-terminado` |
+| a critical or high CVE **with** a fix | blocks in `gate`, advises in `advisory` |
+| a critical or high CVE **without** a fix; a medium or low CVE | advises |
+| a scanner not installed, failing, timing out, exiting unexpectedly, with an invalid report, or osv-scanner exit 128 | **UNMEASURED**, never green (blocks in `gate` only, on a fresh scan) |
+| a SARIF scanner (gitleaks) that exits 1 and reports no finding; a SARIF whose invocation says `executionSuccessful: false` | **UNMEASURED**: a scan error (the findings such a report does carry still count) |
+| a command that runs gitleaks without `--ignore-gitleaks-allow` | **UNMEASURED**, the reason named; the scanner is not run |
+| a finding whose severity (or, for critical/high, fix availability) the report does not carry | that finding is UNMEASURED, with the reason named |
+| no scan, or a scan older than the tree (a tracked or untracked change, HEAD, a manifest or a lockfile moved) | UNMEASURED, and **blocks `pr-gate` in every mode**: `security scan stale/absent: run security-scan` |
+
+So, with a scanner declared, a fresh scan is required in every mode; a declared-but-uninstalled or failing scanner on
+a fresh scan keeps the ADR rule and blocks only in `gate` mode.
+
+`readiness` prints one line (`--- security: not declared` when nothing is declared; nothing else changes for such a
+project) and never runs a scan. `pr-gate` carries a `security` object in its JSON and refuses when
+`security.pr_blocks`; the PR hook prints its reasons. A scan that held a secret keeps blocking `pr-gate` after the
+tree moves until a new scan says otherwise, and a scanner that crashes or times out on a rescan keeps the secrets
+its last measured scan found on the record (marked `carried_from`): touching a file does not unblock a PR. So does a
+scanner that was renamed or removed, whatever its name: while NO secret scanner (a SARIF one) measured on the fresh scan,
+every secret of the previous record stays, and only a measured secret scan clears one; a scanner that did not measure
+keeps its own findings even when another one did. A HEAD
+that moved only by committing the ledger, its footprint or the exceptions file does not make a scan stale -- but only
+what the engine writes itself is exempt. The stamp skips ONLY the exact names the engine writes: the lock
+`<ledger>.lock`, a tmp `<ledger>.<8 random [a-z0-9_]>.tmp`, a recovery
+`<ledger>.recovery-<command>-<UTC stamp>-<pid>.json`, and the profiler's log and its rotated generation under the
+ledger folder's own `.uscha`, and only while git does not track them: a file with such a name that is tracked is
+committed content and counts (the one exception is the lock while it is byte for byte what the engine writes:
+`{"pid": N, "command": C, "since": T}` and at most one newline, N below 2^32 with no leading zero, C a subcommand of
+the parser, T `YYYY-MM-DDTHH:MM:SS+00:00` and a real date, or an empty file; a committed lock is rewritten by every
+writer, and any other byte makes it count). The ledger and the exceptions file are not skipped by content: they are
+hashed without their engine-written fields, and only while each of those is in the shape the engine writes (the
+ledger without `security_scans`, `updated_at`, `integrity`, `measured` and `readiness_history`: known keys only, a type
+and a bound for every value, closed lists for the enums, `_now()` timestamps and 64-hex digests; the exceptions file
+without `salt`, 32 lowercase hex characters, and `kdf`, one of the two names the engine knows, and without the known
+fields of its entries). A field out of shape stays in the hash, so it makes the scan stale, as does a secret added to
+either file after the scan, and a `security-scan` followed by `readiness`, `doctor` or `pr-gate` does not stale
+itself. A ledger an older engine wrote in another shape reads stale once: scan again. A secret under `any/.uscha/x` makes the scan stale. Limits of that rule: an untracked file with an exact
+engine name is not the tree under scan (and, untracked, is in no commit); the known fields of an exception entry
+(`reason`, `accepted_by`...) are not hashed, because editing an entry after the scan is the normal workflow and every
+entry in force is listed for the reviewer; a shape cannot tell a bounded free-text leaf of the engine's own records
+from the real value (every string leaf and dict key of the engine's own records -- a finding's rule, path, package,
+version, commit, fixed_in, severity_reason and fix_reason, a scanner's name and reason, the keys of tree, lockfiles
+and own, the next criterion's id and text in measured, cap_applied, a repo or phase name, the reports of a history
+entry; at most 2000 characters each, a 64-hex value in a digest field included; the leaves are bounded one by one, not
+in aggregate), so a
+short string put there by hand is not detected; the rest of the ledger counts, so a ledger write by another command
+(`test-run`, a review, a step) after the scan makes it stale: scan last.
+`readiness` and `phase --require pr-ready` do not read the gate; only `pr-gate` and `check-terminado` do.
+
+**Where the verdict comes from.** The report's content, with one use of the exit code: gitleaks writes its report
+(an empty-results report when clean) and exits 1 both for a leak and for a scan error, and exits 0 when clean (v8.30.1,
+`cmd/root.go`), so a SARIF scanner that exits 1 and reports no finding is a scan error, UNMEASURED. Each scanner
+writes to a path the engine creates and deletes, `<ledger folder>/.uscha/sec-tmp-<pid>-<random>/report.json` (the
+`.uscha` directory ignores itself; a leftover of a killed run is swept by the next scan; when `.uscha` cannot be
+created the scanner is not run and reads UNMEASURED, the report is never moved to the system temp): the report counts only when
+it was absent before the run and a regular file after it, and the scanner's own stdout and stderr are discarded. SARIF
+results are read as secrets; osv-scanner is read from its native `--format json` through a bounded adapter
+(5000 findings; larger is UNMEASURED). Severity is osv-scanner's `max_severity`, else the CVSS v3 base score
+computed from the record's vector, else the database's severity label, mapped with the standard CVSS v3 bands
+(9.0-10 critical, 7.0-8.9 high, 4.0-6.9 medium, 0.1-3.9 low). The fix is an `events[].fixed` of an affected range
+of the package.
+
+**Fingerprints and the secret.** A finding's identity is a fingerprint: secrets, `sha256(rule id, path, scrypt of the
+secret keyed with the project salt)`; dependencies, `sha256(vulnerability id, lockfile path, package)` (the inputs of
+osv-scanner's `primaryLocationLineHash`; its JSON carries no such field). The salt (and the kdf name, `scrypt-n16384-r8-p1`,
+or `pbkdf2-sha256-600000` where this Python has no scrypt) is generated once by the first `security-scan` and kept in
+`SECURITY-EXCEPTIONS.json`, which you COMMIT, so fingerprints match across machines and in CI; a read never creates it.
+The salt defeats a table built ahead of time, not a targeted attack on a known-weak secret. A file the engine cannot read
+is never overwritten and the secrets are then fingerprinted unsalted: they still count, but those fingerprints are not
+the ones a readable file gives, so an exception written against one does not match the other. The slow hash of the
+secrets runs inside the scanner's own timeout; past it the scanner is UNMEASURED. Deleting the salt changes every
+fingerprint (the exceptions stop matching and the findings block again). gitleaks' SARIF holds the plaintext secret in
+`region.snippet.text`: the engine hashes it on read and drops it. It is never written to the ledger, stdout, stderr
+or any file (INV-SECRET-01; smoke AC-SEC-08 searches everything the engine produced for a seeded secret).
+
+**Exceptions.** `SECURITY-EXCEPTIONS.json`, beside the ledger: `{"salt", "kdf", "exceptions": [{"fingerprint",
+"reason", "accepted_by", "expires": "YYYY-MM-DD", "accepted_on": "YYYY-MM-DD", "origin": "human" | "agent",
+"confirmed": "YYYY-MM-DD"}]}` (a bare list still works and gains the salt on the next scan). Fingerprint, reason,
+accepted_by, expires and `accepted_on` are mandatory: **accepted_on is mandatory**: an entry without it does not
+count and the output lists it as ignored with the missing field named. An expired entry blocks again with no rescan. **No entry counts for more than
+90 days from `accepted_on`** (clamped to today, so a date in the future buys nothing): an entry that declares a later expiry is treated as expiring at the cap and the output says
+so. A missing `origin` is treated as an agent's: the entry counts only with a `confirmed` date, as does `origin: agent`
+(ADR-044). **`origin: human` and `confirmed` are a marker, not proof**: nothing local can tell who wrote an entry, so
+an agent can write one. SARIF `suppressions` and `gitleaks:allow` comments do not count: gitleaks must run with
+`--ignore-gitleaks-allow` (a root persistent flag of gitleaks v8.30.1: `git` and `dir` both take it), as the proposal
+does, or an allowed secret never reaches the report; a command that runs gitleaks without it is UNMEASURED. An
+unreadable exceptions file is no exception and is never overwritten.
+
+**What the gate claims about silencing, and what it does not.** It does not prevent an agent from writing an exception
+or editing the scanner configuration. It makes the act visible: `pr-gate` and `readiness` list every valid exception
+that is silencing a finding now (fingerprint, rule, path, reason, accepted_by, expires), and `pr-gate` (JSON
+`security.changed_on_branch`, `branch_base`, `base_unknown`) and the PR guard's message list the security
+configuration that changed on this branch, under "Security configuration changed on this branch - review before
+merging:": the `security` block of `uscha.config.json` (its content at the merge-base of the base branch against now,
+so editing another key does not list it, and removing the declaration does), the exceptions file, `.gitleaksignore`,
+`.gitleaks.toml` and `.osv-scanner.toml` / `osv-scanner.toml` at any depth, committed or not. When no base branch resolves it says "base
+unknown" and lists only what is uncommitted. A deleted or renamed file is listed under the name it had (the config
+too: a deleted `uscha.config.json` that held the block reads "security block removed (the config file is gone)").
+`osv-scanner.toml` is the file name osv-scanner itself reads (v2.7.1, `internal/config/config.go`); the dotted
+`.osv-scanner.toml` is listed too. Listing never blocks; the human reviewer of the PR is the check that is out of the
+agent's reach. Three limits of the listing: the base is the merge-base with the first of origin/HEAD, origin/main, local `main`,
+origin/master, local `master` that resolves, so an agent that advances local `main` to HEAD empties the list (a remote
+`origin/HEAD` or `origin/main` takes precedence where there is one); it is computed by `pr-gate` (so also what the guard
+prints), not by `readiness`; and a project that never had the gate (no scan recorded, no frozen block, no exceptions file beside the
+ledger) pays no git read for it, so a declaration removed on a branch before any scan or salt existed is not listed.
+
+The first `security-scan` creates `SECURITY-EXCEPTIONS.json` (the salt). Commit it: untracked, in a ledger folder that lives
+inside a repo, it is a file no snapshot covers, which the seal's dirt check reads as a change (read from the code, not
+measured by the suite).
+
+Limits: the gate reads what the scanners find and nothing else (no live check of a secret, no history scan of the
+base branch, no license, container or IaC scanning); the suite proves the engine with fixtures shaped like the
+upstream reports and stub scanners, not with the real gitleaks or osv-scanner run end to end. A SARIF declared as a
+secret scanner treats every result as a secret. One exception covers the same secret value in the same file at any
+line (the fingerprint has no line). `guard-pr-gate.py` gates ready-for-review PRs, so a draft PR is not gated.

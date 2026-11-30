@@ -19,7 +19,7 @@ what the code DOES, mechanically, by running it — never what it should do.** Y
 the capture harness; you may NOT create, rename, or edit any `.approved` file.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.21.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.22.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -173,7 +173,8 @@ covered.
 
 - The skill STOPS at the approval point (Phase 4); it never creates/renames/edits `.approved`.
 - A `PreToolUse` hook on `**/*.approved.*` should make agent writes mechanically impossible
-  (see `hooks/block-approved-writes.py` + the settings snippet in the kit).
+  (see `hooks/block-approved-writes.py` + the settings snippet in the kit). The hook reads the PATH a
+  call names, never the text it writes: an enum constant that merely mentions the suffix is not blocked.
 - `.gitattributes`: `*.approved.* binary` — line endings must not create false diffs
   (Windows/SQL Server).
 

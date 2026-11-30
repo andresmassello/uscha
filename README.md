@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.21.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.22.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -95,7 +95,7 @@ and see which file, which test, and when.
 | `/uscha-mirador` | Bird's-eye HTML dashboard: readiness, trail, acceptance, loops |
 | `/uscha-status` | One-line progress readout, in chat |
 
-**A measurement engine** (`qa_ledger.py`, 69 subcommands, Python stdlib) that ingests
+**A measurement engine** (`qa_ledger.py`, 70 subcommands, Python stdlib) that ingests
 evidence from **11 language stacks** — maven, gradle, ant, python, node, go, rust, dotnet,
 cpp, swift, flutter — and computes a readiness score with hard caps and visible provenance.
 
@@ -212,7 +212,7 @@ automatic tool can perform: a human verdict.
    from the compiled code: 0.815 measured (12 archetypes) — names AND behaviour
 ```
 
-**What each arrow is, in the engine (69 subcommands, all measured):**
+**What each arrow is, in the engine (70 subcommands, all measured):**
 
 | Leg | Subcommands | What it establishes |
 |---|---|---|
@@ -291,8 +291,10 @@ The rules are in [`CLAUDE.md`](CLAUDE.md). The short version: no doc may claim w
 engine does not do; the ES and EN twins travel together; every engine change carries a
 smoke test; and a PreToolUse hook stops the agent from writing a `.approved` golden.
 **Scoped honestly**: that hook is a *best-effort* guard and it is registered on the Claude
-target only — it inspects a tool call as TEXT, so an indirect write (a script that assembles
-the filename, a symlink) gets through, and every other target reports `golden_guard:
+target only — it decides on the file PATH a call names (the path argument of Write/Edit/
+MultiEdit/NotebookEdit, a path token in a Bash command), never on code that merely mentions the
+suffix such as a Java enum constant, so an indirect write (a script that assembles the
+filename, a symlink) gets through, and every other target reports `golden_guard:
 advisory`. The MEASURED control is `golden-diff`, which compares bytes. A second hook,
 `guard-pr-gate.py` (2.12.0), keeps a pull request a draft while `pr-gate` reads red -- same
 scope, same honesty: Claude only, text only, and `doctor` reports `pr_guard`.

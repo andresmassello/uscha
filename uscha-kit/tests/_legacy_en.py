@@ -51,8 +51,8 @@ R('''        return "escalated", [f"production finding abierto ({ids}): feedback
                              f"debe entrar al proximo discovery"]''',
   '''        return "escalated", [f"open production finding ({ids}): real feedback "
                              f"must enter the next discovery"]''')
-# the one message pinned by the human-approved devloop-entry golden stays until a human re-approves it
-# (INV-GOLDEN-01): reasons.append("falta evidencia medida de tests")
+# translated at the owner's request; the devloop-entry golden is re-approved by a human (INV-GOLDEN-01)
+R('reasons.append("falta evidencia medida de tests")', 'reasons.append("no measured test evidence")')
 R('reasons.append("la evidencia medida no contiene tests ejecutados")',
   'reasons.append("the measured evidence contains no executed tests")')
 R('_bits.append(BEHAVIOR_LEDGER_FILE + " malformado")', '_bits.append(BEHAVIOR_LEDGER_FILE + " malformed")')

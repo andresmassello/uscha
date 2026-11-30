@@ -38,6 +38,10 @@ HOOK_NAME = "block-approved-writes.py"
 # gate is red. Installed, registered, reported (`pr_guard`) and removed exactly like HOOK_NAME.
 PR_HOOK_NAME = "guard-pr-gate.py"
 HOOK_NAMES = (HOOK_NAME, PR_HOOK_NAME)
+# The July PowerShell form of the INV-GOLDEN-01 hook (removed from the kit in 1.50.2). A machine that
+# installed it and then the .py registers BOTH, so every tool call runs two guards. Install retires the
+# registration, doctor warns while one is left.
+LEGACY_HOOK_NAME = "block-approved-writes" + chr(46) + "ps1"
 # The kit's version, copied beside the installed skills so an INSTALLED engine can date them
 # (ADR-045). The name is NAMESPACED (2.2.0, fresh review): until this release the copy was
 # called `VERSION`, a bare shared name written into directories the kit does not own --
@@ -268,6 +272,20 @@ def registered_commands(settings, name=HOOK_NAME):
     return found
 
 
+def legacy_hook_commands(settings):
+    """Every PreToolUse command that still runs the retired PowerShell guard."""
+    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
+    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
+    found = []
+    for group in groups if isinstance(groups, list) else []:
+        items = group.get("hooks", []) if isinstance(group, dict) else []
+        for item in items if isinstance(items, list) else []:
+            cmd = item.get("command") if isinstance(item, dict) else None
+            if isinstance(cmd, str) and LEGACY_HOOK_NAME in cmd.replace("\\", "/"):
+                found.append(cmd)
+    return found
+
+
 def hook_runs(settings, name, cwd):
     """Execute each registered command for `name` as the host would, with a PreToolUse payload the
     guards allow. Returns (True | False | "unmeasured", detail). Never True without a real run."""
@@ -343,7 +361,7 @@ def prepared_settings(path, commands):
         # with spaces in quotes, so the command can end in `...block-approved-writes.py"`.
         # The script basename is specific enough that a foreign hook won't contain it.
         c = str(item.get("command", "")).replace("\\", "/") if isinstance(item, dict) else ""
-        return any(name in c for name in HOOK_NAMES)
+        return any(name in c for name in HOOK_NAMES) or LEGACY_HOOK_NAME in c
     groups = []
     for group in groups_data:
         kept = [it for it in group.get("hooks", []) if not _ours(it)]
@@ -460,6 +478,8 @@ def install_claude(home, mode, dry_run, operations):
     install_marker = root / "uscha-install.json"
     data = prepared_settings(settings, [hook_command(hook), hook_command(pr_hook)])  # parse and merge before writes, including dry-run
     marker_data = marker("claude", root, mode)
+    legacy = legacy_hook_commands(load_json(settings, "Claude settings.json")) if settings.exists() else []
+    operations.extend({"action": "remove-legacy-hook", "path": str(settings), "command": cmd} for cmd in legacy)
     operations.extend({"action": "install-skill", "path": str(root / "skills" / skill)} for skill in SKILLS)
     operations.extend([{"action": "copy-version", "path": str(root / "skills" / KIT_VERSION_COPY)}, {"action": "copy-hook", "path": str(hook)}, {"action": "copy-hook", "path": str(pr_hook)}, {"action": "atomic-write-json", "path": str(settings)}, {"action": "write-marker-last", "path": str(install_marker)}])
     if dry_run:
@@ -646,6 +666,7 @@ def marker_ok(path, target):
 
 def target_status(home, target):
     run_details = {}
+    legacy_registered = False
     if target == "codex":
         root = home / "plugins" / PLUGIN_NAME
         skills_root, marker_path = root / "skills", root / "uscha-install.json"
@@ -684,6 +705,7 @@ def target_status(home, target):
         skills_present = [skill for skill in SKILLS if (skills_root / skill / "SKILL.md").is_file()]
         try:
             settings_data = load_json(settings_path, "Claude settings.json")
+            legacy_registered = bool(legacy_hook_commands(settings_data))
             settings_ok = hook_registered(settings_data, hook_command(hook))
             pr_ok = hook_registered(settings_data, hook_command(pr_hook), PR_HOOK_NAME)
             # 2.17.1: registered is not running. Execute each registered command as the host does.
@@ -713,11 +735,16 @@ def target_status(home, target):
     checks["source_version_match"] = installed_version == source_version()
     healthy = len(skills_present) == len(SKILLS) and all(
         value is True for key, value in checks.items() if key not in ("skills_present", "hook_run_detail"))
-    return {"healthy": healthy, "installed": healthy, "install_root": str(root), "installed_version": installed_version,
-            "source_version": source_version(), "version_match": installed_version == source_version(), "checks": checks,
-            "golden_guard": guard,   # per-target INV-GOLDEN-01: enforced (mechanical) | advisory
-            "pr_guard": pr_guard,    # per-target ADR-058 PR gate: enforced (mechanical) | advisory
-            "content_integrity": "not measured; checks verify presence, registration, marker, and version only"}
+    status = {"healthy": healthy, "installed": healthy, "install_root": str(root), "installed_version": installed_version,
+              "source_version": source_version(), "version_match": installed_version == source_version(), "checks": checks,
+              "golden_guard": guard,   # per-target INV-GOLDEN-01: enforced (mechanical) | advisory
+              "pr_guard": pr_guard,    # per-target ADR-058 PR gate: enforced (mechanical) | advisory
+              "content_integrity": "not measured; checks verify presence, registration, marker, and version only"}
+    if legacy_registered:
+        # advisory: the retired .ps1 guard still runs; never part of `healthy`. Present only when true, so a healthy
+        # target's JSON keeps its shape (AC-IX-14).
+        status["legacy_hook_registered"] = True
+    return status
 
 
 def cmd_version(args):
@@ -1056,6 +1083,24 @@ GENERATED_CONFIG_NOTE = (
     "derive -- never a knob a risk profile owns."
 )
 
+# ADR-068 (2.22.0): the security gate is PROPOSED, never switched on. The block sits under `_security` -- a key
+# the engine ignores -- so a fresh project still reads "security: not declared" until its owner renames it to
+# `security`. `init` installs nothing: the scanners are the owner's to install (ADR-052).
+SECURITY_PROPOSAL = {
+    "_comment": "A proposal, not active: rename this key to \"security\" to declare the gate (ADR-068). advisory: "
+                "a secret blocks pr-gate, and so does a stale or absent scan; everything else advises; \"gate\" also blocks a critical or high "
+                "CVE that has a fix, and an unmeasured gate. The kit installs nothing: put gitleaks "
+                "(github.com/gitleaks/gitleaks) and osv-scanner (google.github.io/osv-scanner) on PATH. Replace "
+                "main in --log-opts with your base branch.",
+    "mode": "advisory",
+    "scanners": {
+        "secrets": "gitleaks git --log-opts=\"main..HEAD\" --ignore-gitleaks-allow --report-format sarif "
+                   "--report-path {out} .",
+        "secrets_tree": "gitleaks dir --ignore-gitleaks-allow --report-format sarif --report-path {out} .",
+        "dependencies": "osv-scanner scan source --format json --output {out} ."},
+    "timeout_s": 300,
+    "exceptions": "SECURITY-EXCEPTIONS.json"}
+
 
 def detect_repo_type(repo):
     """The repo's toolchain, read off the one marker file each build system leaves at its root.
@@ -1173,7 +1218,9 @@ def project_config_bytes(repo, language=None):
               # everything else `standard`, and the paths the owner lists under `deep` run the
               # full tool list. Declaring the block is what switches the review pace on.
               "review_tiers": _existing_review_tiers(repo) or
-              {"default": "standard", "quick": ["docs/**", "**/*.md"], "deep": []}}
+              {"default": "standard", "quick": ["docs/**", "**/*.md"], "deep": []},
+              # ADR-068 (2.22.0): proposed, inactive until renamed to `security`
+              "_security": SECURITY_PROPOSAL}
     if language:    # ADR-064: written only when a flag asked for it
         config["language"] = language
     # byte-identical across runs on the same repo + kit, so a second `init` reports `unchanged`
@@ -1626,6 +1673,9 @@ def emit(data, as_json):
         for name, status in data["targets"].items():
             why = "" if status["healthy"] else warn_reason(status)
             print("  %s %s%s" % ("OK" if status["healthy"] else "WARN", name, " -- " + why if why else ""))
+            if status.get("legacy_hook_registered"):
+                print("       WARN: the retired %s is still registered in settings.json and runs next to the "
+                      "kit guard; re-run install to remove it" % LEGACY_HOOK_NAME)
     elif "operations" in data:
         print("Uscha %s: %s (%s operations)" % (data.get("source_version", source_version()), data["status"], len(data["operations"])))
         for operation in data["operations"][:20]: print("  - {action}: {path}".format(**operation))

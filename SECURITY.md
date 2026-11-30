@@ -51,9 +51,11 @@ It does not protect against:
 - **A compromised or adversarial agent.** Every control here assumes the agent is trying to do
   the right thing and may be wrong, not that it is hostile.
 - **Prompt injection** reaching the agent through source files, issues, test output or docs.
-- **INV-GOLDEN-01 bypass.** The hook matches the tool call as *text*. An indirect write — a
-  script that assembles the filename, a symlink, a spawned process — is **not** caught. This is
-  asserted by smoke T110, not merely documented. The *measured* control is `golden-diff`, which
+- **INV-GOLDEN-01 bypass.** The hook matches the FILE PATH a tool call names (a path token for
+  Bash), never the text it carries: code mentioning the suffix is not blocked. An indirect write — a
+  script that assembles the filename, a symlink, a spawned process — is **not** caught, nor is an
+  all-uppercase `x.APPROVED` without a directory in Bash (read as an enum constant). This is
+  asserted by smoke T110 and T208, not merely documented. The *measured* control is `golden-diff`, which
   compares bytes. And the hook only exists on the Claude target; every other target reports
   `golden_guard: advisory`.
 - **Forged evidence.** The ledger measures reports produced by the same environment being

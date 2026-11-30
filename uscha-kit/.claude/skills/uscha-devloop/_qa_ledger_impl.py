@@ -30,6 +30,7 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py escalate    --repo backend-api --reason "cap hit without convergence"
   qa_ledger.py resolve-escalation --repo backend-api --human NAME --note "how it was closed"
   qa_ledger.py pr-gate     [--cwd DIR]          # read-only: the PR hook's verdict
+  qa_ledger.py security-scan [--json]           # ADR-068: run the declared secret / dependency scanners
   qa_ledger.py pr-opened-not-ready --repo backend-api --requested-by NAME --note "..."
   qa_ledger.py summary     [--json]
   qa_ledger.py readiness   [--acceptance ACCEPTANCE.md] [--json]
@@ -275,7 +276,8 @@ _SHORT_WRITERS = frozenset((
     "pr-opened-not-ready", "confirm-deferral", "fastpath-eval", "spec-drift", "operability",
     "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
     "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop"))
-_LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle"))
+_LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
+                           "security-scan"))
 
 
 def _lk_key(path):
@@ -2744,6 +2746,8 @@ def _validate_init_config(cfg):
         _validate_review_tiers(cfg["review_tiers"])
     if "language" in cfg:
         _validate_language(cfg["language"])
+    if "security" in cfg:
+        _validate_security(cfg["security"])
 
     integration = cfg.get("integration", {})
     if not isinstance(integration, dict):
@@ -6778,7 +6782,7 @@ def _derive_phase(ledger, name, node, k, qa_order):
         and (last_tests.get("errors", 0) or 0) == 0
     )
     if not last_tests.get("report_found"):
-        reasons.append("falta evidencia medida de tests")
+        reasons.append("no measured test evidence")
     elif (last_tests.get("executed", 0) or 0) <= 0 and not tests_red:
         reasons.append("the measured evidence contains no executed tests")
     if live.get("attest") is False:
@@ -7053,8 +7057,24 @@ def cmd_pr_gate(args):
         out.append({"repo": n, "ready": ok, "phase": state, "missing": [] if ok else evidence,
                     "spike_branch": spike})
     verdict = all(r["ready"] for r in out)
-    print(json.dumps({"ledger": path, "ok": verdict, "matched": bool(matched), "repos": out},
-                     indent=2, ensure_ascii=False))
+    payload = {"ledger": path, "ok": verdict, "matched": bool(matched), "repos": out}
+    sec = _security_state(ledger, path, branch=True)    # ADR-068: only a project that declares scanners has it
+    if sec is not None:
+        payload["security"] = sec
+        if sec["pr_blocks"]:
+            verdict = payload["ok"] = False
+    else:
+        # no scanner is declared now -- but removing the declaration on this branch is a security change a reviewer
+        # must see, and without this the payload would carry nothing about it. It costs git reads, so a project that
+        # never had the gate (no scan recorded, no exceptions file beside the ledger, no frozen block) pays none
+        # (AC-SM-10 counts them); a declaration removed before any scan or salt existed is the limit REFERENCE names
+        br = (_sec_branch_changes(ledger, path, None) if _sec_ever_declared(ledger, path)
+              else {"base": None, "base_unknown": False, "changes": []})
+        if br["changes"]:
+            payload["security"] = {"declared": False, "state": "NOT DECLARED", "pr_blocks": False, "reasons": [],
+                                   "changed_on_branch": br["changes"], "branch_base": br["base"],
+                                   "base_unknown": br["base_unknown"], "excepted_detail": []}
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
     sys.exit(0 if verdict else 1)
 
 
@@ -8631,6 +8651,7 @@ def cmd_qa_tools_check(args):
     node = _repo_node(ledger, args.repo)
     resolved, _origin = _resolved_defaults(ledger.get("config") or {})
     qa_order = resolved.get("qa_tools_order")
+    sec_rows = _security_scanner_rows(ledger, args.ledger)     # ADR-068: None when no scanner is declared
 
     if not qa_order:
         # NO-ORDER: window convergence, no list. Nothing to resolve.
@@ -8638,11 +8659,15 @@ def cmd_qa_tools_check(args):
                   "tools": [], "missing": [],
                   "note": "no qa_tools_order declared -- convergence uses a window of agent "
                           "steps; there is no QA-tool list to resolve (UNMEASURED, not a pass)"}
+        if sec_rows is not None:
+            report["security_scanners"] = sec_rows
         if args.json:
             print(json.dumps(report, indent=2, ensure_ascii=False))
         else:
             print("QA-TOOLS %s: UNMEASURED -- no qa_tools_order declared; nothing to resolve "
                   "(a list is never synthesized)" % args.repo)
+            if sec_rows is not None:
+                print("\n".join(_security_report_lines(sec_rows)))
         sys.exit(0)
 
     ext = _effective_qa_external(ledger.get("config") or {}, args.ledger)
@@ -8657,6 +8682,8 @@ def cmd_qa_tools_check(args):
               "verdict": "fail" if missing else "pass", "missing": missing,
               "tools": results, "note": note, "step": rec["n"],
               "qa_tools_external": ext}
+    if sec_rows is not None:
+        report["security_scanners"] = sec_rows
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
         sys.exit(1 if missing else 0)
@@ -8678,6 +8705,8 @@ def cmd_qa_tools_check(args):
         else:
             detail = ""
         print("  %s %s: %s%s" % (mark, r["tool"], r["source"], detail))
+    if sec_rows is not None:
+        print("\n".join(_security_report_lines(sec_rows)))
     if missing:
         where = ext["path"] or QA_LIVE_CONFIG
         print("  -- FAIL: %s not installed -- caps readiness <=65 and blocks convergence until "
@@ -8688,6 +8717,1463 @@ def cmd_qa_tools_check(args):
     print("  -- PASS: every declared QA tool resolves (builtin-assumed / declared-external "
           "count as present, reported honestly)")
     sys.exit(0)
+
+
+# --------------------------------------------------------------------------- #
+# security gate  (ADR-068, 2.22.0: the engine runs the DECLARED secret and dependency scanners)
+# --------------------------------------------------------------------------- #
+# `security-scan` runs the commands declared in `security.scanners` (the way `test-run` runs the test command),
+# witnesses the report each one leaves at a path the engine owns, and records the result with the tree stamp.
+# Everything else READS that record: `readiness` (one line), `pr-gate`, `check-terminado`, `doctor`. The verdict
+# is a pure function of three inputs -- the findings of the witnessed scan, the exceptions file, the tree now --
+# and is derived at read time, so an exception that expires blocks again with no rescan.
+#
+# INV-SECRET-01: gitleaks' SARIF carries the plaintext secret in region.snippet.text. It is hashed on read into
+# the finding's fingerprint and dropped; nothing here writes it, and a scanner's own stdout/stderr (which may
+# print it) is discarded, never relayed.
+SECURITY_KEYS = ("mode", "scanners", "timeout_s", "exceptions")
+SECURITY_MODES = ("advisory", "gate")
+SECURITY_SCANS_KEY = "security_scans"
+SECURITY_EXCEPTIONS_FILE = "SECURITY-EXCEPTIONS.json"
+SECURITY_TIMEOUT_S = 300
+_SEC_KEEP = 20                       # scan records kept in the ledger
+_SEC_MAX_FINDINGS = 5000             # the bound of the adapters: a report past it is UNMEASURED, not truncated
+_SEC_NAME_RX = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+SECURITY_CAP_DAYS = 90               # an exception counts for at most this long after it was accepted
+_SEC_GITLEAKS_FLAG = "--ignore-gitleaks-allow"      # a root persistent flag of gitleaks 8.30.1: every subcommand takes it
+_SEC_KDF_SCRYPT = "scrypt-n16384-r8-p1"             # the fingerprint's secret hash (S3): hashlib.scrypt, salted
+_SEC_KDF_PBKDF2 = "pbkdf2-sha256-600000"            # the fallback where this Python's hashlib has no scrypt
+_SEC_SCANNER_FILES = (".gitleaksignore", ".gitleaks.toml", ".osv-scanner.toml", "osv-scanner.toml")   # any depth;
+# osv-scanner reads `osv-scanner.toml` (internal/config/config.go, v2.7.1), the dotted name is the one the owner asked for
+_SEC_TMP_PREFIX = "sec-tmp-"         # the engine-owned report dirs, under <ledger dir>/.uscha/
+_SEC_LIST_MAX = 50                   # entries printed in one dedicated block of the readiness lines
+_SEC_LOCKFILES = frozenset((
+    "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "Pipfile",
+    "Pipfile.lock", "poetry.lock", "uv.lock", "pyproject.toml", "go.mod", "go.sum", "pom.xml", "build.gradle",
+    "build.gradle.kts", "gradle.lockfile", "Cargo.toml", "Cargo.lock", "composer.json", "composer.lock", "Gemfile",
+    "Gemfile.lock", "pubspec.yaml", "pubspec.lock", "packages.lock.json", "Package.resolved"))
+
+
+def _validate_security(block):
+    """The `security` block: {mode, scanners, timeout_s, exceptions}; every key optional. Returns the block with
+    its defaults filled. A scanner is a nonempty string (platform shell) or list (argv, no shell) that carries
+    the {out} token: the engine substitutes a path it owns there and reads only that file."""
+    def bad(msg):
+        raise SystemExit("[qa_ledger] invalid config: security.%s" % msg)
+    if not isinstance(block, dict):
+        raise SystemExit("[qa_ledger] invalid config: security must be an object "
+                         "({\"mode\": \"advisory\", \"scanners\": {\"secrets\": \"gitleaks ... {out}\"}})")
+    for key in block:
+        if key not in SECURITY_KEYS:
+            bad("%s is not a known key (allowed: %s)" % (ascii(key), ", ".join(SECURITY_KEYS)))
+    mode = block.get("mode", "advisory")
+    if mode not in SECURITY_MODES:
+        bad("mode must be advisory or gate (got %s)" % ascii(mode))
+    scanners = block.get("scanners", {})
+    if not isinstance(scanners, dict):
+        bad("scanners must be an object of name -> command")
+    for name, cmd in scanners.items():
+        if not isinstance(name, str) or _SEC_NAME_RX.fullmatch(name) is None:
+            bad("scanners has a name that is not letters, digits, . _ - (got %s)" % ascii(name))
+        if isinstance(cmd, str):
+            ok, has_out = bool(cmd.strip()), "{out}" in cmd
+        elif isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd):
+            ok, has_out = bool(cmd[0].strip()), any("{out}" in x for x in cmd)
+        else:
+            ok = has_out = False
+        if not ok:
+            bad("scanners.%s must be a nonempty command string or list of strings" % name)
+        if not has_out:
+            bad("scanners.%s must carry the {out} token (the path the engine reads the report from)" % name)
+    timeout = block.get("timeout_s", SECURITY_TIMEOUT_S)
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) \
+            or timeout <= 0:
+        bad("timeout_s must be a positive number of seconds (got %s)" % ascii(timeout))
+    exceptions = block.get("exceptions", SECURITY_EXCEPTIONS_FILE)
+    if not isinstance(exceptions, str) or not exceptions.strip():
+        bad("exceptions must be a nonempty file name")
+    return {"mode": mode, "scanners": dict(scanners), "timeout_s": timeout, "exceptions": exceptions}
+
+
+def _live_security(ledger_path):
+    """The validated `security` block of the LIVE config, or None when it declares none. Refuses, naming the file,
+    when the block cannot be read as one (the 2.18.0 `language` posture: exit 2 from main)."""
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
+    if live is None:
+        return None
+    doc, err = _live_doc_strict(live)
+    if err is not None or not isinstance(doc, dict) or "security" not in doc:
+        return None
+    try:
+        return _validate_security(doc["security"])
+    except SystemExit as exc:
+        raise SystemExit("%s (in %s)" % (exc, live))
+
+
+def _security_cfg(ledger, ledger_path):
+    """The effective security block, or None when no scanner is declared. The LIVE config wins over the ledger's
+    frozen copy (an `init` made before the declaration keeps working)."""
+    blk, origin = _live_security(ledger_path), "live-config"
+    if blk is None:
+        frozen = ((ledger or {}).get("config") or {}).get("security")
+        blk, origin = (_validate_security(frozen), "frozen") if frozen is not None else (None, None)
+    if blk is None or not blk["scanners"]:
+        return None
+    blk["origin"] = origin
+    return blk
+
+
+def _sec_tokens(cmd):
+    """The words of a declared scanner command, quotes stripped (argv elements, or the shell words of a string)."""
+    if isinstance(cmd, list):
+        parts = list(cmd)
+    else:
+        import shlex
+        try:
+            parts = shlex.split(cmd, posix=(os.name != "nt"))
+        except ValueError:
+            parts = cmd.split()
+    return [str(p).strip().strip("\"'") for p in parts]
+
+
+def _sec_executable(cmd):
+    """The program a declared scanner starts, as written (first argv element / first word)."""
+    parts = _sec_tokens(cmd)
+    return parts[0] if parts else ""
+
+
+def _sec_gitleaks_problem(cmd):
+    """The reason a command that runs gitleaks is not measured, or None. gitleaks honors a `gitleaks:allow` comment
+    in the scanned file and then leaves the finding out of its report: that is a silence the exceptions file never
+    sees, so a command that runs gitleaks must pass `--ignore-gitleaks-allow` (a root persistent flag: `git` and
+    `dir` both take it, read from gitleaks v8.30.1 cmd/root.go)."""
+    toks = _sec_tokens(cmd)
+    if not any(re.split(r"[\\/]", t)[-1].lower() in ("gitleaks", "gitleaks.exe") for t in toks):
+        return None
+    for t in toks:
+        if t == _SEC_GITLEAKS_FLAG:
+            return None
+        if t.startswith(_SEC_GITLEAKS_FLAG + "=") and t.split("=", 1)[1].strip().lower() in ("1", "t", "true"):
+            return None
+    return ("the command runs gitleaks without %s: a gitleaks:allow comment in a file would silence a finding "
+            "this gate never sees -- add the flag" % _SEC_GITLEAKS_FLAG)
+
+
+def _sec_installed(tok):
+    if not tok:
+        return False
+    if os.path.dirname(tok):
+        return os.path.isfile(tok) or bool(shutil.which(tok))
+    return bool(shutil.which(tok))
+
+
+def _security_scanner_rows(ledger, ledger_path):
+    """[{name, program, status: ok|missing}] for the declared scanners, or None when none is declared. Shared by
+    `doctor` and `qa-tools-check`: a declared scanner that is not installed is reported, never installed (ADR-052)."""
+    cfg = _security_cfg(ledger, ledger_path)
+    if cfg is None:
+        return None
+    rows = []
+    for name, cmd in cfg["scanners"].items():
+        tok = _sec_executable(cmd)
+        rows.append({"name": name, "program": tok, "status": "ok" if _sec_installed(tok) else "missing"})
+    return rows
+
+
+# ---- the reports: SARIF (secrets) and osv-scanner JSON (dependencies) ---------------------------------------------
+class _SecInvalid(Exception):
+    """A report that cannot be read as what it claims to be: the scanner reads UNMEASURED, never clean."""
+
+
+def _sec_read_json(path):
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        raise _SecInvalid("the report cannot be read")
+    if size > MAX_REPORT_BYTES:
+        raise _SecInvalid("the report is larger than %d bytes" % MAX_REPORT_BYTES)
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        return json.loads(raw.decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError) as exc:
+        # the class and the parser's own short message only: the text of a report may hold a secret
+        raise _SecInvalid("the report is not valid JSON (%s)" % getattr(exc, "msg", type(exc).__name__))
+
+
+def _sec_path(uri):
+    p = (uri or "?").replace("\\", "/")
+    if p.startswith("file://"):
+        p = p[len("file://"):]
+    return p[2:] if p.startswith("./") else p
+
+
+def _sec_secret_digest(secret, fpkey):
+    """The hash of a secret that goes into its fingerprint (S3): scrypt (n=2**14, r=8, p=1) or the pbkdf2 fallback,
+    keyed with the project's salt. Slow on purpose, and salted so that a table built ahead of time does not
+    recover a weak secret from a fingerprint; a targeted attack on a known-weak secret still can."""
+    import time
+    kdf, salt, problem = fpkey[:3]
+    if problem:
+        raise _SecInvalid(problem)
+    if len(fpkey) > 3 and fpkey[3] is not None and time.time() > fpkey[3]:
+        raise _SecInvalid("invalid report: fingerprinting the secrets exceeded the scanner timeout")
+    data, sb = secret.encode("utf-8"), salt.encode("utf-8")
+    if kdf == _SEC_KDF_SCRYPT:
+        return hashlib.scrypt(data, salt=sb, n=2 ** 14, r=8, p=1, dklen=32).hex()
+    return hashlib.pbkdf2_hmac("sha256", data, sb, 600000, 32).hex()
+
+
+def _sec_sarif(doc, fpkey):
+    """(findings, note) from a SARIF report (gitleaks `--report-format sarif`). Every result is a secret: the
+    finding is {rule, path, line, commit} and a fingerprint derived from the rule id, the path and a salted slow
+    hash of the secret. The plaintext secret (region.snippet.text) is hashed here and dropped. Native suppressions
+    are NOT honored: they are noted on the finding and it still counts (ADR-068 decision 6). `note` is the reason
+    the scanner did not measure although it reported -- an invocation that says executionSuccessful false -- and
+    the findings it did report still count."""
+    out, note, memo = [], None, {}
+    for run in doc.get("runs") or []:
+        if not isinstance(run, dict):
+            raise _SecInvalid("invalid report: a SARIF run is not an object")
+        for inv in run.get("invocations") or []:
+            if isinstance(inv, dict) and inv.get("executionSuccessful") is False:
+                note = "invalid report: the SARIF invocation says executionSuccessful false (the scan did not complete)"
+        results = run.get("results") or []
+        if not isinstance(results, list):
+            raise _SecInvalid("invalid report: SARIF results is not a list")
+        for res in results:
+            if not isinstance(res, dict):
+                raise _SecInvalid("invalid report: a SARIF result is not an object")
+            rule = res.get("ruleId") if isinstance(res.get("ruleId"), str) and res.get("ruleId") else "?"
+            path, line, secret = "?", 0, None
+            locs = res.get("locations")
+            if isinstance(locs, list) and locs and isinstance(locs[0], dict):
+                phys = locs[0].get("physicalLocation")
+                phys = phys if isinstance(phys, dict) else {}
+                art = phys.get("artifactLocation")
+                if isinstance(art, dict) and isinstance(art.get("uri"), str):
+                    path = _sec_path(art["uri"])
+                reg = phys.get("region")
+                reg = reg if isinstance(reg, dict) else {}
+                if isinstance(reg.get("startLine"), int) and not isinstance(reg.get("startLine"), bool):
+                    line = reg["startLine"]
+                snip = reg.get("snippet")
+                text = snip.get("text") if isinstance(snip, dict) else None
+                secret = text if isinstance(text, str) and text else None
+            pf = res.get("partialFingerprints")
+            commit = pf.get("commitSha") if isinstance(pf, dict) and isinstance(pf.get("commitSha"), str) else None
+            # a --redact report carries no secret: the position stands in, and the fingerprint is then only as
+            # stable as the line and the commit
+            if secret not in (None, "REDACTED"):
+                if secret not in memo:
+                    memo[secret] = _sec_secret_digest(secret, fpkey)
+                inner = memo[secret]
+            else:
+                inner = hashlib.sha256(("line:%s:commit:%s" % (line, commit)).encode("utf-8")).hexdigest()
+            fp = hashlib.sha256(("%s\n%s\n%s" % (rule, path, inner)).encode("utf-8")).hexdigest()
+            secret = None
+            finding = {"fingerprint": fp, "kind": "secret", "rule": rule, "path": path, "line": line}
+            if commit:
+                finding["commit"] = commit
+            if res.get("suppressions") or res.get("suppressionStates"):
+                finding["native_suppression"] = True
+            out.append(finding)
+            if len(out) > _SEC_MAX_FINDINGS:
+                raise _SecInvalid("the report holds more than %d findings: past the adapter's bound" % _SEC_MAX_FINDINGS)
+    return out, note
+
+
+def _cvss3_score(vector):
+    """The CVSS v3.x base score of a vector string, or None when it is not a readable v3 vector."""
+    if not isinstance(vector, str) or not vector.startswith("CVSS:3"):
+        return None
+    m = {}
+    for part in vector.split("/")[1:]:
+        if ":" in part:
+            k, _, v = part.partition(":")
+            m[k] = v
+    try:
+        av = {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2}[m["AV"]]
+        ac = {"L": 0.77, "H": 0.44}[m["AC"]]
+        ui = {"N": 0.85, "R": 0.62}[m["UI"]]
+        changed = {"U": False, "C": True}[m["S"]]
+        pr = ({"N": 0.85, "L": 0.68, "H": 0.5} if changed else {"N": 0.85, "L": 0.62, "H": 0.27})[m["PR"]]
+        c, i, a = [{"H": 0.56, "L": 0.22, "N": 0.0}[m[k]] for k in ("C", "I", "A")]
+    except KeyError:
+        return None
+    iss = 1 - (1 - c) * (1 - i) * (1 - a)
+    impact = 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15 if changed else 6.42 * iss
+    if impact <= 0:
+        return 0.0
+    expl = 8.22 * av * ac * pr * ui
+    raw = min((1.08 if changed else 1.0) * (impact + expl), 10.0)
+    n = int(round(raw * 100000))
+    return n / 100000.0 if n % 10000 == 0 else (n // 10000 + 1) / 10.0
+
+
+def _cvss_band(score):
+    """The standard CVSS v3 qualitative bands: 9.0-10 critical, 7.0-8.9 high, 4.0-6.9 medium, 0.1-3.9 low."""
+    return "critical" if score >= 9.0 else "high" if score >= 7.0 else "medium" if score >= 4.0 else "low"
+
+
+_SEC_LABELS = {"CRITICAL": "critical", "HIGH": "high", "MODERATE": "medium", "MEDIUM": "medium", "LOW": "low"}
+
+
+def _osv_severity(vuln, groups):
+    """(severity, score, reason): the group's max_severity (osv-scanner's own number) first, then the CVSS v3
+    vector of the record, then the database's label. None with a named reason when the report carries none."""
+    ids = set([vuln["id"]] + [a for a in (vuln.get("aliases") or []) if isinstance(a, str)])
+    for g in groups if isinstance(groups, list) else []:
+        if isinstance(g, dict) and ids & set(x for x in (g.get("ids") or []) if isinstance(x, str)):
+            try:
+                score = float(g.get("max_severity"))
+            except (TypeError, ValueError):
+                continue
+            if score > 0:
+                return _cvss_band(score), score, None
+    scores = [s for s in (_cvss3_score(e.get("score")) for e in (vuln.get("severity") or []) if isinstance(e, dict))
+              if s]
+    if scores:
+        return _cvss_band(max(scores)), max(scores), None
+    db = vuln.get("database_specific")
+    label = db.get("severity") if isinstance(db, dict) and isinstance(db.get("severity"), str) else None
+    if label and label.upper() in _SEC_LABELS:
+        return _SEC_LABELS[label.upper()], None, None
+    return None, None, ("severity not carried by the report (no max_severity, CVSS v3 vector or database "
+                        "severity)")
+
+
+def _osv_fix(vuln, name):
+    """(fix, fixed_in, reason): True with the fixed versions when an affected range of this package has a `fixed`
+    event; False when its ranges name none; None with a reason when the record carries no range at all."""
+    affected = [a for a in (vuln.get("affected") or []) if isinstance(a, dict)]
+    if not affected:
+        return None, [], "fix availability not carried by the report (the record has no affected ranges)"
+
+    def norm(s):
+        return re.sub(r"[-_.]+", "-", s or "").lower()
+    mine = [a for a in affected if norm((a.get("package") or {}).get("name")) == norm(name)] or affected
+    fixed, any_events = [], False
+    for a in mine:
+        for rng in a.get("ranges") or []:
+            events = [e for e in ((rng or {}).get("events") or []) if isinstance(e, dict)]
+            any_events = any_events or bool(events)
+            fixed.extend(e["fixed"] for e in events if isinstance(e.get("fixed"), str) and e["fixed"])
+    if fixed:
+        return True, sorted(set(fixed))[:5], None
+    if any_events:
+        return False, [], None
+    return None, [], "fix availability not carried by the report (no affected range events)"
+
+
+def _sec_rel(path, tops):
+    """A lockfile path as osv-scanner reports it, relative to the git work tree that holds it when it is absolute
+    and inside one: the fingerprint must not change with the machine's checkout path."""
+    p = (path or "?").replace("\\", "/")
+    if os.path.isabs(path or ""):
+        real = os.path.normcase(os.path.realpath(path))
+        for top in tops:
+            t = os.path.normcase(top)
+            if real.startswith(t.rstrip(os.sep) + os.sep):
+                return os.path.relpath(real, t).replace("\\", "/")
+    return p[2:] if p.startswith("./") else p
+
+
+def parse_osv_json(doc, tops=()):
+    """Dependency findings from osv-scanner's native JSON (`--format json`): results[].packages[] with the full OSV
+    records. The fingerprint is sha256(vulnerability id, lockfile path, package name) -- the inputs of the
+    `primaryLocationLineHash` osv-scanner puts in its SARIF; the JSON carries no such field of its own."""
+    out = []
+    for res in doc.get("results") or []:
+        if not isinstance(res, dict):
+            raise _SecInvalid("invalid report: an osv result is not an object")
+        src = res.get("source")
+        lock = _sec_rel(src.get("path") if isinstance(src, dict) and isinstance(src.get("path"), str) else "?", tops)
+        for pk in res.get("packages") or []:
+            info = pk.get("package") if isinstance(pk, dict) else None
+            if not isinstance(info, dict) or not isinstance(info.get("name"), str):
+                raise _SecInvalid("invalid report: an osv package has no name")
+            name, version = info["name"], info.get("version") if isinstance(info.get("version"), str) else ""
+            for v in pk.get("vulnerabilities") or []:
+                if not isinstance(v, dict) or not isinstance(v.get("id"), str) or not v["id"]:
+                    raise _SecInvalid("invalid report: a vulnerability has no id")
+                sev, score, sev_reason = _osv_severity(v, pk.get("groups"))
+                fix, fixed_in, fix_reason = _osv_fix(v, name)
+                f = {"fingerprint": hashlib.sha256(("%s\n%s\n%s" % (v["id"], lock, name)).encode("utf-8")).hexdigest(),
+                     "kind": "vulnerability", "rule": v["id"], "path": lock, "package": name, "version": version,
+                     "severity": sev, "fix": fix}
+                if score is not None:
+                    f["score"] = score
+                if fixed_in:
+                    f["fixed_in"] = fixed_in
+                if sev_reason:
+                    f["severity_reason"] = sev_reason
+                if fix_reason:
+                    f["fix_reason"] = fix_reason
+                out.append(f)
+                if len(out) > _SEC_MAX_FINDINGS:
+                    raise _SecInvalid("the report holds more than %d findings: past the adapter's bound"
+                                      % _SEC_MAX_FINDINGS)
+    return out
+
+
+def _sec_parse(path, tops, fpkey):
+    """(findings, note, kind): kind is sarif or osv; note is a reason the scanner did not measure although the
+    report could be read (the findings it carries still count)."""
+    doc = _sec_read_json(path)
+    if isinstance(doc, dict) and isinstance(doc.get("runs"), list):
+        found, note = _sec_sarif(doc, fpkey)
+        return found, note, "sarif"
+    if isinstance(doc, dict) and isinstance(doc.get("results"), list):
+        return parse_osv_json(doc, tops), None, "osv"
+    raise _SecInvalid("invalid report: neither SARIF (runs) nor osv-scanner JSON (results)")
+
+
+# ---- the tree stamp -------------------------------------------------------------------------------------------------
+def _sec_git(cwd, *argv):
+    try:
+        r = subprocess.run(["git"] + list(argv), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def _sec_file_sha(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        return "dir"
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return "absent"
+    return h.hexdigest()
+
+
+def _sec_is_lockfile(rel):
+    base = rel.rsplit("/", 1)[-1]
+    return base in _SEC_LOCKFILES or (base.startswith("requirements") and base.endswith(".txt"))
+
+
+def _sec_tree_stamp(top, skip, owned=()):
+    """{head, dirty, lockfiles} of one git work tree: HEAD, a hash over every changed or untracked path (status
+    code, path, content hash) and the content hash of every dependency manifest and lockfile. `skip(rel, abs)` names
+    what is not the tree under scan: the ledger and its footprint, the exceptions file."""
+    head = _sec_git(top, "rev-parse", "HEAD")
+    status = _sec_git(top, "status", "--porcelain", "-z", "-uall")
+    listed = _sec_git(top, "ls-files", "-z")
+    if status is None or listed is None:
+        return None
+    parts, entries, i = status.split(b"\0"), [], 0
+    while i < len(parts):
+        e = parts[i]
+        i += 1
+        if len(e) < 4:
+            continue
+        code, rel = e[:2].decode("ascii", "replace"), e[3:].decode("utf-8", "replace").replace("\\", "/")
+        if code[0] in "RC":
+            i += 1                                  # the origin path of a rename or copy follows
+        entries.append((rel, code))
+    dirty = hashlib.sha256()
+    for rel, code in sorted(entries):
+        absp = os.path.join(top, rel)
+        if skip(rel, absp):
+            continue
+        dirty.update(("%s %s %s\n" % (code, rel, _sec_file_sha(absp))).encode("utf-8"))
+    names = set(x.decode("utf-8", "replace").replace("\\", "/") for x in listed.split(b"\0") if x)
+    names |= set(rel for rel, code in entries if code == "??")
+    locks = {}
+    for rel in sorted(names):
+        if _sec_is_lockfile(rel):
+            absp = os.path.join(top, rel)
+            if not skip(rel, absp) and os.path.exists(absp):
+                locks[rel] = _sec_file_sha(absp)
+    own = {}
+    for real, kind in owned:                     # the ledger and the exceptions file that sit in this work tree
+        try:
+            rel = os.path.relpath(real, top).replace("\\", "/")
+        except ValueError:
+            continue
+        if not rel.startswith(".."):
+            own[rel] = _sec_own_hash(real, kind)
+    return {"head": head.decode("ascii", "replace").strip() if head else None, "dirty": dirty.hexdigest(),
+            "lockfiles": locks, "own": own}
+
+
+_SEC_TMP_RX = re.compile(r"^[a-z0-9_]{8}\.tmp$")            # tempfile.mkstemp: 8 random characters of [a-z0-9_]
+_SEC_RECOVERY_RX = re.compile(r"^recovery-[A-Za-z0-9_-]+-\d{8}T\d{6}Z-\d+\.json$")     # `_recovery_write`'s shape
+
+
+# `_ledger_lock` writes json.dumps({"pid", "command", "since"}) + newline, with `since` = `_now()`: UTC, seconds, +00:00
+_SEC_LOCK_RX = re.compile(br'\{"pid": ([1-9][0-9]{0,9}), "command": "([a-z][a-z0-9_-]{0,40})", '
+                          br'"since": "([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})\+00:00"\}\n?\Z')
+
+
+def _sec_is_lock_info(real):
+    """True when the file is byte for byte what `_ledger_lock` writes -- `{"pid": N, "command": C, "since": T}` and at
+    most one newline: N a decimal below 2**32 with no leading zero, C a subcommand of the parser (the list `facts`
+    counts, filled by `main`: a caller that never ran it has none, so no lock is exempt), T `YYYY-MM-DDTHH:MM:SS+00:00` and a real date -- or empty. A lock a project committed by `git add -A`
+    is rewritten by every writer, so counting it would make every scan stale; a file of exactly that shape carries
+    no free text (a pid, a name from a closed list, a date). Any other byte makes it a tracked file that counts."""
+    try:
+        if os.path.getsize(real) > 200:
+            return False
+        with open(real, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return False
+    if data == b"":
+        return True
+    m = _SEC_LOCK_RX.match(data)
+    if not m:
+        return False
+    try:
+        datetime.strptime(m.group(3).decode("ascii"), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return False
+    return int(m.group(1)) < 2 ** 32 and m.group(2).decode("ascii") in _SUBCOMMANDS
+
+
+def _sec_is_tracked(real):
+    """True when git lists this file in the index of the work tree that holds it (a deleted-but-tracked file too).
+    `git ls-files --error-unmatch` exits 0 for a tracked path and 1 for an untracked one; git unable to answer (not
+    a work tree, no git) reads as tracked, the safe side: the file then counts."""
+    try:
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", "--", os.path.basename(real)],
+                           cwd=os.path.dirname(real) or ".", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return True
+    return r.returncode != 1
+
+
+def _sec_skip_factory(ledger_path, exc_real):
+    """`skip(rel, abs)` for the security stamp (B2): what is not the tree under scan is ONLY a file the engine
+    writes itself, by its exact name and while git does not track it -- the ledger and the exceptions file (hashed
+    apart, see `_sec_own_hash`), the lock `<ledger>.lock`, a tmp `<ledger>.<8 random [a-z0-9_]>.tmp`, a recovery
+    `<ledger>.recovery-<command>-<UTC stamp>-<pid>.json`, and the profiler's log and its one rotated generation
+    under the ledger folder's own `.uscha/`. A file with one of those names that git TRACKS is content somebody
+    committed, so it counts -- except the lock while it holds only what the engine writes into it (a pid, a command
+    name, a time: no free text), because a committed lock is rewritten by every writer.
+    `_is_ledger_footprint` skips any path with a `.uscha` component or a footprint pattern at any depth; here that
+    would hide a secret in `any/.uscha/x`, in `sub/QA-LEDGER.json.lock` or in a committed `QA-LEDGER.json.evil.tmp`
+    from the stale check, so it is not used."""
+    own_real = os.path.realpath(os.path.abspath(ledger_path))
+    own = os.path.normcase(own_real)
+    ldir = os.path.dirname(own)
+    exact = set(os.path.normcase(os.path.join(os.path.dirname(own_real), ".uscha", n))
+                for n in ("profile.jsonl", "profile.jsonl.1"))
+    exact.add(os.path.normcase(exc_real))
+    exact.add(own)
+    stem = os.path.basename(own_real) + "."
+
+    def skip(rel, absp):
+        real = os.path.realpath(absp)                  # the case as it is: the names below are case-sensitive
+        norm = os.path.normcase(real)
+        if norm in exact:
+            return True
+        if os.path.dirname(norm) == ldir:
+            name = os.path.basename(real)
+            rest = name[len(stem):] if name.startswith(stem) else None
+            if rest is not None and (rest == "lock" or _SEC_TMP_RX.match(rest) or _SEC_RECOVERY_RX.match(rest)):
+                if not _sec_is_tracked(real):
+                    return True
+                return rest == "lock" and _sec_is_lock_info(real)
+        return False
+    return skip
+
+
+_SEC_LEDGER_DERIVED = ("security_scans", "updated_at", "integrity", "measured", "readiness_history")
+_SEC_ENTRY_KNOWN = ("fingerprint", "reason", "accepted_by", "expires", "origin", "confirmed", "accepted_on")
+
+
+# ---- the shape of what the stamp does not hash ------------------------------------------------------------------------
+# A field the engine rewrites by itself is not hashed (`security-scan` and `readiness` move them), but it is not
+# ignored either: it is checked against the shape the engine writes into it -- known keys only, a type and a bound for
+# every value, a closed list for every enum -- and a value out of shape is hashed as it stands, so it stales the scan.
+# What a shape cannot tell apart from the real thing is a bounded free-text leaf the engine fills from a scanner or a
+# file name (a finding's rule and path, a scanner's reason, the text of the next criterion, a repo or phase name):
+# those stay a documented limit, bounded in length.
+_SX_TS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00\Z")          # `_now()`
+_SX_HEX = re.compile(r"[0-9a-f]{64}\Z")
+_SX_SHA1 = re.compile(r"[0-9a-f]{40}\Z")
+_SX_NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")
+_SX_SCAN_ID = re.compile(r"SS-[0-9]{1,9}\Z")
+_SX_AC_ID = re.compile(r"AC-[A-Za-z0-9_-]{1,40}\Z")
+_SX_COMMIT = re.compile(r"[0-9A-Za-z]{1,64}\Z")
+_SX_SALT = re.compile(r"[0-9a-f]{32}\Z")                        # `secrets.token_hex(16)`
+
+
+def _sx_str(limit, rx=None):
+    return lambda v: isinstance(v, str) and len(v) <= limit and (rx is None or rx.match(v) is not None)
+
+
+def _sx_enum(*values):
+    return lambda v: isinstance(v, str) and v in values
+
+
+def _sx_int(v):
+    return isinstance(v, int) and not isinstance(v, bool) and abs(v) < 10 ** 15
+
+
+def _sx_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 10 ** 15
+
+
+def _sx_bool(v):
+    return isinstance(v, bool)
+
+
+def _sx_opt(check):
+    return lambda v: v is None or check(v)
+
+
+def _sx_list(check, limit):
+    return lambda v: isinstance(v, list) and len(v) <= limit and all(check(x) for x in v)
+
+
+def _sx_obj(fields):
+    """A dict with known keys only (each optional), every present value in its shape."""
+    return lambda v: isinstance(v, dict) and all(k in fields and fields[k](x) for k, x in v.items())
+
+
+def _sx_map(key_check, check, limit):
+    return lambda v: (isinstance(v, dict) and len(v) <= limit
+                      and all(isinstance(k, str) and key_check(k) and check(x) for k, x in v.items()))
+
+
+_SX_DIGEST = lambda v: isinstance(v, str) and (v in ("absent", "dir") or _SX_HEX.match(v) is not None)
+_SX_STAMP = _sx_opt(_sx_obj({
+    "head": _sx_opt(lambda v: isinstance(v, str) and (_SX_SHA1.match(v) is not None or _SX_HEX.match(v) is not None)),
+    "dirty": _sx_str(64, _SX_HEX),
+    "lockfiles": _sx_map(_sx_str(1000), _SX_DIGEST, 100000),
+    "own": _sx_map(_sx_str(1000), _SX_DIGEST, 16)}))
+_SX_SCANNER = _sx_obj({
+    "name": _sx_str(128), "status": _sx_enum("ok", "unmeasured"), "reason": _sx_opt(_sx_str(2000)),
+    "exit_code": _sx_opt(_sx_int), "findings": _sx_int, "wall_ms": _sx_int, "kind": _sx_enum("sarif", "osv"),
+    "report_sha256": _sx_str(64, _SX_HEX), "report_bytes": _sx_int, "carried_secrets": _sx_int})
+_SX_FINDING = _sx_obj({
+    "fingerprint": _sx_str(64, _SX_HEX), "kind": _sx_enum("secret", "vulnerability"), "rule": _sx_str(400),
+    "path": _sx_str(1000), "line": _sx_int, "commit": _sx_str(64, _SX_COMMIT), "native_suppression": _sx_bool,
+    "package": _sx_str(400), "version": _sx_str(200),
+    "severity": _sx_opt(_sx_enum("critical", "high", "medium", "low")), "fix": _sx_opt(_sx_bool), "score": _sx_num,
+    "fixed_in": _sx_list(_sx_str(200), 8), "severity_reason": _sx_str(400), "fix_reason": _sx_str(400),
+    "scanner": _sx_str(128), "carried_from": _sx_str(16, _SX_SCAN_ID)})
+_SX_SCAN = _sx_obj({
+    "id": _sx_str(16, _SX_SCAN_ID), "started_at": _sx_str(40, _SX_TS), "ended_at": _sx_str(40, _SX_TS),
+    "wall_ms": _sx_int, "mode": _sx_enum("gate", "advisory"), "declared_sha256": _sx_str(64, _SX_HEX),
+    "tree": _sx_map(_sx_str(128), _SX_STAMP, 256), "scanners": _sx_list(_SX_SCANNER, 64),
+    "findings": _sx_list(_SX_FINDING, 100000)})
+_SX_MEASURED = _sx_obj({
+    "at": _sx_str(40, _SX_TS), "score": _sx_num, "band": lambda v: isinstance(v, str) and v in [label for _floor, label in BANDS],
+    "acceptance_done": _sx_int, "acceptance_total": _sx_int,
+    "next": _sx_opt(_sx_obj({"id": _sx_str(48, _SX_AC_ID), "text": _sx_str(500)})),
+    "repos": _sx_map(_sx_str(128), _sx_obj({"phase": _sx_str(32, _SX_NAME), "loops": _sx_int, "stalled": _sx_bool}), 256)})
+_SX_HISTORY = _sx_list(_sx_obj({
+    "at": _sx_str(40, _SX_TS), "score": _sx_num,
+    "cap_applied": _sx_opt(_sx_obj({"reason": _sx_str(300), "key": _sx_opt(_sx_str(64))})),
+    "stale_discarded": _sx_obj({"count": _sx_int, "reports": _sx_list(_sx_str(400), 8)})}), 1000000)
+_SEC_LEDGER_SHAPES = {
+    "security_scans": _sx_list(_SX_SCAN, 1000), "updated_at": _sx_str(40, _SX_TS),
+    "integrity": _sx_obj({"sha256": _sx_str(64, _SX_HEX)}), "measured": _SX_MEASURED, "readiness_history": _SX_HISTORY}
+_SEC_KDFS = (_SEC_KDF_SCRYPT, _SEC_KDF_PBKDF2)
+
+
+def _sec_own_hash(path, kind):
+    """The hash of the ledger or of the exceptions file for the stamp, without what the engine writes by itself (a
+    skip by whole content hid a secret added to either by hand). The ledger without its derived top-level fields
+    (`_SEC_LEDGER_DERIVED`: the scan records, the seal, the readiness snapshot and history -- `security-scan` and
+    `readiness` rewrite them) WHILE each one is in the shape the engine writes (`_SEC_LEDGER_SHAPES`); one out of
+    shape stays in the hash, so it stales the scan. The exceptions file without `salt` (32 lowercase hex, what the
+    engine generates) and `kdf` (a name the engine knows) while they have that shape, and without the known fields
+    of its entries -- an entry is edited after the scan as the normal workflow and is listed for the reviewer, so
+    the free text of those fields stays a documented limit -- so an unknown top-level field, an unknown field in an
+    entry and anything else in the file counts. A file that cannot be read as JSON is hashed whole."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return "absent"
+    try:
+        doc = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        return hashlib.sha256(raw).hexdigest()
+    if kind == "ledger" and isinstance(doc, dict):
+        doc = dict((k, v) for k, v in doc.items() if k not in _SEC_LEDGER_DERIVED or not _SEC_LEDGER_SHAPES[k](v))
+    elif kind == "exceptions":
+        def bare(entries):                       # what an entry carries beyond its known fields; adding or removing a
+            kept = []                            # plain entry moves nothing
+            for e in entries:
+                rest = dict((k, v) for k, v in e.items() if k not in _SEC_ENTRY_KNOWN) if isinstance(e, dict) else e
+                if rest != {}:
+                    kept.append(rest)
+            return kept
+        if isinstance(doc, list):
+            doc = bare(doc)
+        elif isinstance(doc, dict):
+            doc = dict((k, v) for k, v in doc.items()
+                       if not ((k == "salt" and _sx_str(32, _SX_SALT)(v)) or (k == "kdf" and v in _SEC_KDFS)))
+            if isinstance(doc.get("exceptions"), list):
+                doc["exceptions"] = bare(doc["exceptions"])
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _sec_dirs(ledger, ledger_path):
+    """[(label, folder)]: the ledger's folder (".") and every configured repo."""
+    base = os.path.dirname(os.path.abspath(ledger_path))
+    dirs = [(".", base)]
+    for r in ((ledger or {}).get("config") or {}).get("repos") or []:
+        if isinstance(r, dict) and isinstance(r.get("name"), str):
+            dirs.append((r["name"], os.path.normpath(os.path.join(base, r.get("path") or "."))))
+    return dirs
+
+
+def _sec_exc_path(cfg_exceptions, ledger_path):
+    return (cfg_exceptions if os.path.isabs(cfg_exceptions)
+            else os.path.join(os.path.dirname(os.path.abspath(ledger_path)), cfg_exceptions))
+
+
+def _security_stamp(ledger, ledger_path, cfg):
+    """({label: stamp | None}, [git toplevels], (skip, top_of)): the ledger's folder (".") and every configured
+    repo, each tied to the git work tree that holds it. None for a folder git cannot answer for."""
+    exc_real = os.path.realpath(_sec_exc_path(cfg["exceptions"], ledger_path))
+    skip = _sec_skip_factory(ledger_path, exc_real)
+    owned = ((os.path.realpath(os.path.abspath(ledger_path)), "ledger"), (exc_real, "exceptions"))
+    dirs = _sec_dirs(ledger, ledger_path)
+    stamps, cache, tops, top_of = {}, {}, [], {}
+    for label, d in dirs:
+        top = _sec_git(d, "rev-parse", "--show-toplevel")
+        if top is None or not top.strip():
+            stamps[label] = None
+            continue
+        top = os.path.realpath(top.decode("utf-8", "replace").strip())
+        if top not in cache:
+            cache[top] = _sec_tree_stamp(top, skip, owned)
+            tops.append(top)
+        stamps[label] = cache[top]
+        top_of[label] = top
+    return stamps, tops, (skip, top_of)
+
+
+def _sec_head_moved_real(top, old_head, new_head, skip):
+    """True when a commit range changed a path that is the tree under scan; committing only the ledger, its
+    footprint or the exceptions file is not (the seal tolerates the same, ADR-039). Git unable to say is True."""
+    if not old_head or not new_head:
+        return True
+    out = _sec_git(top, "diff", "--name-only", "-z", old_head, new_head)
+    if out is None:
+        return True
+    for raw in out.split(b"\0"):
+        if raw:
+            rel = raw.decode("utf-8", "replace").replace("\\", "/")
+            if not skip(rel, os.path.join(top, rel)):
+                return True
+    return False
+
+
+def _sec_stale_reason(old, new, ctx=None):
+    """None while the scan still describes the tree; else what moved. A scan tied to no git work tree is never
+    current: nothing can say the tree it read is the tree now."""
+    if not isinstance(old, dict) or not any(old.values()):
+        return "no git work tree: the scan cannot be tied to a tree, so it is never current"
+    if old == new:
+        return None
+    why = []
+    for label in sorted(set(old) | set(new or {})):
+        a, b = old.get(label), (new or {}).get(label)
+        if a == b:
+            continue
+        where = "the ledger folder" if label == "." else label
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            why.append("%s: the git work tree appeared or vanished" % where)
+            continue
+        la, lb = a.get("lockfiles") or {}, b.get("lockfiles") or {}
+        moved = sorted(k for k in set(la) | set(lb) if la.get(k) != lb.get(k))
+        if a.get("own") != b.get("own"):
+            why.append("the ledger or the exceptions file changed in %s beyond its engine-written fields since the scan"
+                       % where)
+        if moved:
+            why.append("%s changed in %s since the scan" % (", ".join(moved[:3]), where))
+        elif a.get("dirty") == b.get("dirty") and a.get("head") != b.get("head"):
+            skip, top_of = ctx if ctx else (lambda r, p: False, {})
+            if label not in top_of or _sec_head_moved_real(top_of[label], a.get("head"), b.get("head"), skip):
+                why.append("HEAD moved in %s since the scan (%s -> %s)" % (
+                    where, (a.get("head") or "none")[:8], (b.get("head") or "none")[:8]))
+        else:
+            why.append("the working tree changed in %s since the scan" % where)
+    return "; ".join(why[:3]) or None
+
+
+# ---- exceptions -----------------------------------------------------------------------------------------------------
+def _sec_date(value):
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _security_exceptions(cfg, ledger_path, today):
+    """The exceptions file, beside the ledger. An entry counts only with a fingerprint, a reason, who accepted it
+    and an expiry date; an entry with `origin: agent` or NO origin counts only with a `confirmed: YYYY-MM-DD`
+    marker (ADR-044) -- `origin: human` and `confirmed` are markers, not proof of who wrote it; `accepted_on` is
+    mandatory (an entry without it does not count); an expired one does not count, and none counts for more than
+    SECURITY_CAP_DAYS from `accepted_on`. Returns
+    {valid: {fp: entry with the effective `expires`}, expired: [fp], ignored: [{fingerprint, reason}], capped:
+    [{fingerprint, declared_expires, expires, accepted_on}], file, error}. A file that cannot be read is no
+    exception at all (the safe side)."""
+    name = cfg["exceptions"]
+    path = name if os.path.isabs(name) else os.path.join(os.path.dirname(os.path.abspath(ledger_path)), name)
+    out = {"valid": {}, "expired": [], "ignored": [], "capped": [], "file": name, "error": None}
+    if not os.path.isfile(path):
+        return out
+    try:
+        if os.path.getsize(path) > 1024 * 1024:
+            raise ValueError("larger than 1 MB")
+        with io.open(path, encoding="utf-8-sig") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError, RecursionError) as exc:
+        out["error"] = "%s cannot be read (%s): it counts as no exception" % (name, type(exc).__name__)
+        return out
+    entries = doc.get("exceptions") if isinstance(doc, dict) else doc
+    if not isinstance(entries, list):
+        out["error"] = "%s must hold a list of exceptions (or {\"exceptions\": [...]}): it counts as none" % name
+        return out
+    for i, e in enumerate(entries):
+        fp = e.get("fingerprint") if isinstance(e, dict) else None
+        label = fp if isinstance(fp, str) and fp else "entry %d" % i
+
+        def ignore(why, label=label):
+            out["ignored"].append({"fingerprint": label, "reason": why})
+        if not isinstance(e, dict):
+            ignore("not an object")
+            continue
+        missing = [k for k in ("fingerprint", "reason", "accepted_by", "expires", "accepted_on")
+                   if not (isinstance(e.get(k), str) and e[k].strip())]
+        if missing:
+            ignore("lacks %s (an exception needs a fingerprint, a reason, who accepted it, the date it was accepted "
+                   "-- accepted_on, the start of the %d-day cap -- and an expiry date)"
+                   % (", ".join(missing), SECURITY_CAP_DAYS))
+            continue
+        exp = _sec_date(e["expires"])
+        if exp is None:
+            ignore("expires must be a date YYYY-MM-DD (got %s)" % ascii(e["expires"]))
+            continue
+        # the origin is never assumed human: a missing one is an agent's until `confirmed` says otherwise. Both
+        # `origin: human` and `confirmed` are MARKERS an entry carries, not proof of who wrote it
+        origin = e.get("origin")
+        if origin is not None and origin not in ("human", "agent"):
+            ignore("origin must be human or agent")
+            continue
+        if origin is None and _sec_date(e.get("confirmed")) is None:
+            ignore("origin is missing, so the entry is treated as an agent's and needs a human confirmation "
+                   "(confirmed: YYYY-MM-DD) or origin: human (ADR-044)")
+            continue
+        if origin == "agent" and _sec_date(e.get("confirmed")) is None:
+            ignore("origin: agent without a human confirmation (confirmed: YYYY-MM-DD) does not count (ADR-044)")
+            continue
+        # the cap: no exception outlives SECURITY_CAP_DAYS from its acceptance (accepted_on, mandatory, clamped to
+        # today so a date in the future buys nothing)
+        accepted = _sec_date(e.get("accepted_on"))
+        if accepted is None:
+            ignore("accepted_on must be a date YYYY-MM-DD (got %s)" % ascii(e.get("accepted_on")))
+            continue
+        accepted = min(accepted, today)
+        cap = accepted + timedelta(days=SECURITY_CAP_DAYS)
+        eff = min(exp, cap)
+        if eff < today:
+            out["expired"].append(fp)
+            continue
+        entry = dict(e, expires=eff.isoformat(), declared_expires=e["expires"])
+        if exp > cap:
+            out["capped"].append({"fingerprint": fp, "declared_expires": e["expires"], "expires": eff.isoformat(),
+                                  "accepted_on": accepted.isoformat()})
+        out["valid"][fp] = entry
+    return out
+
+
+# ---- what changed on the branch ---------------------------------------------------------------------------------------
+def _sec_ever_declared(ledger, ledger_path):
+    """Did this project ever have the gate, by what the ledger folder can say without a git read: a scan is recorded,
+    the exceptions file (which carries the salt) is beside the ledger, or the ledger froze a security block."""
+    if (ledger or {}).get(SECURITY_SCANS_KEY) or ((ledger or {}).get("config") or {}).get("security") is not None:
+        return True
+    return os.path.isfile(_sec_exc_path(SECURITY_EXCEPTIONS_FILE, ledger_path))
+
+
+
+def _sec_security_block(raw):
+    """(block, unreadable) of the text of a uscha.config.json: its `security` value, compared as written."""
+    try:
+        doc = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, RecursionError):
+        return None, True
+    return (doc.get("security") if isinstance(doc, dict) else None), False
+
+
+def _sec_branch_changes(ledger, ledger_path, cfg):
+    """{base, base_unknown, changes: [{path, change[, repo]}]}: the security configuration that changed on this
+    branch -- compared with the merge-base of the base branch (`_resolve_base`: origin/HEAD, origin/main, main,
+    origin/master, master) plus what is uncommitted -- restricted to the `security` block of uscha.config.json
+    (its content at the base against now, not just the file), the exceptions file, and `.gitleaksignore`,
+    `.gitleaks.toml`, `.osv-scanner.toml` at any depth. A listing for the human reviewer, never a block. When no
+    base resolves it says `base_unknown` and lists what is uncommitted (against HEAD) rather than guessing. A
+    project that declares no scanner (`cfg` None) is told only about its `security` block: removing the
+    declaration is the one change the rest of the payload would otherwise hide."""
+    out = {"base": None, "base_unknown": False, "changes": []}
+    # the config is matched by where it belongs -- the live file when there is one, and the path beside the ledger
+    # whether or not it exists now: deleting or renaming it must be listed too
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
+    conf_paths = [os.path.join(os.path.dirname(os.path.abspath(ledger_path)), QA_LIVE_CONFIG)] + ([live] if live else [])
+    conf_reals = set(os.path.normcase(os.path.realpath(p)) for p in conf_paths)
+    names = set([SECURITY_EXCEPTIONS_FILE] + ([cfg["exceptions"]] if cfg else []))
+    exc_reals = set(os.path.normcase(os.path.realpath(_sec_exc_path(n, ledger_path))) for n in names)
+    wanted = set(os.path.normcase(os.path.basename(p)) for p in conf_reals | exc_reals) \
+        | set(os.path.normcase(n) for n in _SEC_SCANNER_FILES)
+    seen = set()
+    for label, d in _sec_dirs(ledger, ledger_path):
+        raw = _sec_git(d, "rev-parse", "--show-toplevel")
+        if not raw or not raw.strip():
+            continue
+        top = os.path.realpath(raw.decode("utf-8", "replace").strip())
+        if top in seen:
+            continue
+        seen.add(top)
+        commit, ref = _resolve_base(top)
+        if commit is None:
+            out["base_unknown"] = True
+        elif out["base"] is None:
+            out["base"] = ref
+        spec = commit or "HEAD"
+        # --no-renames: a rename shows as the old path deleted and the new one added, so moving the config or a
+        # scanner's own file away is listed under the name that mattered
+        diff = _sec_git(top, "diff", "--name-only", "--no-renames", "-z", spec) or b""
+        new = _sec_git(top, "ls-files", "--others", "--exclude-standard", "-z") or b""
+        rels = set(x.decode("utf-8", "replace").replace("\\", "/") for x in (diff + b"\0" + new).split(b"\0") if x)
+        for rel in sorted(rels):
+            if os.path.normcase(os.path.basename(rel)) not in wanted:      # no git read for what is not ours
+                continue
+            absp = os.path.join(top, rel)
+            real = os.path.normcase(os.path.realpath(absp))
+            is_conf, is_exc = real in conf_reals, real in exc_reals
+            if is_conf:
+                gone = not os.path.exists(absp)
+                try:
+                    with open(absp, "rb") as fh:
+                        now_blk, bad_now = _sec_security_block(fh.read())
+                except OSError:
+                    now_blk, bad_now = None, False
+                old = _sec_git(top, "show", "%s:%s" % (spec, rel))
+                old_blk, bad_old = _sec_security_block(old) if old is not None else (None, False)
+                if bad_now or bad_old:
+                    what = "the security block could not be compared (the config is not valid JSON)"
+                elif json.dumps(now_blk, sort_keys=True) == json.dumps(old_blk, sort_keys=True):
+                    continue
+                else:
+                    what = ("security block added" if old_blk is None
+                            else "security block removed" if now_blk is None else "security block changed")
+                    if gone:
+                        what += " (the config file is gone)"
+            elif cfg is not None and (os.path.basename(rel) in _SEC_SCANNER_FILES or is_exc):
+                exists = os.path.exists(absp)
+                at_base = _sec_git(top, "cat-file", "-e", "%s:%s" % (spec, rel)) is not None
+                what = "added" if exists and not at_base else "deleted" if at_base and not exists else "changed"
+            else:
+                continue
+            item = {"path": rel, "change": what}
+            if label != ".":
+                item["repo"] = label
+            out["changes"].append(item)
+    out["changes"].sort(key=lambda x: (x.get("repo") or "", x["path"]))
+    return out
+
+
+# ---- the verdict ----------------------------------------------------------------------------------------------------
+def _security_state(ledger, ledger_path, branch=False):
+    """The security verdict, derived at read time from the last witnessed scan, the exceptions file and the tree
+    now; None when no scanner is declared. Reads and writes nothing (pr-gate and check-terminado run it in the
+    read scope).
+
+    state: BLOCKING (a secret finding, or in `gate` mode a critical/high CVE with a fix) · UNMEASURED (no scan, a
+    stale one, a scanner that did not measure, a finding with no severity or no fix information) · ADVISORY
+    (findings that only advise) · CLEAR. A measured break outranks an unmeasured part. A secret blocks pr-gate in
+    every mode (INV-SECRET-02), stale scan included: a rescan, not a touched file, is what clears it. So does a scan
+    that is stale or absent, in every mode ("security scan stale/absent: run security-scan"); a scanner that did not
+    measure on a FRESH scan blocks in `gate` mode only. `excepted_detail` lists every valid exception silencing a
+    finding and `changed_on_branch` the security configuration changed against the base: the visible trace of an
+    exception or a config edit, never a block."""
+    cfg = _security_cfg(ledger, ledger_path)
+    if cfg is None:
+        return None
+    gate = cfg["mode"] == "gate"
+    runs = [r for r in (ledger.get(SECURITY_SCANS_KEY) or []) if isinstance(r, dict)]
+    rec = runs[-1] if runs else None
+    exc = _security_exceptions(cfg, ledger_path, datetime.now(timezone.utc).date())
+    st = {"declared": True, "mode": cfg["mode"], "state": None, "scan": None, "stale": None, "scanners": [],
+          "secrets": [], "blocking": [], "advisory": [], "unmeasured": [], "excepted": [], "excepted_detail": [],
+          "exceptions": {"file": exc["file"], "expired": exc["expired"], "ignored": exc["ignored"],
+                         "capped": exc["capped"], "error": exc["error"]},
+          "pr_blocks": False, "terminado": 0, "reasons": []}
+    reasons, unmeasured_any, needs_scan = st["reasons"], False, False
+    st["branch_base"], st["base_unknown"], st["changed_on_branch"] = None, False, None
+    if branch:                                # only pr-gate asks: it costs git reads
+        br = _sec_branch_changes(ledger, ledger_path, cfg)
+        st["branch_base"], st["base_unknown"], st["changed_on_branch"] = br["base"], br["base_unknown"], br["changes"]
+    if rec is None:
+        unmeasured_any = needs_scan = True
+        reasons.append("security scan stale/absent: run security-scan (no scan is recorded)")
+    else:
+        st["scan"] = {"id": rec.get("id"), "at": rec.get("ended_at")}
+        st["scanners"] = [{"name": s.get("name"), "status": s.get("status"), "reason": s.get("reason"),
+                           "exit_code": s.get("exit_code"), "findings": s.get("findings")}
+                          for s in rec.get("scanners") or [] if isinstance(s, dict)]
+        decl = hashlib.sha256(json.dumps(cfg["scanners"], sort_keys=True).encode("utf-8")).hexdigest()
+        if rec.get("declared_sha256") != decl:
+            st["stale"] = "the declared scanners changed since the scan"
+        else:
+            new, _tops, _ctx = _security_stamp(ledger, ledger_path, cfg)
+            st["stale"] = _sec_stale_reason(rec.get("tree"), new, _ctx)
+        if st["stale"]:
+            unmeasured_any = needs_scan = True
+            reasons.append("security scan stale/absent: run security-scan (the scan %s is stale: %s)"
+                           % (rec.get("id"), st["stale"]))
+        for s in st["scanners"]:
+            if s["status"] != "ok":
+                unmeasured_any = True
+                reasons.append("scanner %s UNMEASURED: %s" % (s["name"], s["reason"]))
+        for f in rec.get("findings") or []:
+            fp = f.get("fingerprint")
+            if fp in exc["valid"]:
+                if fp not in st["excepted"]:
+                    st["excepted"].append(fp)
+                    e = exc["valid"][fp]
+                    st["excepted_detail"].append({
+                        "fingerprint": fp, "rule": f.get("rule"), "path": f.get("path"), "kind": f.get("kind"),
+                        "reason": e.get("reason"), "accepted_by": e.get("accepted_by"), "expires": e.get("expires"),
+                        "declared_expires": e.get("declared_expires"),
+                        "origin": e.get("origin") or "agent", "confirmed": e.get("confirmed")})
+                continue
+            if f.get("kind") == "secret":
+                st["secrets"].append(f)
+                continue
+            sev, fix = f.get("severity"), f.get("fix")
+            if sev is None:
+                st["unmeasured"].append(dict(f, reason=f.get("severity_reason") or "severity not carried by the report"))
+            elif sev in ("critical", "high"):
+                if fix is True:
+                    st["blocking" if gate else "advisory"].append(f)
+                elif fix is False:
+                    st["advisory"].append(f)
+                else:
+                    st["unmeasured"].append(dict(f, reason=f.get("fix_reason") or "fix availability not carried"))
+            else:
+                st["advisory"].append(f)
+    if st["unmeasured"]:
+        unmeasured_any = True
+    for lst in (st["secrets"], st["blocking"], st["advisory"], st["unmeasured"]):
+        lst.sort(key=lambda f: (f.get("rule") or "", f.get("path") or "", f.get("fingerprint") or ""))
+    for f in st["secrets"][:4]:
+        reasons.append("secret %s at %s:%s [fingerprint %s]" % (f.get("rule"), f.get("path"), f.get("line"),
+                                                                (f.get("fingerprint") or "")[:12]))
+    for f in st["blocking"][:4]:
+        reasons.append("%s %s %s %s, a fix exists (%s)" % (f.get("severity"), f.get("rule"), f.get("package"),
+                                                           f.get("version"), ", ".join(f.get("fixed_in") or [])))
+    for f in st["unmeasured"][:4]:
+        reasons.append("%s UNMEASURED: %s" % (f.get("rule"), f.get("reason")))
+    for fp in exc["expired"]:
+        reasons.append("the exception %s has expired: its finding blocks again" % fp[:12])
+    for c in exc["capped"][:4]:
+        reasons.append("the exception %s declares expires %s, capped to %s (%d days from its accepted_on %s)" % (
+            c["fingerprint"][:12], c["declared_expires"], c["expires"], SECURITY_CAP_DAYS, c["accepted_on"]))
+    for ig in exc["ignored"][:4]:
+        reasons.append("exception %s ignored: %s" % (str(ig["fingerprint"])[:12], ig["reason"]))
+    if exc["error"]:
+        reasons.append(exc["error"])
+    if st["secrets"] or st["blocking"]:
+        st["state"] = "BLOCKING"
+    elif unmeasured_any:
+        st["state"] = "UNMEASURED"
+    else:
+        st["state"] = "ADVISORY" if st["advisory"] else "CLEAR"
+    # a secret blocks in every mode; so does a scan that is stale or absent (a fresh scan is what the verdict
+    # stands on); a scanner that did not measure on a FRESH scan (not installed, timed out) blocks in `gate` only
+    st["pr_blocks"] = bool(st["secrets"]) or needs_scan or (gate and st["state"] in ("BLOCKING", "UNMEASURED"))
+    if gate:
+        st["terminado"] = 1 if (st["secrets"] or st["blocking"]) else (2 if st["state"] == "UNMEASURED" else 0)
+    return st
+
+
+def _security_lines(st):
+    """The readiness block: one headline, then what to look at. No secret is in `st`, so none is printed."""
+    n_sec, n_blk, n_adv, n_unm = len(st["secrets"]), len(st["blocking"]), len(st["advisory"]), len(st["unmeasured"])
+    head = "--- security (%s): %s" % (st["mode"], st["state"])
+    parts = []
+    if n_sec:
+        parts.append("%d secret(s), they block pr-gate in every mode" % n_sec)
+    if n_blk:
+        parts.append("%d critical/high with a fix" % n_blk)
+    if n_adv:
+        parts.append("%d advisory" % n_adv)
+    if n_unm:
+        parts.append("%d unmeasured" % n_unm)
+    if st["scan"] is None:
+        parts.append("no scan yet")
+    elif st["stale"]:
+        parts.append("scan %s is stale" % st["scan"]["id"])
+    else:
+        parts.append("scan %s" % st["scan"]["id"])
+    lines = [head + " -- " + "; ".join(parts)]
+    for r in st["reasons"][:6]:
+        lines.append("  %s %s" % ("!" if st["state"] == "BLOCKING" else "·", r))
+    lines.extend(_security_review_lines(st))
+    return lines
+
+
+def _security_review_lines(st):
+    """The two blocks a human reviewer reads before merging, outside the capped reasons: every valid exception that
+    is silencing a finding now, and the security configuration that changed on the branch. They never block."""
+    lines = []
+    det = st.get("excepted_detail") or []
+    if det:
+        lines.append("  Exceptions silencing a finding now (the file cannot prove who wrote an entry; read each):")
+        for d in det[:_SEC_LIST_MAX]:
+            lines.append("    · %s silences %s at %s: %s (accepted by %s, expires %s%s, origin %s)" % (
+                (d.get("fingerprint") or "")[:12], d.get("rule"), d.get("path"), d.get("reason"), d.get("accepted_by"),
+                d.get("expires"), ", declared %s, capped" % d["declared_expires"]
+                if d.get("declared_expires") and d.get("declared_expires") != d.get("expires") else "",
+                d.get("origin")))
+        if len(det) > _SEC_LIST_MAX:
+            lines.append("    · ... and %d more (see the JSON: excepted_detail)" % (len(det) - _SEC_LIST_MAX))
+    ch = st.get("changed_on_branch") or []
+    if ch or st.get("base_unknown"):
+        lines.append("  Security configuration changed on this branch - review before merging:")
+        for c in ch[:_SEC_LIST_MAX]:
+            lines.append("    · %s%s (%s)" % ("%s: " % c["repo"] if c.get("repo") else "", c.get("path"), c.get("change")))
+        if len(ch) > _SEC_LIST_MAX:
+            lines.append("    · ... and %d more (see the JSON: changed_on_branch)" % (len(ch) - _SEC_LIST_MAX))
+        if st.get("base_unknown"):
+            lines.append("    · base unknown: no base branch resolves, so only uncommitted changes are listed")
+    return lines
+
+
+# ---- security-scan --------------------------------------------------------------------------------------------------
+def _pid_alive(pid):
+    """Is a process with this pid running? Unknown reads as alive (the age rule backstops it). Signal 0 is not a
+    probe on Windows (it is CTRL_C_EVENT there), so Windows asks the process table."""
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    try:
+        if os.name == "nt":
+            import ctypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.restype = ctypes.c_void_p
+            handle = k32.OpenProcess(0x1000, False, pid)           # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return ctypes.get_last_error() != 87               # 87: no such process; 5: exists, access denied
+            try:
+                code = ctypes.c_ulong()
+                if not k32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code)):
+                    return True
+                return code.value == 259                           # STILL_ACTIVE
+            finally:
+                k32.CloseHandle(ctypes.c_void_p(handle))
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except ProcessLookupError:
+        return False
+    except Exception:
+        return True
+
+
+def _sec_tmp_dir(ledger_path):
+    """<ledger folder>/.uscha: where the engine keeps the report a scanner writes (it holds the plaintext secret).
+    The directory ignores itself (`.gitignore` = `*`, the profiler's own mechanism), so the tree stamp and git never
+    see it."""
+    return os.path.join(os.path.dirname(os.path.abspath(ledger_path)), ".uscha")
+
+
+def _sec_sweep(ud, timeout):
+    """Remove the `sec-tmp-<pid>-*` report dirs a killed scan left behind: the owner is not running, or the dir is
+    older than the scanner's timeout (plus a minute). Nothing else under `.uscha` is touched."""
+    import time
+    try:
+        names = os.listdir(ud)
+    except OSError:
+        return 0
+    removed = 0
+    for n in names:
+        m = re.match(re.escape(_SEC_TMP_PREFIX) + r"(\d+)-", n)
+        full = os.path.join(ud, n)
+        if not m or not os.path.isdir(full) or os.path.islink(full):
+            continue
+        try:
+            age = time.time() - os.path.getmtime(full)
+        except OSError:
+            continue
+        if not _pid_alive(int(m.group(1))) or age > timeout + 60:
+            shutil.rmtree(full, ignore_errors=True)
+            removed += 1
+    return removed
+
+
+def _sec_write_json(path, doc, exclusive):
+    data = (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    if exclusive:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        return
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+
+
+def _sec_fpkey(cfg, ledger_path, _again=True):
+    """(kdf, salt, problem): the key of the secret fingerprints (S3). The salt is generated once and lives in the
+    exceptions file (`salt`, `kdf`), which is COMMITTED, so a fingerprint matches on every machine and in CI. Only
+    `security-scan` calls this: it creates the salt when the file has none (a bare-list file is rewritten as
+    {salt, kdf, exceptions}); a file it cannot read is never overwritten and the secrets are then fingerprinted
+    unsalted -- they still count. The kdf the file names is the kdf used: pbkdf2 is chosen only when this Python has
+    no scrypt, and a file that names scrypt on a Python without it, or a kdf this engine does not know, is a
+    `problem` (the secret scanners read UNMEASURED), never a silent other hash."""
+    path = _sec_exc_path(cfg["exceptions"], ledger_path)
+    default = _SEC_KDF_SCRYPT if hasattr(hashlib, "scrypt") else _SEC_KDF_PBKDF2
+    doc = None
+    if os.path.isfile(path):
+        try:
+            if os.path.getsize(path) > 1024 * 1024:
+                raise ValueError("larger than 1 MB")
+            with io.open(path, encoding="utf-8-sig") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError, RecursionError):
+            return default, "", None
+    salt = doc.get("salt") if isinstance(doc, dict) else None
+    if isinstance(salt, str) and salt.strip():
+        kdf = doc.get("kdf") if isinstance(doc.get("kdf"), str) and doc.get("kdf") else _SEC_KDF_SCRYPT
+        problem = None
+        if kdf not in (_SEC_KDF_SCRYPT, _SEC_KDF_PBKDF2):
+            problem = ("the exceptions file names a kdf this engine does not know (%s): the secret fingerprints "
+                       "cannot be computed" % ascii(kdf))
+        elif kdf == _SEC_KDF_SCRYPT and not hasattr(hashlib, "scrypt"):
+            problem = ("the exceptions file names the kdf %s, which this Python's hashlib cannot compute (no scrypt): "
+                       "run the scan where scrypt exists" % kdf)
+        return kdf, salt, problem
+    if doc is not None and not isinstance(doc, (list, dict)):
+        return default, "", None
+    import secrets
+    salt = secrets.token_hex(16)
+    if doc is None:
+        new = {"salt": salt, "kdf": default, "exceptions": []}
+    elif isinstance(doc, list):
+        new = {"salt": salt, "kdf": default, "exceptions": doc}
+    else:
+        new = dict([("salt", salt), ("kdf", default)] + [(k, v) for k, v in doc.items() if k not in ("salt", "kdf")])
+    try:
+        _sec_write_json(path, new, exclusive=(doc is None))
+    except FileExistsError:
+        return _sec_fpkey(cfg, ledger_path, False) if _again else (default, "", None)
+    except OSError:
+        return default, "", None
+    return default, salt, None
+
+
+def _sec_sig(path):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return (st.st_mode, st.st_size, st.st_mtime_ns, st.st_ino)
+
+
+def _sec_run_one(name, cmd, cwd, timeout, tops, fpkey, tmp_root):
+    """Run one declared scanner and read what it left at the path the engine owns. Returns (scanner dict, findings).
+    The scanner's stdout and stderr go nowhere (they may print the secret it found). The report counts only when it
+    is born of this run: the path is absent before the run, a regular file after it (ADR-055 / ADR-066 by its own
+    stat). It lives in `<tmp_root>/sec-tmp-<pid>-<random>/` (the ledger folder's self-ignoring `.uscha`, swept of
+    leftovers by the next scan) and is removed in `finally`. The exit code is read for what only it can say -- the
+    scanner could not run (127), found nothing to scan (128, osv-scanner), or died -- and for ONE thing about
+    findings: a SARIF scanner (gitleaks) that exits 1 and reports none did not scan, because gitleaks writes its
+    report and exits 1 both for a leak and for a failed scan, and exits 0 on a clean run (cmd/root.go,
+    findingSummaryAndExit, v8.30.1). Everything else about findings is the report's content."""
+    import stat
+    import time
+    rec = {"name": name, "status": "unmeasured", "reason": None, "exit_code": None, "findings": 0, "wall_ms": 0}
+    findings = []
+    problem = _sec_gitleaks_problem(cmd)
+    if problem:
+        rec["reason"] = problem
+        return rec, findings
+    try:
+        os.makedirs(tmp_root, exist_ok=True)
+        _prof_selfignore(tmp_root)
+        out_dir = tempfile.mkdtemp(prefix="%s%d-" % (_SEC_TMP_PREFIX, os.getpid()), dir=tmp_root)
+    except OSError:
+        # a folder we cannot write to: the report is NOT moved to the system temp (nothing sweeps it there, and it
+        # holds the plaintext secret) -- the scanner reads UNMEASURED
+        rec["reason"] = ("cannot create the report folder .uscha beside the ledger (not writable): the scanner is "
+                         "not run and the scan is UNMEASURED")
+        return rec, findings
+    out = os.path.join(out_dir, "report.json")
+    started = time.time()
+    try:
+        before = _sec_sig(out)
+        if isinstance(cmd, list):
+            popen_cmd, shell = [x.replace("{out}", out) for x in cmd], False
+        else:
+            import shlex
+            quoted = '"%s"' % out if os.name == "nt" else shlex.quote(out)
+            popen_cmd, shell = cmd.replace("{out}", quoted), True
+        kw = {"cwd": cwd, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
+              "shell": shell}
+        if os.name != "nt":
+            kw["start_new_session"] = True
+        try:
+            proc = subprocess.Popen(popen_cmd, **kw)
+        except OSError as exc:
+            rec["reason"] = "cannot start the scanner (not installed?): %s" % (exc.strerror or type(exc).__name__)
+            return rec, findings
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            proc.wait()
+            rec["reason"] = "timed out after %gs" % timeout
+            return rec, findings
+        rec["exit_code"] = code
+        if code == 127:
+            rec["reason"] = "exit 127: the scanner could not be run (not installed, or a scanner error)"
+        elif code == 128:
+            rec["reason"] = "exit 128: no packages found (osv-scanner had nothing to scan)"
+        elif code not in (0, 1):
+            rec["reason"] = "unexpected exit %d" % code
+        else:
+            after = _sec_sig(out)
+            if after is None or after == before:
+                tok = _sec_executable(cmd)
+                rec["reason"] = ("no report was born of this run (exit %d)%s"
+                                 % (code, "" if _sec_installed(tok) else "; %s is not on PATH (not installed?)" % tok))
+            elif not stat.S_ISREG(after[0]):
+                rec["reason"] = "invalid report: the output path is not a regular file"
+            else:
+                try:
+                    # the slow hash of each secret runs inside the scanner's own timeout, counted from now
+                    findings, note, kind = _sec_parse(out, tops, tuple(fpkey) + (time.time() + timeout,))
+                except _SecInvalid as exc:
+                    rec["reason"] = str(exc) if str(exc).startswith("invalid report") \
+                        else "invalid report: %s" % exc
+                else:
+                    rec["findings"] = len(findings)
+                    rec["kind"] = kind
+                    if note:
+                        rec["reason"] = note              # it reported, but did not finish: what it found still counts
+                    elif kind == "sarif" and code == 1 and not findings:
+                        rec["reason"] = ("scanner exited 1 with no findings: a scan error (a SARIF secret scanner "
+                                         "exits 1 for a leak and for a failed scan, and 0 for a clean one)")
+                    else:
+                        rec["status"] = "ok"
+                        with open(out, "rb") as fh:
+                            rec["report_sha256"] = hashlib.sha256(fh.read()).hexdigest()
+                        rec["report_bytes"] = after[1]
+        if rec["status"] != "ok" and not rec.get("findings"):
+            findings = []
+        return rec, findings
+    finally:
+        rec["wall_ms"] = int((time.time() - started) * 1000)
+        shutil.rmtree(out_dir, ignore_errors=True)          # the report may hold the plaintext secret
+
+
+def cmd_security_scan(args):
+    """Run every DECLARED security scanner, witness its report and record the verdict (ADR-068).
+
+    A long writer, like `test-run` (ADR-065): phase A runs the scanners with no lock; phase B takes the ledger
+    lock, reloads the ledger and appends the record, or writes a recovery file. Exit 0 CLEAR or ADVISORY, 1
+    BLOCKING (a secret in any mode; a critical/high CVE with a fix in `gate` mode), 2 UNMEASURED or nothing
+    declared. The verdict is the shared `_security_state`, so what this prints is what `readiness`, `pr-gate` and
+    `check-terminado` read afterwards."""
+    _lock_timeout()
+    ledger = _load(args.ledger)
+    cfg = _security_cfg(ledger, args.ledger)
+    if cfg is None:
+        print("[qa_ledger] security-scan: UNMEASURED -- no scanner declared. Declare security.scanners in "
+              "uscha.config.json (the kit never guesses a scanner: `install-uscha init` writes a proposal under "
+              "_security)")
+        sys.exit(2)
+    import time
+    base = os.path.dirname(os.path.abspath(args.ledger))
+    started = _now()
+    t0 = time.time()
+    tmp_root = _sec_tmp_dir(args.ledger)
+    _sec_sweep(tmp_root, cfg["timeout_s"])             # the report dirs a killed scan left behind (S4)
+    fpkey = _sec_fpkey(cfg, args.ledger)               # creates the salt beside the exceptions on the first scan (S3)
+    stamp, tops, _ctx = _security_stamp(ledger, args.ledger, cfg)
+    scanners, merged, seen = [], [], set()
+    for name, cmd in cfg["scanners"].items():
+        rec, found = _sec_run_one(name, cmd, base, cfg["timeout_s"], tops, fpkey, tmp_root)
+        scanners.append(rec)
+        for f in found:
+            if (f["kind"], f["fingerprint"]) not in seen:     # the git and the tree scan may both see one secret
+                seen.add((f["kind"], f["fingerprint"]))
+                merged.append(dict(f, scanner=name))
+    # INV-SECRET-02: a scanner that did not measure this time (crashed, timed out, no report) must not erase the
+    # secrets its last scan found -- they stay on the record, marked, until a scan that measured says otherwise
+    prev_runs = [r for r in (ledger.get(SECURITY_SCANS_KEY) or []) if isinstance(r, dict)]
+    if prev_runs:
+        # carried: what the scanner of that name found while it did not measure now, and -- whatever the name --
+        # everything, while NO secret scanner (a SARIF one) measured on this scan: a renamed or broken scanner
+        # does not clear a secret, only a measured secret scan does
+        unmeasured = set(sc["name"] for sc in scanners if sc["status"] != "ok")
+        no_secret_scan = not any(sc["status"] == "ok" and sc.get("kind") == "sarif" for sc in scanners)
+        carried = [f for f in prev_runs[-1].get("findings") or []
+                   if f.get("kind") == "secret" and (f["kind"], f["fingerprint"]) not in seen
+                   and (no_secret_scan or f.get("scanner") in unmeasured)]
+        for f in carried:
+            seen.add((f["kind"], f["fingerprint"]))
+            merged.append(dict(f, carried_from=prev_runs[-1].get("id")))
+        for sc in scanners:
+            n = len([f for f in carried if f.get("scanner") == sc["name"]])
+            if n and sc["status"] != "ok":
+                sc["carried_secrets"] = n
+    body = {"started_at": started, "ended_at": _now(), "wall_ms": int((time.time() - t0) * 1000),
+            "mode": cfg["mode"], "declared_sha256": hashlib.sha256(
+                json.dumps(cfg["scanners"], sort_keys=True).encode("utf-8")).hexdigest(),
+            "tree": stamp, "scanners": scanners, "findings": merged}
+
+    def land(fresh):
+        runs = fresh.setdefault(SECURITY_SCANS_KEY, [])
+        rid = "SS-%d" % (1 + max([0] + [int(str(r.get("id", "SS-0")).split("-")[-1] or 0) for r in runs
+                                         if str(r.get("id", "")).split("-")[-1].isdigit()]))
+        landed = dict([("id", rid)] + list(body.items()))
+        runs.append(landed)
+        del runs[:-_SEC_KEEP]
+        _save(args.ledger, fresh)
+        return landed
+    _land(args.ledger, "security-scan", body, land)
+    st = _security_state(_load(args.ledger), args.ledger)
+    if args.json:
+        print(json.dumps(st, indent=2, ensure_ascii=False))
+    else:
+        print("[qa_ledger] security-scan: %s mode=%s wall=%.1fs" % (st["scan"]["id"], st["mode"],
+                                                                    (time.time() - t0)))
+        for s in st["scanners"]:
+            print("  %-10s %s: %s" % ("ok" if s["status"] == "ok" else "UNMEASURED", s["name"],
+                                      ("exit %s, %d finding(s)" % (s["exit_code"], s["findings"]))
+                                      if s["status"] == "ok" else s["reason"]))
+        for line in _security_lines(st):
+            print(line)
+    sys.exit({"BLOCKING": 1, "UNMEASURED": 2}.get(st["state"], 0))
+
+
+def _security_report_lines(rows):
+    """The scanner install check `qa-tools-check` prints (rows from `_security_scanner_rows`)."""
+    out = ["  security scanners (security.scanners; declared, never installed by the kit):"]
+    for r in rows:
+        out.append("  %s %s: %s" % ("ok" if r["status"] == "ok" else "!!", r["name"],
+                                    r["program"] + (" on PATH" if r["status"] == "ok" else " not installed")))
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -12650,9 +14136,7 @@ def _derive_facts():
         sys.exit(2)
     with open(os.path.join(kit, "VERSION"), encoding="utf-8") as fh:
         version = fh.read().split()[-1].strip()
-    subs = []
-    for action in build_parser()._subparsers._group_actions:
-        subs = sorted(action.choices.keys())
+    subs = _subcommands_of(build_parser())
     skills = []
     for sdir in (os.path.join(kit, ".claude", "skills"), os.path.join(kit, "skills")):
         # canonical tree first; the Codex install ships only skills/ -- same inventory
@@ -14914,6 +16398,15 @@ def cmd_check_terminado(args):
         print("[qa_ledger] check-terminado: UNMEASURED — no readable ledger, no seal.")
         sys.exit(2)
     sealed = _sealed_state(ledger, args.ledger)
+    sec = _security_state(ledger, args.ledger)
+    if sec is not None and sec["mode"] == "gate":       # ADR-068: advisory mode leaves the seal alone
+        sealed = dict(sealed, security={"state": sec["state"], "terminado": sec["terminado"]})
+        if sec["terminado"]:
+            sealed["reasons"] = list(sealed.get("reasons") or []) + ["security: " + r for r in sec["reasons"]]
+            if sec["terminado"] == 1:
+                sealed["ok"] = False                    # a measured break outranks an unmeasured seal
+            elif sealed.get("ok") is True:
+                sealed["ok"] = None
     ok = sealed.get("ok")
     if getattr(args, "json", False):
         print(json.dumps(sealed, indent=2, ensure_ascii=False))
@@ -15508,6 +17001,9 @@ def cmd_readiness(args):
     _esc = _escapes_by_layer(ledger)
     if _esc is not None:
         out["escapes_by_layer"] = _esc
+    _sec = _security_state(ledger, args.ledger)          # ADR-068: conditional, a project with no scanner keeps its payload
+    if _sec is not None:
+        out["security"] = _sec
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return
@@ -15738,6 +17234,12 @@ def cmd_readiness(args):
         _state = (" (advisory)" if _op.get("advisory")
                   else " (gate: FAIL)" if (_op.get("gated_reported") or 0) else " (gate)")
         print(f"--- {_label}: {_op['note']}{_state}")
+    # ADR-068: the security gate's own line (one line when nothing is declared)
+    if _sec is None:
+        print("--- security: not declared")
+    else:
+        for _line in _security_lines(_sec):
+            print(_line)
     if not args.verbose:
         return
     print("--- dimensions (weight | raw | contribution) ---")
@@ -18983,6 +20485,21 @@ def cmd_doctor(args):
         ok("language: conversation=%s (%s), artifacts=%s (%s)"
            % (_lg["conversation"] + _lg["artifacts"]))
 
+    # --- security scanners (ADR-068): only when declared; a missing one is a warning, never installed here ----
+    if bad_cfg is None:
+        try:
+            _sled = _load(args.ledger) if os.path.isfile(args.ledger) else {}
+        except SystemExit:
+            _sled = {}
+        for _r in _security_scanner_rows(_sled, args.ledger) or []:
+            if _r["status"] == "ok":
+                ok("security scanner %s: %s on PATH" % (_r["name"], _r["program"]))
+            else:
+                warn("security scanner %s not installed: %s" % (_r["name"], _r["program"]),
+                     "declared in security.scanners; the kit installs nothing (ADR-052). Install it (gitleaks: "
+                     "github.com/gitleaks/gitleaks; osv-scanner: google.github.io/osv-scanner) -- until then "
+                     "`security-scan` reads this scanner UNMEASURED, never clean")
+
     # --- ledger writers (ADR-065, 2.19.0): advisory, the exit code is unchanged ---------------
     # Engines at 2.18.3 or older take no ledger lock: the save check catches most of what they write,
     # not all, so the protection is complete only when every writer is current. Named: any outdated
@@ -19837,6 +21354,17 @@ def _slice_gate(ledger, ledger_path):
 # --------------------------------------------------------------------------- #
 # cli
 # --------------------------------------------------------------------------- #
+_SUBCOMMANDS = []             # the parser's subcommand names, filled by `main` from the parser it just built
+
+
+def _subcommands_of(parser):
+    """The sorted subcommand names of a parser: what `facts` counts and what a committed lock may name."""
+    subs = []
+    for action in parser._subparsers._group_actions:
+        subs = sorted(action.choices.keys())
+    return subs
+
+
 def build_parser():
     p = argparse.ArgumentParser(description="dev-loop QA ledger / measurement engine")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -19907,6 +21435,13 @@ def build_parser():
                      help="kill the command after this many seconds (recorded as TIMEOUT)")
     ptr.add_argument("--json", action="store_true")
     ptr.set_defaults(func=cmd_test_run)
+
+    pss = sub.add_parser("security-scan", help="run the DECLARED security scanners (secrets, dependencies), "
+                         "witness their reports and record the verdict (ADR-068; exit 0 clear or advisory, "
+                         "1 blocking, 2 UNMEASURED)")
+    add_ledger(pss)
+    pss.add_argument("--json", action="store_true")
+    pss.set_defaults(func=cmd_security_scan)
 
     pc = sub.add_parser("check-coverage", help="exit 0 if >= threshold, 1 if below")
     add_ledger(pc)
@@ -21453,12 +22988,15 @@ def _main_run(argv=None):
             _stream.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    _SUBCOMMANDS[:] = _subcommands_of(parser)
+    args = parser.parse_args(argv)
     _PROF_ARGS[0] = args
     global _GIT_READS, _LIVE_DOCS
     _LIVE_DOCS = {}                            # 2.20.2: the config is read once per command
     try:
         _live_language(getattr(args, "ledger", None))
+        _live_security(getattr(args, "ledger", None))     # ADR-068: a bad security block refuses, exit 2
     except _MalformedConfig as exc:            # 2.21.0: a config that is not JSON refuses, exit 1
         if args.func is cmd_doctor:            # ... except `doctor`, the diagnostic: it reports it and goes on
             _DOCTOR_BAD_CONFIG[0] = exc

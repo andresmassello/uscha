@@ -17,8 +17,13 @@ up from the cwd, or in a control folder beside the repo that maps it (`"path": "
 or at `USCHA_LEDGER`.
 
 when the read-only `qa_ledger.py pr-gate --cwd <cwd>` says a repo mapped to the call's cwd is not
-`pr-ready`. A draft always passes, and so does every other tool call. "Ready for review" is then
-the human's own act in the forge, which the forge authenticates.
+`pr-ready`. A draft always passes, and so does every other tool call: a DRAFT PR is not gated. "Ready for
+review" is then the human's own act in the forge, which the forge authenticates.
+
+Security notes (ADR-068): whether the call passes or blocks, the guard also prints the security configuration
+that changed on the branch and the exceptions silencing a finding (from `pr-gate`'s `security` object), under
+"Security configuration changed on this branch - review before merging:". Never a block by itself; on a pass it
+is hook context (Claude Code) and stderr, for the agent to put in the PR description.
 
 What it CANNOT do -- read this before trusting it
 -------------------------------------------------
@@ -244,6 +249,38 @@ def block(msg):
     return 2
 
 
+SEC_LIST_MAX = 25
+
+
+def security_notes(sec):
+    """The two lists a human reviewer reads before a PR is merged (ADR-068): the security configuration that changed
+    on the branch, and every exception silencing a finding now. Neither blocks. ASCII only: a hook's stderr is not
+    always UTF-8."""
+    if not isinstance(sec, dict):
+        return []
+    lines = []
+    changed = [c for c in sec.get("changed_on_branch") or [] if isinstance(c, dict)]
+    if changed or sec.get("base_unknown"):
+        lines.append("Security configuration changed on this branch - review before merging:")
+        for c in changed[:SEC_LIST_MAX]:
+            where = "%s: " % c["repo"] if c.get("repo") else ""
+            lines.append("  - %s%s (%s)" % (where, c.get("path"), c.get("change")))
+        if len(changed) > SEC_LIST_MAX:
+            lines.append("  - ... and %d more (pr-gate JSON: security.changed_on_branch)" % (len(changed) - SEC_LIST_MAX))
+        if sec.get("base_unknown"):
+            lines.append("  - base unknown: no base branch resolves, so only uncommitted changes are listed")
+    held = [d for d in sec.get("excepted_detail") or [] if isinstance(d, dict)]
+    if held:
+        lines.append("Exceptions silencing a finding now (the file cannot prove who wrote an entry; read each):")
+        for d in held[:SEC_LIST_MAX]:
+            lines.append("  - %s silences %s at %s: %s (accepted by %s, expires %s, origin %s)" % (
+                str(d.get("fingerprint"))[:12], d.get("rule"), d.get("path"), d.get("reason"),
+                d.get("accepted_by"), d.get("expires"), d.get("origin")))
+        if len(held) > SEC_LIST_MAX:
+            lines.append("  - ... and %d more (pr-gate JSON: security.excepted_detail)" % (len(held) - SEC_LIST_MAX))
+    return lines
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -278,15 +315,27 @@ def main():
     except ValueError:
         return block("%s, and `pr-gate` exited %s without a verdict: %s (fail-closed)."
                      % (intent, r.returncode, (r.stderr or r.stdout).strip()[-300:]))
+    notes = security_notes(verdict.get("security"))
     if verdict.get("ok") is True and r.returncode == 0:
+        if notes:
+            # not a block: the lists reach the agent as context (and the terminal), and belong in the PR description
+            text = ("uscha security gate (ADR-068): put the lines below in the PR description so the human reviewer "
+                    "sees them.\n" + "\n".join(notes))
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
+            print(text, file=sys.stderr)
         return 0
     red = [x for x in verdict.get("repos") or [] if not x.get("ready")]
     lines = []
     for x in red:
         lines.append("%s is not pr-ready (phase %s)" % (x.get("repo"), x.get("phase")))
         lines.extend("    - " + str(m) for m in (x.get("missing") or [])[:4])
+    sec = verdict.get("security")
+    if isinstance(sec, dict) and sec.get("pr_blocks"):      # ADR-068: a secret blocks in every mode
+        lines.append("the security gate blocks the PR (%s)" % sec.get("state"))
+        lines.extend("    - " + str(m) for m in (sec.get("reasons") or [])[:4])
     if not lines:
         lines.append("the gate is not pr-ready (pr-gate exit %s)" % r.returncode)
+    lines.extend(notes)
     return block("%s while the gate is red:\n  %s\nOpen it as a DRAFT (`gh pr create --draft`, or "
                  "draft: true) with the missing facts in its body, and record it with "
                  "`qa_ledger.py pr-opened-not-ready --repo <REPO> --requested-by <NAME> --note "

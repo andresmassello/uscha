@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.21.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.22.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -19,7 +19,7 @@ uscha-kit/
 ?? install-uscha.py             # canonical installer used by npm/npx
 ├─ uscha.config.json            # config: repos, thresholds, commands
 ├─ hooks/
-│  ├─ block-approved-writes.py     # PreToolUse: best-effort block on writing a golden (Claude only)
+│  ├─ block-approved-writes.py     # PreToolUse: best-effort block on writing a golden, judged on file paths (Claude only)
 │  └─ guard-pr-gate.py             # PreToolUse: a PR stays a DRAFT while the gate is red (Claude only)
 ├─ templates/
 │  ├─ CLAUDE.md                    # permanent repo protocol
@@ -65,6 +65,7 @@ what only advises — live in **[`REFERENCE.md`](REFERENCE.md)** (shipped in the
 - [Field truth for greenfield — `corpus-run` (ADR-046)](REFERENCE.md#field-truth-for-greenfield--corpus-run-adr-046)
 - [The smoke run as measured evidence — `smoke-ingest` (ADR-047)](REFERENCE.md#the-smoke-run-as-measured-evidence--smoke-ingest-adr-047)
 - [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
+- [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
 
 ## End-to-end flow
 
@@ -308,7 +309,9 @@ powershell/pwsh interpreter) · **every guard hook registered in `settings.json`
 harmless `Read` call on stdin, from an empty temp directory, under a timeout: one that exits non-zero, is
 not found or times out is an ERROR `hook <name>: NOT RUNNABLE` naming the exit code and the first stderr
 line (only a plain `[interpreter] <script>` naming a shipped guard under `~/.claude/hooks` or the kit's
-`hooks/` is run; any other registered command is reported as not probed) · and if there is a
+`hooks/` is run; any other registered command is reported as not probed) · and, in the installer's
+`doctor`, a warning while the retired `block-approved-writes.ps1` is still registered next to the `.py`
+(`install` removes it) · and if there is a
 `uscha.config.json` in the cwd:
 config parseable (one that is not JSON is reported as an error, the file and the JSON error with its line and
 column, and every check that does not need it still runs; every other command refuses on it),
@@ -472,6 +475,8 @@ python3 $QL init --add-repo web-app --path web-app --type node --test-command "n
 # run the DECLARED test command, witness the reports it writes, ingest them (2.10.0):
 python3 $QL test-run      --repo backend-api
 python3 $QL check-coverage --repo backend-api       # exit 0 = OK, 1 = below threshold
+# run the DECLARED secret / dependency scanners (gitleaks, osv-scanner), record the witnessed verdict (2.22.0):
+python3 $QL security-scan                           # exit 0 clear/advisory, 1 blocking, 2 UNMEASURED
 python3 $QL ingest-gate   --repo backend-api --iteration 1
 python3 $QL summary                                 # human summary
 python3 $QL summary --json                          # includes post_merge_calibration
@@ -580,7 +585,7 @@ python3 $QL simplicity-check --diff changes.diff --json        # consumed by usc
 
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (69 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (70 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
 
 `gate-check --repo R` SCOPES the diff to `repos[R].path` (2.2.0): in a monorepo one `git diff`
 carries every repo's hunks, and a sibling's findings are neither this repo's report nor this

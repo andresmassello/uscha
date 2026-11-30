@@ -2215,7 +2215,7 @@ done
 chk "QA narrada sin snapshot/reporte medido NO queda pr-ready" 1 \
   run phase --ledger L-pr-evidence.json --repo pr-evidence --require pr-ready
 run phase --ledger L-pr-evidence.json --repo pr-evidence 2>/dev/null \
-  | grep -q "falta evidencia medida de tests" \
+  | grep -q "no measured test evidence" \
   && { PASS=$((PASS+1)); echo "  ok   phase explains missing measured test evidence"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL phase does not explain missing measured test evidence"; }
 
@@ -8325,6 +8325,7 @@ else:
         narrated-only is still red, and every other line is still byte-compared.
         """
         head = "  ! narrated-only: "
+        s = s.replace("--- security: not declared\n", "")      # 2.22.0: the one line the security gate adds to every readiness
         out = []
         for ln in s.split("\n"):
             if ln.startswith(head):
@@ -10367,6 +10368,7 @@ else:
         """
         head = "  ! narrated-only: "
         acc_head = "  acceptance measured: "
+        s = s.replace("--- security: not declared\n", "")      # 2.22.0: the one line the security gate adds to every readiness
         out = []
         for ln in s.split("\n"):
             if ln.startswith(head):
@@ -22557,7 +22559,7 @@ def measure():
     else:
         pe = os.path.join(tmp("prev"), "qa_ledger.py")
         write(pe, __import__("_legacy_en").to_english(prev))
-        same = all(q(d, *a).stdout == q(d, *a, eng=pe).stdout
+        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout
                    for a in (["readiness"], ["phase", "--repo", "api", "--require", "pr-ready"]))
         res["AC-MK-01"] = bool(same and "model" not in q(d, "readiness").stdout.lower())
         why["AC-MK-01"] = "same=%s" % same
@@ -23311,7 +23313,7 @@ def measure():
         tests(d)
         review(d, CR, 2)
         r4 = start(d, CR, 4)
-        same = all(q(d, *a).stdout == q(d, *a, eng=pe).stdout
+        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout
                    for a in (["readiness"], ["readiness", "--json"],
                              ["phase", "--repo", "api", "--require", "pr-ready"],
                              ["converged", "--repo", "api"]))
@@ -24277,7 +24279,7 @@ def measure():
                  ["phase", "--repo", "backend-api", "--require", "pr-ready"],
                  ["phase", "--repo", "backend-api", "--json"],
                  ["converged", "--repo", "backend-api"])
-        same = all(q(d, *a).stdout == q(d, *a, eng=pe).stdout for a in argvs)
+        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout for a in argvs)
         res["AC-SL-01"] = bool(len(BAD) == mark and same and set(rec) == keys216)
         why["AC-SL-01"] = "same=%s keys=%r bad=%r" % (same, sorted(set(rec) ^ keys216),
                                                       BAD[mark:][:2])
@@ -25124,7 +25126,7 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
-    return (p.returncode, p.stdout, p.stderr)
+    return (p.returncode, p.stdout.replace("--- security: not declared\n", ""), p.stderr)   # 2.22.0: the security readiness line
 
 
 def cfg_path(d):
@@ -32675,6 +32677,2879 @@ esac
 }
 pj_unit T203 pj_t203
 
+# T204 (2.22.0): the security gate (ADR-068). The engine runs the DECLARED secret and dependency scanners, witnesses the
+# report each run leaves, and reads the verdict from its CONTENT. Scanners are small stand-ins that write fixtures shaped
+# like the real reports (gitleaks SARIF from gitleaks testdata/expected/report/sarif_simple.sarif v8.30.1, osv-scanner
+# --format json from its documented results shape v2.7.1, both read 2026-11-30) and exit with the real tools codes: the
+# real gitleaks and osv-scanner are NOT run by the suite. AC-SEC-01..12; AC-SEC-10 compares with the 2.21.0 engine (the
+# tag, else its commit) and reads None = UNMEASURED without git or the reference; AC-SEC-12 reads the repo root.
+pj_t204() {
+echo "== T204 (2.22.0): the security gate runs the declared scanners, blocks on a secret in every mode and never keeps one =="
+T204=$(pyin "$KIT" <<'PY'
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile
+from datetime import datetime, timedelta, timezone
+ACC_ON = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(SK, "qa_ledger.py")
+INST = os.path.join(kit, "install-uscha.py")
+IMPL_REL = "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py"
+BASE_REFS = ("v2.21.0", "d9d6e72")
+NL = chr(10)
+# a fixture secret: built from pieces so no scanner of this repo trips on the source line
+SECRET = "uscha-fixture-" + "secret-" + "0a1b2c3d4e5f6071"
+TMPS, res, why = [], {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-sec-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8", USCHA_PROFILE="0")
+for _k in ("CLAUDECODE", "USCHA_JOBS", "USCHA_LEDGER", "SEC_STUB_LOG", "SEC_STUB_SECRET"):
+    ENV.pop(_k, None)
+
+# The stand-in for a scanner: writes a prepared report to the path it is given and exits with the code it is told.
+# It prints the secret on stdout AND stderr when SEC_STUB_SECRET is set, like a scanner that logs what it found.
+STUB_SRC = NL.join([
+    "import os, shutil, sys, time",
+    "out, fixture, code = sys.argv[1], sys.argv[2], int(sys.argv[3])",
+    "extra = sys.argv[4] if len(sys.argv) > 4 else ''",
+    "log = os.environ.get('SEC_STUB_LOG')",
+    "if log:",
+    "    open(log, 'a').write(os.path.dirname(out) + chr(10))",
+    "leak = os.environ.get('SEC_STUB_SECRET', '')",
+    "print(leak)",
+    "sys.stderr.write(leak + chr(10))",
+    "if extra == 'sleep':",
+    "    time.sleep(30)",
+    "if fixture != '-':",
+    "    shutil.copyfile(fixture, out)",
+    "sys.exit(code)",
+    ""])
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline=NL) as fh:
+        fh.write(text)
+
+
+def sh(cwd, argv, env=None, timeout=300):
+    p = subprocess.run(argv, cwd=cwd, env=env or ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=timeout)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def git(cwd, *a):
+    return sh(cwd, ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+              + list(a))
+
+
+def head(cwd):
+    return git(cwd, "rev-parse", "HEAD")[1].strip()
+
+
+# ---- fixtures: the shapes of the scanners real reports -------------------------------------------------------
+# gitleaks SARIF modeled on gitleaks testdata/expected/report/sarif_simple.sarif (gitleaks v8.30.1, read 2026-11-30):
+# ruleId, message, locations[0].physicalLocation with artifactLocation.uri and a region carrying snippet.text = the
+# plaintext secret, partialFingerprints with commit metadata, and NO level.
+def gl_sarif(items):
+    results = []
+    for rule, path, line, secret, commit, extra in items:
+        r = {"message": {"text": "%s has detected secret for file %s." % (rule, path)},
+             "ruleId": rule,
+             "locations": [{"physicalLocation": {
+                 "artifactLocation": {"uri": path},
+                 "region": {"startLine": line, "startColumn": 8, "endLine": line, "endColumn": 8 + len(secret),
+                            "snippet": {"text": secret}}}}],
+             "partialFingerprints": {"commitSha": commit, "email": "dev@example.com", "author": "dev",
+                                     "date": "2026-11-01T00:00:00Z", "commitMessage": "add config"}}
+        r.update(extra or {})
+        results.append(r)
+    return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": [{"tool": {"driver": {"name": "gitleaks", "semanticVersion": "v8.30.1",
+                                          "rules": [{"id": i[0], "name": i[0]} for i in items]}},
+                      "results": results}]}
+
+
+# osv-scanner --format json modeled on its documented results shape (osv-scanner v2.7.1, read 2026-11-30):
+# results[].source, results[].packages[].package{name,version,ecosystem}, vulnerabilities[] as full OSV records
+# (id, aliases, severity[] CVSS vectors, affected[].ranges[].events[].fixed), groups[].max_severity.
+V3_CRIT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"        # 9.8
+V3_HIGH = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"        # 7.5
+V3_MED = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"         # 5.3
+V3_LOW = "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N"         # 2.5
+V4_ONLY = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+
+def vuln(vid, name, eco="npm", vectors=(), fixed="__none__", ranges=True, db_sev=None, aliases=()):
+    v = {"schema_version": "1.7.3", "id": vid, "modified": "2026-10-01T00:00:00Z",
+         "published": "2026-09-01T00:00:00Z", "aliases": list(aliases), "summary": "synthetic " + vid,
+         "details": "synthetic record for the smoke suite"}
+    if vectors:
+        v["severity"] = [{"type": t, "score": s} for t, s in vectors]
+    aff = {"package": {"ecosystem": eco, "name": name}}
+    if ranges:
+        events = [{"introduced": "0"}]
+        if fixed != "__none__":
+            events.append({"fixed": fixed})
+        aff["ranges"] = [{"type": "SEMVER", "events": events}]
+    else:
+        aff["versions"] = ["1.0.0", "1.0.1"]
+    v["affected"] = [aff]
+    if db_sev:
+        v["database_specific"] = {"severity": db_sev}
+    return v
+
+
+def osv_doc(entries, lock):
+    """entries: (name, version, vuln_dict, max_severity or None)"""
+    pkgs = []
+    for name, version, v, mx in entries:
+        p = {"package": {"name": name, "version": version, "ecosystem": "npm"}, "vulnerabilities": [v]}
+        if mx is not None:
+            p["groups"] = [{"ids": [v["id"]] + list(v.get("aliases") or []), "aliases": list(v.get("aliases") or []),
+                            "max_severity": mx}]
+        pkgs.append(p)
+    return {"results": [{"source": {"path": lock, "type": "lockfile"}, "packages": pkgs}],
+            "experimental_config": {"licenses": {"summary": False, "allowlist": None}}}
+
+
+class Proj(object):
+    def __init__(self, security=None, defaults=None, inrepo=False):
+        self.root = tmp("u204p")
+        self.ctl = os.path.join(self.root, "ctl")
+        self.svc = self.ctl if inrepo else os.path.join(self.root, "svc")
+        self.tools = tmp("u204t")
+        self.n = 0
+        os.makedirs(self.ctl, exist_ok=True)
+        os.makedirs(self.svc, exist_ok=True)
+        write(os.path.join(self.svc, "app.txt"), "one" + NL)
+        write(os.path.join(self.tools, "stub.py"), STUB_SRC)
+        self.stub = os.path.join(self.tools, "stub.py")
+        self.cfg = {"defaults": dict(defaults or {}),
+                    "repos": [{"name": "svc", "path": "." if inrepo else "../svc", "type": "python"}]}
+        if security is not None:
+            self.cfg["security"] = security
+        self.write_cfg()
+        git(self.svc, "init", "-q", ".")
+        git(self.svc, "add", ".")
+        git(self.svc, "commit", "-q", "-m", "init")
+        self.init = self.run("init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+        self.lock = os.path.join(self.svc, "package-lock.json")
+
+    def write_cfg(self):
+        write(os.path.join(self.ctl, "uscha.config.json"), json.dumps(self.cfg, indent=2))
+
+    def set_security(self, block):
+        self.cfg["security"] = block
+        self.write_cfg()
+
+    def run(self, *args, **kw):
+        return sh(self.ctl, [sys.executable, ENG] + list(args), env=kw.get("env"))
+
+    def jrun(self, *args):
+        rc, out, err = self.run(*args)
+        try:
+            return rc, json.loads(out), err
+        except ValueError:
+            return rc, None, out + err
+
+    def report(self, doc, code, extra=None):
+        """a scanner command (argv list) that leaves doc (an object, a str written verbatim, or None for no
+        report) at the path the engine hands it and exits with code"""
+        self.n += 1
+        fx = "-"
+        if doc is not None:
+            fx = os.path.join(self.tools, "fx%d.json" % self.n)
+            write(fx, doc if isinstance(doc, str) else json.dumps(doc, indent=2))
+        cmd = [sys.executable, self.stub, "{out}", fx, str(code)]
+        return cmd + ([extra] if extra else [])
+
+    def ledger(self):
+        with io.open(os.path.join(self.ctl, "QA-LEDGER.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def exfile(self):
+        with io.open(os.path.join(self.ctl, "SECURITY-EXCEPTIONS.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def exc(self, entries):
+        """the exceptions file with these entries, keeping the salt and kdf the first scan wrote (S3, 2.22.0)"""
+        doc = {}
+        try:
+            doc = self.exfile()
+        except (OSError, ValueError):
+            doc = {}
+        keep = dict((k, v) for k, v in (doc.items() if isinstance(doc, dict) else []) if k in ("salt", "kdf"))
+        keep["exceptions"] = entries
+        write(os.path.join(self.ctl, "SECURITY-EXCEPTIONS.json"), json.dumps(keep, indent=2))
+
+
+def fp_secret(p, rule, path, secret):
+    """sha256(rule, path, scrypt(secret, salt = the project salt from the exceptions file)) -- 2.22.0 (S3)"""
+    d = p.exfile()
+    inner = hashlib.scrypt(secret.encode("utf-8"), salt=d["salt"].encode("utf-8"), n=2 ** 14, r=8, p=1, dklen=32).hex()
+    return hashlib.sha256((rule + NL + path + NL + inner).encode("utf-8")).hexdigest()
+
+
+def fp_osv(vid, path, name):
+    return hashlib.sha256((vid + NL + path + NL + name).encode("utf-8")).hexdigest()
+
+
+GL1 = ("generic-api-key", "config/app.env", 3, SECRET, "a" * 40, None)
+
+
+# ---- AC-SEC-01 -----------------------------------------------------------------------------------------------
+def case01():
+    notes = []
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    if doc is None:
+        return False, "security-scan --json: no JSON (rc %s): %s" % (rc, err[:200])
+    led = p.ledger()
+    runs = led.get("security_scans") or []
+    rec = runs[-1] if runs else {}
+    sc = (rec.get("scanners") or [{}])[0]
+    ok1 = (rc == 1 and rec.get("id") == "SS-1" and sc.get("status") == "ok" and sc.get("exit_code") == 1
+           and len(rec.get("findings") or []) == 1 and head(p.svc) in json.dumps(rec.get("tree")))
+    notes.append("scan rc=%s id=%s scanner=%s exit=%s findings=%s tree has HEAD=%s" % (
+        rc, rec.get("id"), sc.get("status"), sc.get("exit_code"), len(rec.get("findings") or []),
+        head(p.svc) in json.dumps(rec.get("tree"))))
+    # a stale clean report left at a fixed path is NOT born of the run: the scanner writes nothing to its path
+    write(os.path.join(p.ctl, "old-report.json"), json.dumps(gl_sarif([])))
+    p2 = Proj()
+    write(os.path.join(p2.ctl, "old-report.json"), json.dumps(gl_sarif([])))
+    p2.set_security({"mode": "gate", "scanners": {"secrets": p2.report(None, 0)}})
+    rc2, doc2, err2 = p2.jrun("security-scan", "--json")
+    sc2 = ((doc2 or {}).get("scanners") or [{}])[0]
+    ok2 = (rc2 == 2 and doc2 is not None and doc2.get("state") == "UNMEASURED" and sc2.get("status") == "unmeasured"
+           and "report" in (sc2.get("reason") or ""))
+    notes.append("no report born: rc=%s state=%s reason=%s" % (rc2, (doc2 or {}).get("state"), sc2.get("reason")))
+    # the report path is the engine's own and it is gone afterwards (the report holds the plaintext secret)
+    log = os.path.join(p.tools, "outdirs.log")
+    env = dict(ENV, SEC_STUB_LOG=log)
+    p.run("security-scan", env=env)
+    dirs = [x for x in io.open(log, encoding="utf-8").read().split(NL) if x] if os.path.isfile(log) else []
+    ok3 = bool(dirs) and not any(os.path.exists(d) for d in dirs)
+    notes.append("engine-owned report dirs gone: %s" % ok3)
+    # the declared block is validated like every other key: a live config that breaks it is refused, exit 2
+    bad = ({"mode": "strict", "scanners": {"a": ["x", "{out}"]}}, {"scanners": {"a": ["x", "report.json"]}},
+           {"scanners": "gitleaks"}, {"scanners": {"a": ["x", "{out}"]}, "timeout_s": 0},
+           {"scanners": {"a": ["x", "{out}"]}, "bogus": 1}, {"scanners": {"a": ["x", "{out}"]}, "exceptions": ""})
+    refused = 0
+    for b in bad:
+        p.set_security(b)
+        r, o, e = p.run("readiness")
+        if r == 2 and "security" in (o + e):
+            refused += 1
+    ok4 = refused == len(bad)
+    notes.append("invalid security blocks refused: %d/%d" % (refused, len(bad)))
+    # and init refuses it too
+    p3 = tmp("u204i")
+    write(os.path.join(p3, "uscha.config.json"), json.dumps({"defaults": {}, "repos": [], "security": bad[0]}))
+    r, o, e = sh(p3, [sys.executable, ENG, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"])
+    ok5 = r != 0 and "security" in (o + e)
+    notes.append("init refuses: rc=%s" % r)
+    # the shell form (a string, {out} quoted by the engine) works like the argv form
+    ps = Proj()
+    py = "python" if shutil.which("python") else "python3"
+    fxs = os.path.join(ps.tools, "fxs.json")
+    write(fxs, json.dumps(gl_sarif([GL1])))
+    ps.set_security({"mode": "advisory", "scanners": {"secrets": '%s "%s" {out} "%s" 1' % (py, ps.stub, fxs)}})
+    rcs, ds, es = ps.jrun("security-scan", "--json")
+    ok6 = rcs == 1 and ds is not None and len(ds.get("secrets") or []) == 1
+    notes.append("string-form scanner: rc=%s secrets=%s" % (rcs, len((ds or {}).get("secrets") or [])))
+    return ok1 and ok2 and ok3 and ok4 and ok5 and ok6, "; ".join(notes)
+
+
+# ---- AC-SEC-02 -----------------------------------------------------------------------------------------------
+def case02():
+    notes, oks = [], []
+    for mode in ("advisory", "gate"):
+        p = Proj()
+        p.set_security({"mode": mode, "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+        rc, doc, err = p.jrun("security-scan", "--json")
+        rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+        sec = (g or {}).get("security") or {}
+        okg = bool(g) and rg == 1 and g.get("ok") is False and sec.get("pr_blocks") is True and len(sec.get("secrets") or []) == 1
+        rt, ot, et = p.run("check-terminado")
+        rr, orr, er = p.run("readiness")
+        if mode == "gate":
+            okt = rt == 1 and "security" in ot.lower()
+        else:
+            okt = "security" not in ot.lower()      # advisory: check-terminado does not read the gate
+        okr = "security" in orr.lower() and "BLOCKING" in orr
+        oks.append(okg and okt and okr and rc == 1)
+        notes.append("%s: scan rc=%s pr-gate rc=%s blocks=%s check-terminado rc=%s readiness line=%s" % (
+            mode, rc, rg, sec.get("pr_blocks"), rt, okr))
+    # a clean scan does not block PR in either mode
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif([]), 0)}})
+    p.run("security-scan")
+    rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+    sec = (g or {}).get("security") or {}
+    oks.append(sec.get("pr_blocks") is False and sec.get("state") == "CLEAR")
+    notes.append("clean: state=%s blocks=%s" % (sec.get("state"), sec.get("pr_blocks")))
+    # INV-SECRET-02: a rescan whose scanner crashes does not erase the secret the last scan found
+    q = Proj()
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([GL1]), 1)}})
+    q.run("security-scan")
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([]), 3)}})
+    rc, doc, err = q.jrun("security-scan", "--json")
+    rg, g, eg = q.jrun("pr-gate", "--cwd", q.ctl)
+    sec = (g or {}).get("security") or {}
+    oks.append(rc == 1 and sec.get("pr_blocks") is True and len(sec.get("secrets") or []) == 1)
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([]), 0)}})
+    q.run("security-scan")
+    rg, g, eg = q.jrun("pr-gate", "--cwd", q.ctl)
+    sec = (g or {}).get("security") or {}
+    oks.append(sec.get("pr_blocks") is False and sec.get("state") == "CLEAR")
+    notes.append("crashed rescan keeps the secret, a measured clean rescan clears it: %s" % oks[-2:])
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-03 / 04 -------------------------------------------------------------------------------------------
+def osv_project(mode):
+    p = Proj()
+    lock = os.path.join(p.svc, "package-lock.json")
+    entries = [
+        ("pkg-crit", "1.0.0", vuln("GHSA-crit-0001", "pkg-crit", vectors=[("CVSS_V3", V3_CRIT)], fixed="1.2.6",
+                                   aliases=["CVE-2026-0001"]), "9.8"),
+        ("pkg-high", "1.0.0", vuln("GHSA-high-0002", "pkg-high", vectors=[("CVSS_V3", V3_HIGH)], fixed="2.0.1"), "7.5"),
+        ("pkg-high-nofix", "1.0.0", vuln("GHSA-high-0003", "pkg-high-nofix", vectors=[("CVSS_V3", V3_HIGH)]), "7.5"),
+        ("pkg-med", "1.0.0", vuln("GHSA-med-0004", "pkg-med", vectors=[("CVSS_V3", V3_MED)], fixed="3.1.0"), "5.3"),
+        ("pkg-low", "1.0.0", vuln("GHSA-low-0005", "pkg-low", vectors=[("CVSS_V3", V3_LOW)], fixed="4.0.0"), "2.5"),
+        # no group: the severity is computed from the CVSS v3 vector (9.8 = critical)
+        ("pkg-vec", "1.0.0", vuln("GHSA-vec-0006", "pkg-vec", vectors=[("CVSS_V3", V3_CRIT)], fixed="5.0.0"), None),
+        # CVSS v4 only and no group: the database severity label is the only source
+        ("pkg-v4", "1.0.0", vuln("GHSA-v4-0007", "pkg-v4", vectors=[("CVSS_V4", V4_ONLY)], fixed="6.0.0",
+                                 db_sev="HIGH"), None),
+    ]
+    p.set_security({"mode": mode, "scanners": {"dependencies": p.report(osv_doc(entries, lock), 1)}})
+    return p
+
+
+def ids(items):
+    return sorted(i.get("rule") or i.get("id") or "?" for i in items or [])
+
+
+def case03():
+    notes, oks = [], []
+    BLOCK = ["GHSA-crit-0001", "GHSA-high-0002", "GHSA-v4-0007", "GHSA-vec-0006"]
+    ADV = ["GHSA-high-0003", "GHSA-low-0005", "GHSA-med-0004"]
+    pg = osv_project("gate")
+    rc, doc, err = pg.jrun("security-scan", "--json")
+    if doc is None:
+        return False, "gate: no JSON (rc %s): %s" % (rc, err[:200])
+    b, a = ids(doc.get("blocking")), ids(doc.get("advisory"))
+    rg, g, eg = pg.jrun("pr-gate", "--cwd", pg.ctl)
+    oks.append(rc == 1 and b == BLOCK and a == ADV and doc.get("state") == "BLOCKING"
+               and ((g or {}).get("security") or {}).get("pr_blocks") is True)
+    notes.append("gate: rc=%s blocking=%s advisory=%s" % (rc, b, a))
+    pa = osv_project("advisory")
+    rc, doc, err = pa.jrun("security-scan", "--json")
+    rg, g, eg = pa.jrun("pr-gate", "--cwd", pa.ctl)
+    b, a = ids((doc or {}).get("blocking")), ids((doc or {}).get("advisory"))
+    oks.append(rc == 0 and b == [] and a == sorted(BLOCK + ADV)
+               and ((g or {}).get("security") or {}).get("pr_blocks") is False)
+    notes.append("advisory: rc=%s blocking=%s advisory=%d" % (rc, b, len(a)))
+    # in gate mode, only what advises: no block
+    p = Proj()
+    lock = os.path.join(p.svc, "package-lock.json")
+    entries = [("pkg-high-nofix", "1.0.0", vuln("GHSA-high-0003", "pkg-high-nofix", vectors=[("CVSS_V3", V3_HIGH)]), "7.5"),
+               ("pkg-med", "1.0.0", vuln("GHSA-med-0004", "pkg-med", vectors=[("CVSS_V3", V3_MED)], fixed="3.1.0"), "5.3")]
+    p.set_security({"mode": "gate", "scanners": {"dependencies": p.report(osv_doc(entries, lock), 1)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+    oks.append(rc == 0 and (doc or {}).get("state") == "ADVISORY"
+               and ((g or {}).get("security") or {}).get("pr_blocks") is False)
+    notes.append("gate, nothing fixable-and-severe: rc=%s state=%s" % (rc, (doc or {}).get("state")))
+    return all(oks), "; ".join(notes)
+
+
+def case04():
+    notes, oks = [], []
+    for mode in ("gate", "advisory"):
+        p = Proj()
+        lock = os.path.join(p.svc, "package-lock.json")
+        entries = [
+            ("pkg-nosev", "1.0.0", vuln("GHSA-nosev-0001", "pkg-nosev", fixed="1.0.1"), None),
+            ("pkg-nofixinfo", "1.0.0", vuln("GHSA-nofix-0002", "pkg-nofixinfo", vectors=[("CVSS_V3", V3_HIGH)],
+                                            ranges=False), "7.5"),
+        ]
+        p.set_security({"mode": mode, "scanners": {"dependencies": p.report(osv_doc(entries, lock), 1)}})
+        rc, doc, err = p.jrun("security-scan", "--json")
+        rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+        if doc is None:
+            return False, "%s: no JSON (rc %s): %s" % (mode, rc, err[:200])
+        un = {(u.get("rule") or u.get("id") or "?"): (u.get("reason") or "") for u in doc.get("unmeasured") or []}
+        sev_ok = "severity" in un.get("GHSA-nosev-0001", "")
+        fix_ok = "fix" in un.get("GHSA-nofix-0002", "")
+        never = not doc.get("blocking") and not doc.get("advisory")
+        blocks = ((g or {}).get("security") or {}).get("pr_blocks")
+        oks.append(sev_ok and fix_ok and never and doc.get("state") == "UNMEASURED" and rc == 2
+                   and blocks is (mode == "gate"))
+        notes.append("%s: state=%s rc=%s unmeasured=%s counted-as-neither=%s pr_blocks=%s" % (
+            mode, doc.get("state"), rc, sorted(un), never, blocks))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-05 ------------------------------------------------------------------------------------------------
+def case05():
+    p = Proj()
+    lock = os.path.join(p.svc, "package-lock.json")
+    clean_sarif = gl_sarif([])
+    clean_osv = osv_doc([], lock)
+    scanners = {
+        "missing": ["uscha-no-such-scanner-binary", "{out}"],
+        "slow": p.report(clean_sarif, 0, "sleep"),
+        "crash": p.report(clean_sarif, 3),
+        "badsarif": p.report("{ this is not json", 1),
+        "badosv": p.report({"unrelated": 1}, 1),
+        "nopkgs": p.report(clean_osv, 128),
+        "fine": p.report(clean_sarif, 0),
+    }
+    p.set_security({"mode": "gate", "timeout_s": 2, "scanners": scanners})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    if doc is None:
+        return False, "no JSON (rc %s): %s" % (rc, err[:300])
+    by = dict((s.get("name"), s) for s in doc.get("scanners") or [])
+    want = {"missing": ("not installed", "cannot start", "not on PATH", "no report"),
+            "slow": ("timed out",), "crash": ("exit 3",), "badsarif": ("invalid",), "badosv": ("invalid",),
+            "nopkgs": ("128",)}
+    bad = []
+    for n, subs in want.items():
+        s = by.get(n) or {}
+        if s.get("status") != "unmeasured" or not any(x in (s.get("reason") or "") for x in subs):
+            bad.append("%s=%s/%s" % (n, s.get("status"), s.get("reason")))
+    fine_ok = (by.get("fine") or {}).get("status") == "ok"
+    rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+    blocks = ((g or {}).get("security") or {}).get("pr_blocks")
+    ok = (not bad and fine_ok and rc == 2 and doc.get("state") == "UNMEASURED" and blocks is True)
+    return ok, "rc=%s state=%s fine=%s pr_blocks=%s unexpected: %s" % (rc, doc.get("state"), fine_ok, blocks, bad)
+
+
+# ---- AC-SEC-06 ------------------------------------------------------------------------------------------------
+def case06():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif([]), 0)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    r, j, e = p.jrun("readiness", "--json")
+    sec = (j or {}).get("security") or {}
+    oks.append(rc == 0 and sec.get("state") == "CLEAR")
+    notes.append("fresh: scan rc=%s state=%s" % (rc, sec.get("state")))
+
+    def state():
+        r, j, e = p.jrun("readiness", "--json")
+        rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+        return (j or {}).get("security") or {}, ((g or {}).get("security") or {})
+
+    extra = os.path.join(p.svc, "added.txt")
+    write(extra, "x" + NL)
+    s, g = state()
+    oks.append(s.get("state") == "UNMEASURED" and bool(s.get("stale")) and g.get("pr_blocks") is True)
+    notes.append("untracked file: state=%s stale=%s pr_blocks=%s" % (s.get("state"), s.get("stale"), g.get("pr_blocks")))
+    os.remove(extra)
+    s, g = state()
+    oks.append(s.get("state") == "CLEAR" and g.get("pr_blocks") is False)
+    notes.append("restored: state=%s" % s.get("state"))
+    # a tracked file edited
+    write(os.path.join(p.svc, "app.txt"), "two" + NL)
+    s, g = state()
+    oks.append(s.get("state") == "UNMEASURED")
+    notes.append("edited tracked file: state=%s" % s.get("state"))
+    write(os.path.join(p.svc, "app.txt"), "one" + NL)
+    # a lockfile committed after the scan
+    write(p.lock, '{"lockfileVersion": 3}' + NL)
+    git(p.svc, "add", "package-lock.json")
+    git(p.svc, "commit", "-q", "-m", "lock")
+    s, g = state()
+    oks.append(s.get("state") == "UNMEASURED" and "package-lock.json" in (s.get("stale") or ""))
+    notes.append("lockfile committed: %s" % s.get("stale"))
+    p.run("security-scan")
+    s, g = state()
+    oks.append(s.get("state") == "CLEAR")
+    write(p.lock, '{"lockfileVersion": 3, "x": 1}' + NL)
+    s, g = state()
+    oks.append(s.get("state") == "UNMEASURED" and "package-lock.json" in (s.get("stale") or ""))
+    notes.append("lockfile edited: %s" % s.get("stale"))
+    # the ledger itself and the exceptions file are not the tree the scan measured
+    write(p.lock, '{"lockfileVersion": 3}' + NL)
+    p.exc([])
+    s, g = state()
+    oks.append(s.get("state") == "CLEAR")
+    # the ledger lives IN the repo (profiler on): committing it, and writing the exceptions file, are not the tree
+    # the scan measured; committing a code file is
+    r = Proj(inrepo=True)
+    r.set_security({"mode": "gate", "scanners": {"secrets": r.report(gl_sarif([]), 0)}})
+    git(r.ctl, "add", "uscha.config.json", "app.txt")
+    git(r.ctl, "commit", "-q", "-m", "declare the scanner")
+    env = dict(ENV)
+    env.pop("USCHA_PROFILE", None)
+    sh(r.ctl, [sys.executable, ENG, "security-scan"], env=env)
+
+    def rstate():
+        rr, j, e = r.jrun("readiness", "--json")
+        return ((j or {}).get("security") or {})
+    s0 = rstate()
+    git(r.ctl, "add", "-A")
+    git(r.ctl, "commit", "-q", "-m", "commit the config and the ledger")
+    r.exc([])
+    s1 = rstate()
+    write(os.path.join(r.ctl, "code.py"), "x = 1" + NL)
+    git(r.ctl, "add", "-A")
+    git(r.ctl, "commit", "-q", "-m", "a code file")
+    s2 = rstate()
+    oks.append(s0.get("state") == "CLEAR" and s1.get("state") == "CLEAR" and s2.get("state") == "UNMEASURED")
+    notes.append("ledger in the repo: before commit %s, ledger+config committed %s, code committed %s" % (
+        s0.get("state"), s1.get("state"), s2.get("state")))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-07 ------------------------------------------------------------------------------------------------
+def case07():
+    notes, oks = [], []
+    items = [GL1,
+             ("generic-api-key", "config/other.env", 9, "second-" + SECRET, "b" * 40,
+              {"suppressions": [{"kind": "inSource", "justification": "accepted in the report"}]}),
+             ("generic-api-key", "config/third.env", 4, "third-" + SECRET, "c" * 40,
+              {"locations": [{"physicalLocation": {
+                  "artifactLocation": {"uri": "config/third.env"},
+                  "region": {"startLine": 4, "snippet": {"text": "third-" + SECRET}},
+                  "contextRegion": {"startLine": 4, "snippet": {"text": "key = x  # gitleaks:allow"}}}}]})]
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif(items), 1)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    if doc is None:
+        return False, "no JSON (rc %s): %s" % (rc, err[:200])
+    fp1 = fp_secret(p, GL1[0], GL1[1], GL1[3])
+
+    def sec():
+        r, j, e = p.jrun("pr-gate", "--cwd", p.ctl)
+        return (j or {}).get("security") or {}
+
+    s = sec()
+    # native suppressions and gitleaks:allow do not count: all three findings still block
+    oks.append(len(s.get("secrets") or []) == 3 and s.get("pr_blocks") is True)
+    notes.append("native suppression / allow comment: %d blocking" % len(s.get("secrets") or []))
+    good = {"fingerprint": fp1, "reason": "test key rotated, fixture only", "accepted_by": "owner", "expires": "2099-12-31", "origin": "human", "accepted_on": ACC_ON}
+    p.exc([good])
+    s = sec()
+    oks.append(len(s.get("secrets") or []) == 2 and fp1 in (s.get("excepted") or []) and s.get("pr_blocks") is True)
+    notes.append("valid entry covers only its fingerprint: %d left" % len(s.get("secrets") or []))
+    # all three covered -> no block
+    fps = [fp_secret(p, i[0], i[1], i[3]) for i in items]
+    p.exc([dict(good, fingerprint=f) for f in fps])
+    s = sec()
+    oks.append(s.get("pr_blocks") is False and len(s.get("excepted") or []) == 3)
+    notes.append("three valid entries: blocks=%s" % s.get("pr_blocks"))
+    only = [items[0]]
+    q = Proj()
+    q.set_security({"mode": "gate", "scanners": {"secrets": q.report(gl_sarif(only), 1)}})
+    q.run("security-scan")
+    good = dict(good, fingerprint=fp_secret(q, GL1[0], GL1[1], GL1[3]))      # q has its own salt (2.22.0, S3)
+
+    def qsec():
+        r, j, e = q.jrun("pr-gate", "--cwd", q.ctl)
+        return (j or {}).get("security") or {}
+    # expired -> blocks again
+    q.exc([dict(good, expires="2020-01-01")])
+    s = qsec()
+    oks.append(s.get("pr_blocks") is True and good["fingerprint"] in ((s.get("exceptions") or {}).get("expired") or []))
+    notes.append("expired: blocks=%s expired=%s" % (s.get("pr_blocks"), (s.get("exceptions") or {}).get("expired")))
+    # agent origin without a human confirmation does not count, with one it does
+    q.exc([dict(good, origin="agent")])
+    s = qsec()
+    ign = (s.get("exceptions") or {}).get("ignored") or []
+    oks.append(s.get("pr_blocks") is True and any("agent" in (i.get("reason") or "") for i in ign))
+    notes.append("agent unconfirmed: blocks=%s ignored=%s" % (s.get("pr_blocks"), [i.get("reason") for i in ign]))
+    q.exc([dict(good, origin="agent", confirmed="2026-11-30")])
+    s = qsec()
+    oks.append(s.get("pr_blocks") is False)
+    notes.append("agent confirmed: blocks=%s" % s.get("pr_blocks"))
+    # an entry without an expiry, or without a reason or an author, is no exception
+    bad_entries = [{k: v for k, v in good.items() if k != "expires"}, {k: v for k, v in good.items() if k != "reason"},
+                   {k: v for k, v in good.items() if k != "accepted_by"}, dict(good, expires="someday")]
+    allbad = True
+    for be in bad_entries:
+        q.exc([be])
+        s = qsec()
+        allbad = allbad and s.get("pr_blocks") is True and bool((s.get("exceptions") or {}).get("ignored"))
+    oks.append(allbad)
+    notes.append("incomplete entries all ignored: %s" % allbad)
+    # an unreadable exceptions file is no exception either
+    write(os.path.join(q.ctl, "SECURITY-EXCEPTIONS.json"), "{ not json")
+    s = qsec()
+    oks.append(s.get("pr_blocks") is True)
+    # a vulnerability exception works the same way
+    pv = osv_project("gate")
+    pv.run("security-scan")
+    r, j, e = pv.jrun("pr-gate", "--cwd", pv.ctl)
+    vs = ((j or {}).get("security") or {})
+    crit = [b for b in vs.get("blocking") or [] if b.get("rule") == "GHSA-crit-0001"]
+    if crit:
+        pv.exc([dict(good, fingerprint=crit[0]["fingerprint"])])
+        r, j, e = pv.jrun("pr-gate", "--cwd", pv.ctl)
+        vs2 = ((j or {}).get("security") or {})
+        oks.append("GHSA-crit-0001" not in ids(vs2.get("blocking")) and len(vs2.get("blocking") or []) == 3)
+    else:
+        oks.append(False)
+    notes.append("vulnerability exception: %s" % bool(crit))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-08 ------------------------------------------------------------------------------------------------
+def case08():
+    p = Proj()
+    lock = os.path.join(p.svc, "package-lock.json")
+    leaky = '{"runs": [{"results": [{"locations": [{"physicalLocation": {"region": {"snippet": {"text": "' + SECRET + '"'
+    p.set_security({"mode": "gate", "timeout_s": 5, "scanners": {
+        "secrets": p.report(gl_sarif([GL1]), 1),
+        "broken": p.report(leaky, 1),
+        "deps": p.report(osv_doc([], lock), 0),
+        "gone": ["uscha-no-such-scanner-binary", "{out}"]}})
+    log = os.path.join(p.tools, "outdirs.log")
+    env = dict(ENV, SEC_STUB_LOG=log, SEC_STUB_SECRET=SECRET)
+    runs = (["security-scan"], ["security-scan", "--json"], ["readiness"], ["readiness", "--json"],
+            ["readiness", "--verbose"], ["pr-gate", "--cwd", p.ctl], ["check-terminado"], ["check-terminado", "--json"],
+            ["doctor"], ["doctor", "--json"], ["qa-tools-check", "--repo", "svc"])
+    seen = []
+    for argv in runs:
+        r, o, e = p.run(*argv, env=env)
+        seen.append((argv, o, e))
+    p.exc([{"fingerprint": fp_secret(p, GL1[0], GL1[1], GL1[3]), "reason": "r", "accepted_by": "o", "expires": "2099-01-01", "origin": "human", "accepted_on": ACC_ON}])
+    for argv in (["readiness"], ["pr-gate", "--cwd", p.ctl]):
+        r, o, e = p.run(*argv, env=env)
+        seen.append((argv, o, e))
+    needle = SECRET.encode("utf-8")
+    hits = []
+    for argv, o, e in seen:
+        if SECRET in o or SECRET in e:
+            hits.append("stdout/stderr of " + " ".join(argv))
+    for base in (p.ctl, p.svc):
+        for dp, dns, fns in os.walk(base):
+            if ".git" in dns:
+                dns.remove(".git")
+            for fn in fns:
+                fp = os.path.join(dp, fn)
+                try:
+                    with io.open(fp, "rb") as fh:
+                        if needle in fh.read():
+                            hits.append(os.path.relpath(fp, p.root))
+                except OSError:
+                    pass
+    dirs = [x for x in io.open(log, encoding="utf-8").read().split(NL) if x] if os.path.isfile(log) else []
+    leftover = [d for d in dirs if os.path.exists(d)]
+    scanned = p.ledger().get("security_scans") or []
+    ran = bool(scanned) and any(f for f in scanned[-1].get("findings") or [])
+    ok = not hits and not leftover and bool(dirs) and ran
+    return ok, "secret bytes found in: %s; engine-owned dirs left: %d of %d; findings recorded: %s" % (
+        hits or "nowhere", len(leftover), len(dirs), ran)
+
+
+# ---- AC-SEC-09 ------------------------------------------------------------------------------------------------
+def case09():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    r1, d1, e1 = p.jrun("security-scan", "--json")
+    r2, d2, e2 = p.jrun("security-scan", "--json")
+    f1 = ((d1 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    f2 = ((d2 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    want = fp_secret(p, GL1[0], GL1[1], GL1[3])
+    oks.append(f1 == f2 == want)
+    notes.append("gitleaks fingerprint stable and = sha256(rule, path, scrypt(secret, project salt)): %s" % (f1 == f2 == want))
+    other = ("generic-api-key", "config/app.env", 3, SECRET + "x", "a" * 40, None)
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif([other]), 1)}})
+    r3, d3, e3 = p.jrun("security-scan", "--json")
+    f3 = ((d3 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    oks.append(bool(f3) and f3 != f1)
+    # the fingerprint carries no part of the secret
+    oks.append(SECRET not in json.dumps(d1) and SECRET not in json.dumps(p.ledger()))
+    # osv: sha256 of the vulnerability id, the lockfile path and the package; an absolute path inside a repo is
+    # taken relative to it, a relative path stays as given
+    q = Proj()
+    lock_abs = os.path.join(q.svc, "package-lock.json")
+    v = vuln("GHSA-fp-0001", "pkg-fp", vectors=[("CVSS_V3", V3_CRIT)], fixed="9.9.9")
+    q.set_security({"mode": "gate", "scanners": {
+        "abs": q.report(osv_doc([("pkg-fp", "1.0.0", v, "9.8")], lock_abs), 1),
+        "rel": q.report(osv_doc([("pkg-fp", "1.0.0", v, "9.8")], "sub/yarn.lock"), 1)}})
+    r4, d4, e4 = q.jrun("security-scan", "--json")
+    got = sorted(b.get("fingerprint") for b in (d4 or {}).get("blocking") or [])
+    exp = sorted([fp_osv("GHSA-fp-0001", "package-lock.json", "pkg-fp"), fp_osv("GHSA-fp-0001", "sub/yarn.lock", "pkg-fp")])
+    oks.append(got == exp)
+    notes.append("osv fingerprints as pinned: %s" % (got == exp))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-10 ------------------------------------------------------------------------------------------------
+def base_engine():
+    for ref in BASE_REFS:
+        r = subprocess.run(["git", "-C", root, "show", ref + ":" + IMPL_REL], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE)
+        if r.returncode == 0 and r.stdout:
+            d = tmp("u204o")
+            shutil.copytree(os.path.dirname(SK), os.path.join(d, "skills"),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            dest = os.path.join(d, "skills", "uscha-devloop")
+            with io.open(os.path.join(dest, "_qa_ledger_impl.py"), "wb") as fh:
+                fh.write(r.stdout)
+            return os.path.join(dest, "qa_ledger.py")
+    return None
+
+
+def case10():
+    old = base_engine()
+    if old is None:
+        return None, "git or the 2.21.0 engine unavailable: UNMEASURED"
+    p = Proj()
+    notes, oks = [], []
+    lines_new_total = 0
+    for argv in (["readiness"], ["readiness", "--verbose"], ["readiness", "--json"], ["pr-gate", "--cwd", p.ctl],
+                 ["check-terminado"]):
+        rn, on, en = p.run(*argv)
+        ro, oo, eo = sh(p.ctl, [sys.executable, old] + argv)
+        if argv[-1] == "--json" or argv[0] in ("pr-gate",):
+            same = (rn, on, en) == (ro, oo, eo)
+            oks.append(same)
+            notes.append("%s identical: %s" % (" ".join(argv[:2]), same))
+        else:
+            nl, ol = on.split(NL), oo.split(NL)
+            extra = [x for x in nl if "security" in x.lower()]
+            rest = [x for x in nl if "security" not in x.lower()]
+            same = (rn == ro and rest == ol and en == eo)
+            if argv[0] == "readiness":
+                same = same and len(extra) == 1 and extra[0].strip().endswith("security: not declared")
+            else:
+                same = same and not extra
+            oks.append(same)
+            notes.append("%s: one added line only: %s" % (" ".join(argv), same))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-11 ------------------------------------------------------------------------------------------------
+def case11():
+    notes, oks = [], []
+    p = Proj(defaults={"qa_tools_order": ["code-review"], "qa_tools_external": ["code-review"]})
+    p.set_security({"mode": "advisory", "scanners": {
+        "secrets": ["uscha-no-such-scanner-binary", "{out}"],
+        "deps": [sys.executable, p.stub, "{out}", "-", "0"]}})
+    r, o, e = p.run("doctor")
+    low = [x for x in o.split(NL) if "security" in x.lower()]
+    miss = [x for x in low if "secrets" in x and "not installed" in x]
+    present = [x for x in low if "deps" in x and "not installed" in x]
+    oks.append(bool(miss) and not present)
+    notes.append("doctor: missing named=%s, installed not flagged=%s" % (bool(miss), not present))
+    rj, dj, ej = p.jrun("doctor", "--json")
+    r2, j2, e2 = p.jrun("qa-tools-check", "--repo", "svc", "--json")
+    sc = {s.get("name"): s.get("status") for s in (j2 or {}).get("security_scanners") or []}
+    oks.append(sc.get("secrets") == "missing" and sc.get("deps") == "ok")
+    notes.append("qa-tools-check json: %s" % sc)
+    r3, o3, e3 = p.run("qa-tools-check", "--repo", "svc")
+    oks.append("secrets" in o3 and "not installed" in o3)
+    # with no qa_tools_order declared the scanners are still reported
+    q = Proj()
+    q.set_security({"mode": "advisory", "scanners": {"secrets": ["uscha-no-such-scanner-binary", "{out}"]}})
+    r4, o4, e4 = q.run("qa-tools-check", "--repo", "svc")
+    oks.append("secrets" in o4 and "not installed" in o4)
+    # init proposes declaring the two scanners, advisory, and installs nothing: the generated config carries it
+    # under a key the engine ignores, so a fresh project still reads "not declared"
+    repo = os.path.join(tmp("u204g"), "backend-api")
+    write(os.path.join(repo, "pyproject.toml"), "[project]" + NL + "name = 1" + NL)
+    r5, o5, e5 = sh(repo, [sys.executable, INST, "init", "--repo", repo, "--json"])
+    cfgp = os.path.join(repo, "uscha.config.json")
+    prop = {}
+    if os.path.isfile(cfgp):
+        with io.open(cfgp, encoding="utf-8") as fh:
+            prop = json.load(fh).get("_security") or {}
+    txt = json.dumps(prop)
+    oks.append(r5 == 0 and prop.get("mode") == "advisory" and "gitleaks" in txt and "osv-scanner" in txt)
+    r6, o6, e6 = sh(repo, [sys.executable, ENG, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"])
+    r7, o7, e7 = sh(repo, [sys.executable, ENG, "readiness"])
+    oks.append(r6 == 0 and "security: not declared" in o7)
+    notes.append("init proposal: rc=%s mode=%s, engine still says not declared=%s" % (
+        r5, prop.get("mode"), "security: not declared" in o7))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-12 ------------------------------------------------------------------------------------------------
+def case12():
+    need = (("README.md", ("security-scan",)), ("REFERENCE.md", ("security-scan", "SECURITY-EXCEPTIONS.json")),
+            (os.path.join(".claude", "skills", "uscha-devloop", "SKILL.md"), ("security-scan", "INV-SECRET")))
+    miss = []
+    for rel, subs in need:
+        path = os.path.join(kit, rel)
+        txt = io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+        for s in subs:
+            if s not in txt:
+                miss.append("%s lacks %s" % (rel, s))
+    acc = os.path.join(root, "ACCEPTANCE.md")
+    spec = os.path.join(root, "docs", "security-gate", "SPEC.md")
+    if not os.path.isfile(acc) or not os.path.isfile(spec):
+        return None, "ACCEPTANCE.md or the SPEC is not here (extracted kit): UNMEASURED"
+    atxt = io.open(acc, encoding="utf-8").read()
+    for i in range(1, 13):
+        if "AC-SEC-%02d" % i not in atxt:
+            miss.append("ACCEPTANCE.md lacks AC-SEC-%02d" % i)
+    if "promoted" not in io.open(spec, encoding="utf-8").read().lower():
+        miss.append("the SPEC is not marked promoted")
+    return not miss, "; ".join(miss) or "README, REFERENCE, SKILL, ACCEPTANCE and the SPEC carry the gate"
+
+
+try:
+    for key, fn in (("AC-SEC-01", case01), ("AC-SEC-02", case02), ("AC-SEC-03", case03), ("AC-SEC-04", case04),
+                    ("AC-SEC-05", case05), ("AC-SEC-06", case06), ("AC-SEC-07", case07), ("AC-SEC-08", case08),
+                    ("AC-SEC-09", case09), ("AC-SEC-10", case10), ("AC-SEC-11", case11), ("AC-SEC-12", case12)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".security-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T204_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T204" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the security gate: witnessed scans, secret blocks pr-gate, UNMEASURED never green, no secret kept (AC-SEC-01..12): $T204";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T204";;
+esac
+}
+pj_unit T204 pj_t204
+
+# T205 (2.22.0): the security review of ADR-068 -- the findings of the fresh-context review, fixed with a RED case each:
+# a gitleaks scan error (exit 1, no findings) is not clean (B1), the security stamp skips only the exact files the
+# engine owns (B2), a gitleaks command without --ignore-gitleaks-allow is UNMEASURED (B3), the secret fingerprint is
+# salted and slow (S3), the report lives under the ledger folder's .uscha and a leftover is swept (S4), and the four
+# owner points: a fresh scan in every mode, the security changes of the branch listed, exceptions capped, listed and
+# never assumed human, and claims that say what the code does. AC-SEC-13..21. The scanners are stand-ins, as in T204;
+# AC-SEC-21 reads the repo root (UNMEASURED from an extracted kit).
+pj_t205() {
+echo "== T205 (2.22.0): the security review -- scan errors, exact stamp skips, salted fingerprints, fresh scan, listed changes, capped exceptions =="
+T205=$(pyin "$KIT" <<'PY'
+import hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta, timezone
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(SK, "qa_ledger.py")
+GUARD = os.path.join(kit, "hooks", "guard-pr-gate.py")
+INST = os.path.join(kit, "install-uscha.py")
+NL = chr(10)
+SECRET = "uscha-fixture-" + "secret-" + "9f8e7d6c5b4a3921"
+TMPS, res, why = [], {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-sec2-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8", USCHA_PROFILE="0")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER", "USCHA_QA_LEDGER", "SEC_STUB_LOG"):
+    ENV.pop(_k, None)
+TODAY = datetime.now(timezone.utc).date()
+
+
+def iso(delta):
+    return (TODAY + timedelta(days=delta)).isoformat()
+
+
+# The stand-in for a scanner: writes a prepared report to the path it is given and exits with the code it is told.
+STUB_SRC = NL.join([
+    "import os, shutil, sys, time",
+    "out, fixture, code = sys.argv[1], sys.argv[2], int(sys.argv[3])",
+    "extra = sys.argv[4] if len(sys.argv) > 4 else ''",
+    "log = os.environ.get('SEC_STUB_LOG')",
+    "if log:",
+    "    open(log, 'a').write(os.path.dirname(out) + chr(10))",
+    "if extra == 'sleep':",
+    "    time.sleep(30)",
+    "if fixture != '-':",
+    "    shutil.copyfile(fixture, out)",
+    "sys.exit(code)",
+    ""])
+# The stand-in for the engine, as the guard sees it: prints the verdict it is handed and exits with its code.
+ENGINE_STUB = NL.join([
+    "import os, sys",
+    "sys.stdout.write(os.environ['GUARD_STUB_VERDICT'])",
+    "sys.exit(int(os.environ.get('GUARD_STUB_CODE', '0')))",
+    ""])
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline=NL) as fh:
+        fh.write(text)
+
+
+def sh(cwd, argv, env=None, timeout=300, stdin=None):
+    p = subprocess.run(argv, cwd=cwd, env=env or ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       input=stdin, timeout=timeout)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def git(cwd, *a):
+    return sh(cwd, ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+              + list(a))
+
+
+def head(cwd):
+    return git(cwd, "rev-parse", "HEAD")[1].strip()
+
+
+def gl_sarif(items, invocations=None):
+    results = []
+    for rule, path, line, secret, commit, extra in items:
+        r = {"message": {"text": "%s has detected secret for file %s." % (rule, path)},
+             "ruleId": rule,
+             "locations": [{"physicalLocation": {
+                 "artifactLocation": {"uri": path},
+                 "region": {"startLine": line, "startColumn": 8, "endLine": line, "endColumn": 8 + len(secret),
+                            "snippet": {"text": secret}}}}],
+             "partialFingerprints": {"commitSha": commit, "email": "dev@example.com", "author": "dev",
+                                     "date": "2026-11-01T00:00:00Z", "commitMessage": "add config"}}
+        r.update(extra or {})
+        results.append(r)
+    run = {"tool": {"driver": {"name": "gitleaks", "semanticVersion": "v8.30.1",
+                               "rules": [{"id": i[0], "name": i[0]} for i in items]}},
+           "results": results}
+    if invocations is not None:
+        run["invocations"] = invocations
+    return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": [run]}
+
+
+class Proj(object):
+    def __init__(self, security=None, inrepo=False, trunk="main"):
+        self.root = tmp("u205p")
+        self.ctl = os.path.join(self.root, "ctl")
+        self.svc = self.ctl if inrepo else os.path.join(self.root, "svc")
+        self.tools = tmp("u205t")
+        self.n = 0
+        os.makedirs(self.ctl, exist_ok=True)
+        os.makedirs(self.svc, exist_ok=True)
+        write(os.path.join(self.svc, "app.txt"), "one" + NL)
+        write(os.path.join(self.tools, "stub.py"), STUB_SRC)
+        self.stub = os.path.join(self.tools, "stub.py")
+        self.cfg = {"defaults": {}, "repos": [{"name": "svc", "path": "." if inrepo else "../svc",
+                                               "type": "python"}]}
+        if security is not None:
+            self.cfg["security"] = security
+        self.write_cfg()
+        git(self.svc, "init", "-q", ".")
+        git(self.svc, "add", ".")
+        git(self.svc, "commit", "-q", "-m", "init")
+        git(self.svc, "branch", "-M", trunk)
+        self.init = self.run("init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+        self.excp = os.path.join(self.ctl, "SECURITY-EXCEPTIONS.json")
+
+    def write_cfg(self):
+        write(os.path.join(self.ctl, "uscha.config.json"), json.dumps(self.cfg, indent=2))
+
+    def set_security(self, block):
+        if block is None:
+            self.cfg.pop("security", None)
+        else:
+            self.cfg["security"] = block
+        self.write_cfg()
+
+    def run(self, *args, **kw):
+        return sh(self.ctl, [sys.executable, ENG] + list(args), env=kw.get("env"))
+
+    def jrun(self, *args):
+        rc, out, err = self.run(*args)
+        try:
+            return rc, json.loads(out), err
+        except ValueError:
+            return rc, None, out + err
+
+    def report(self, doc, code, extra=None):
+        self.n += 1
+        fx = "-"
+        if doc is not None:
+            fx = os.path.join(self.tools, "fx%d.json" % self.n)
+            write(fx, doc if isinstance(doc, str) else json.dumps(doc, indent=2))
+        cmd = [sys.executable, self.stub, "{out}", fx, str(code)]
+        return cmd + ([extra] if extra else [])
+
+    def sec(self):
+        rg, g, eg = self.jrun("pr-gate", "--cwd", self.ctl)
+        return (g or {}).get("security") or {}
+
+    def exfile(self):
+        with io.open(self.excp, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def exc(self, entries):
+        """the exceptions file with these entries, keeping the salt the first scan wrote"""
+        doc = {}
+        if os.path.isfile(self.excp):
+            try:
+                doc = self.exfile()
+            except ValueError:
+                doc = {}
+        keep = dict((k, v) for k, v in doc.items() if k in ("salt", "kdf"))
+        keep["exceptions"] = entries
+        write(self.excp, json.dumps(keep, indent=2))
+
+
+def fp_secret(p, rule, path, secret, kdf=None, salt=None):
+    d = p.exfile()
+    salt = (salt or d["salt"]).encode("utf-8")
+    kdf = kdf or d.get("kdf") or "scrypt-n16384-r8-p1"
+    if kdf.startswith("scrypt"):
+        inner = hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32).hex()
+    else:
+        inner = hashlib.pbkdf2_hmac("sha256", secret.encode("utf-8"), salt, 600000, 32).hex()
+    return hashlib.sha256((rule + NL + path + NL + inner).encode("utf-8")).hexdigest()
+
+
+GL1 = ("generic-api-key", "config/app.env", 3, SECRET, "a" * 40, None)
+GOOD = {"reason": "test key rotated, fixture only", "accepted_by": "owner", "expires": "2099-12-31", "origin": "human",
+        "accepted_on": iso(-1)}
+
+
+def reasons(s):
+    return " | ".join(str(x) for x in s.get("reasons") or [])
+
+
+# ---- AC-SEC-13: B1 -- a SARIF scanner that exits 1 without findings did not scan -----------------------------
+def case13():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([]), 1)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    sc = ((doc or {}).get("scanners") or [{}])[0]
+    oks.append(doc is not None and rc == 2 and doc.get("state") == "UNMEASURED" and sc.get("status") == "unmeasured"
+               and "scan error" in (sc.get("reason") or ""))
+    notes.append("exit 1, empty report: rc=%s state=%s reason=%s" % (rc, (doc or {}).get("state"), sc.get("reason")))
+    # a clean exit 0 with an empty report is the one clean run
+    q = Proj()
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([]), 0)}})
+    rc, doc, err = q.jrun("security-scan", "--json")
+    oks.append(doc is not None and rc == 0 and doc.get("state") == "CLEAR")
+    notes.append("exit 0, empty report: state=%s" % (doc or {}).get("state"))
+    # executionSuccessful false, with no finding: unmeasured; with a finding: the finding still blocks
+    r = Proj()
+    r.set_security({"mode": "advisory", "scanners": {"secrets": r.report(
+        gl_sarif([], invocations=[{"executionSuccessful": False}]), 0)}})
+    rc, doc, err = r.jrun("security-scan", "--json")
+    sc = ((doc or {}).get("scanners") or [{}])[0]
+    oks.append(doc is not None and rc == 2 and sc.get("status") == "unmeasured"
+               and "executionSuccessful" in (sc.get("reason") or ""))
+    notes.append("executionSuccessful false: state=%s reason=%s" % ((doc or {}).get("state"), sc.get("reason")))
+    s = Proj()
+    s.set_security({"mode": "advisory", "scanners": {"secrets": s.report(
+        gl_sarif([GL1], invocations=[{"executionSuccessful": False}]), 1)}})
+    rc, doc, err = s.jrun("security-scan", "--json")
+    oks.append(doc is not None and rc == 1 and len(doc.get("secrets") or []) == 1 and s.sec().get("pr_blocks") is True)
+    notes.append("executionSuccessful false with a finding: rc=%s secrets=%s" % (rc, len((doc or {}).get("secrets") or [])))
+    t = Proj()
+    t.set_security({"mode": "advisory", "scanners": {"secrets": t.report(
+        gl_sarif([], invocations=[{"executionSuccessful": True}]), 0)}})
+    rc, doc, err = t.jrun("security-scan", "--json")
+    oks.append(doc is not None and rc == 0 and doc.get("state") == "CLEAR")
+    # a secret found earlier is not erased by a rescan that reads as a scan error
+    u = Proj()
+    u.set_security({"mode": "advisory", "scanners": {"secrets": u.report(gl_sarif([GL1]), 1)}})
+    u.run("security-scan")
+    u.set_security({"mode": "advisory", "scanners": {"secrets": u.report(gl_sarif([]), 1)}})
+    rc, doc, err = u.jrun("security-scan", "--json")
+    oks.append(rc == 1 and u.sec().get("pr_blocks") is True and len(u.sec().get("secrets") or []) == 1)
+    notes.append("the carried secret survives the failed rescan: %s" % oks[-1])
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-14: B2 -- the security stamp skips only the exact files the engine owns -------------------------
+def case14():
+    notes, oks = [], []
+    r = Proj(inrepo=True)
+    r.set_security({"mode": "gate", "scanners": {"secrets": r.report(gl_sarif([]), 0)}})
+    git(r.ctl, "add", "uscha.config.json")
+    git(r.ctl, "commit", "-q", "-m", "declare the scanner")
+    rc, doc, err = r.jrun("security-scan", "--json")
+
+    def state():
+        return r.sec()
+
+    oks.append(state().get("state") == "CLEAR")
+    hidden = ("sub/.uscha/x.txt", "deep/er/.uscha/profile.jsonl", "sub/QA-LEDGER.json.lock",
+              "sub/QA-LEDGER-x.json.recovery-1")
+    for rel in hidden:
+        path = os.path.join(r.ctl, rel.replace("/", os.sep))
+        write(path, "x" + NL)
+        s = state()
+        oks.append(s.get("state") == "UNMEASURED" and bool(s.get("stale")))
+        notes.append("%s: stale=%s" % (rel, bool(s.get("stale"))))
+        os.remove(path)
+    oks.append(state().get("state") == "CLEAR")
+    # the exact files stay out of the stamp
+    owned = (".uscha/profile.jsonl", ".uscha/profile.jsonl.1", "QA-LEDGER.json.lock",
+             "QA-LEDGER.json.recovery-security-scan-20261130T000000Z-4242.json", "QA-LEDGER.json.ab12cd34.tmp")
+    for rel in owned:
+        path = os.path.join(r.ctl, rel.replace("/", os.sep))
+        write(path, "x" + NL)
+        oks.append(state().get("state") == "CLEAR")
+        os.remove(path)
+    # committing a file in a nested .uscha moves HEAD by real content
+    r.run("security-scan")
+    write(os.path.join(r.ctl, "sub", ".uscha", "y.txt"), "y" + NL)
+    git(r.ctl, "add", "-f", "sub/.uscha/y.txt")
+    git(r.ctl, "commit", "-q", "-m", "a nested .uscha file")
+    s = state()
+    oks.append(s.get("state") == "UNMEASURED" and "HEAD moved" in (s.get("stale") or ""))
+    notes.append("nested .uscha committed: %s" % s.get("stale"))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-15: B3 -- a gitleaks command without --ignore-gitleaks-allow is UNMEASURED ----------------------
+def case15():
+    notes, oks = [], []
+    gdir = tmp("u205g")
+    write(os.path.join(gdir, "gitleaks"), STUB_SRC)
+    gl = os.path.join(gdir, "gitleaks")
+
+    def variant(p, doc, code, flag=None):
+        cmd = p.report(doc, code)
+        cmd[1] = gl
+        return cmd + ([flag] if flag else [])
+
+    def scan(flag, doc=None, form="list"):
+        p = Proj()
+        if form == "list":
+            cmd = variant(p, doc or gl_sarif([]), 0, flag)
+        else:
+            fx = os.path.join(p.tools, "fxs.json")
+            write(fx, json.dumps(doc or gl_sarif([])))
+            py = sys.executable
+            cmd = '"%s" "%s" {out} "%s" 0 %s' % (py, gl, fx, flag or "")
+        p.set_security({"mode": "gate", "scanners": {"secrets": cmd}})
+        rc, d, err = p.jrun("security-scan", "--json")
+        sc = ((d or {}).get("scanners") or [{}])[0]
+        return rc, d, sc
+
+    rc, d, sc = scan(None)
+    oks.append(rc == 2 and sc.get("status") == "unmeasured" and "--ignore-gitleaks-allow" in (sc.get("reason") or ""))
+    notes.append("no flag: rc=%s reason=%s" % (rc, sc.get("reason")))
+    rc, d, sc = scan("--ignore-gitleaks-allow")
+    oks.append(rc == 0 and sc.get("status") == "ok" and (d or {}).get("state") == "CLEAR")
+    rc, d, sc = scan("--ignore-gitleaks-allow=true")
+    oks.append(rc == 0 and sc.get("status") == "ok")
+    rc, d, sc = scan("--ignore-gitleaks-allow=false")
+    oks.append(rc == 2 and sc.get("status") == "unmeasured")
+    rc, d, sc = scan(None, form="string")
+    oks.append(rc == 2 and sc.get("status") == "unmeasured" and "--ignore-gitleaks-allow" in (sc.get("reason") or ""))
+    rc, d, sc = scan("--ignore-gitleaks-allow", form="string")
+    oks.append(rc == 0 and sc.get("status") == "ok")
+    notes.append("string form without / with the flag: %s" % oks[-2:])
+    # a scanner that is not gitleaks is not asked for the flag
+    q = Proj()
+    q.set_security({"mode": "gate", "scanners": {"other": q.report(gl_sarif([]), 0)}})
+    rc, d, err = q.jrun("security-scan", "--json")
+    oks.append(rc == 0 and (d or {}).get("state") == "CLEAR")
+    # a finding in a report of a command that lacks the flag is not trusted as a clean verdict, and does not hide
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": variant(p, gl_sarif([GL1]), 1)}})
+    rc, d, err = p.jrun("security-scan", "--json")
+    oks.append(rc == 2 and (d or {}).get("state") == "UNMEASURED")
+    # the proposal that init writes carries the flag on every gitleaks command (a root persistent flag of gitleaks 8.30.1)
+    repo = os.path.join(tmp("u205i"), "backend-api")
+    write(os.path.join(repo, "pyproject.toml"), "[project]" + NL + "name = 1" + NL)
+    r5, o5, e5 = sh(repo, [sys.executable, INST, "init", "--repo", repo, "--json"])
+    cfgp = os.path.join(repo, "uscha.config.json")
+    cmds = []
+    if os.path.isfile(cfgp):
+        with io.open(cfgp, encoding="utf-8") as fh:
+            sc_ = (json.load(fh).get("_security") or {}).get("scanners") or {}
+        cmds = [c for c in sc_.values() if isinstance(c, str) and "gitleaks" in c]
+    oks.append(r5 == 0 and len(cmds) == 2 and all("--ignore-gitleaks-allow" in c for c in cmds))
+    notes.append("init proposal gitleaks commands carrying the flag: %d" % len([c for c in cmds if "--ignore-gitleaks-allow" in c]))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-16: S3 -- the gitleaks fingerprint is salted and slow ------------------------------------------
+def case16():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "gate", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    r0, o0, e0 = p.run("readiness")
+    r00, o00, e00 = p.run("pr-gate", "--cwd", p.ctl)
+    oks.append(not os.path.exists(p.excp))
+    notes.append("reads create no file: %s" % oks[-1])
+    r1, d1, e1 = p.jrun("security-scan", "--json")
+    ex = p.exfile() if os.path.isfile(p.excp) else {}
+    salt = ex.get("salt") or ""
+    oks.append(bool(re.fullmatch(r"[0-9a-f]{32,}", salt)) and str(ex.get("kdf") or "").startswith(("scrypt", "pbkdf2")))
+    f1 = ((d1 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    r2, d2, e2 = p.jrun("security-scan", "--json")
+    f2 = ((d2 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    want = fp_secret(p, GL1[0], GL1[1], GL1[3])
+    legacy = hashlib.sha256((GL1[0] + NL + GL1[1] + NL + hashlib.sha256(SECRET.encode("utf-8")).hexdigest())
+                            .encode("utf-8")).hexdigest()
+    oks.append(f1 == f2 == want and f1 != legacy and p.exfile().get("salt") == salt)
+    notes.append("salted scrypt fingerprint, stable across scans, not the old unsalted one: %s" % (f1 == f2 == want and f1 != legacy))
+    oks.append((d2 or {}).get("stale") in (None, "") and SECRET not in json.dumps(p.exfile()))
+    # another project, another salt, another fingerprint for the same secret
+    q = Proj()
+    q.set_security({"mode": "gate", "scanners": {"secrets": q.report(gl_sarif([GL1]), 1)}})
+    r3, d3, e3 = q.jrun("security-scan", "--json")
+    f3 = ((d3 or {}).get("secrets") or [{}])[0].get("fingerprint")
+    oks.append(bool(f3) and f3 != f1 and q.exfile().get("salt") != salt)
+    # a bare-list exceptions file keeps its entries and gains the salt
+    b = Proj()
+    entry = dict(GOOD, fingerprint="f" * 64)
+    write(b.excp, json.dumps([entry]))
+    b.set_security({"mode": "gate", "scanners": {"secrets": b.report(gl_sarif([GL1]), 1)}})
+    b.run("security-scan")
+    bx = b.exfile()
+    oks.append(isinstance(bx, dict) and bx.get("salt") and bx.get("exceptions") == [entry])
+    # an unparseable file is never overwritten, and the secret still blocks
+    c = Proj()
+    write(c.excp, "{ not json")
+    c.set_security({"mode": "gate", "scanners": {"secrets": c.report(gl_sarif([GL1]), 1)}})
+    rc, dc, ec = c.jrun("security-scan", "--json")
+    with io.open(c.excp, encoding="utf-8") as fh:
+        kept = fh.read()
+    oks.append(kept == "{ not json" and rc == 1 and c.sec().get("pr_blocks") is True)
+    # the kdf the file names is the kdf used: pbkdf2 (the fallback) works, an unknown one reads UNMEASURED
+    d = Proj()
+    d.set_security({"mode": "gate", "scanners": {"secrets": d.report(gl_sarif([GL1]), 1)}})
+    write(d.excp, json.dumps({"salt": "ab" * 16, "kdf": "pbkdf2-sha256-600000", "exceptions": []}))
+    rc, dd, ed = d.jrun("security-scan", "--json")
+    fd = ((dd or {}).get("secrets") or [{}])[0].get("fingerprint")
+    oks.append(fd == fp_secret(d, GL1[0], GL1[1], GL1[3]))
+    e = Proj()
+    e.set_security({"mode": "gate", "scanners": {"secrets": e.report(gl_sarif([GL1]), 1)}})
+    write(e.excp, json.dumps({"salt": "ab" * 16, "kdf": "bogus-kdf", "exceptions": []}))
+    rc, de, ee = e.jrun("security-scan", "--json")
+    sc = ((de or {}).get("scanners") or [{}])[0]
+    oks.append(rc == 2 and sc.get("status") == "unmeasured" and "kdf" in (sc.get("reason") or ""))
+    notes.append("pbkdf2 file ok, unknown kdf unmeasured: %s" % oks[-2:])
+    # an exception written for the salted fingerprint silences exactly that finding
+    p.exc([dict(GOOD, fingerprint=want)])
+    oks.append(p.sec().get("pr_blocks") is False)
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-17: S4 -- the report lives under the .uscha of the ledger folder and a leftover is cleaned -------------------
+def case17():
+    notes, oks = [], []
+    p = Proj()
+    log = os.path.join(p.tools, "outdirs.log")
+    env = dict(ENV, SEC_STUB_LOG=log)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    ud = os.path.join(p.ctl, ".uscha")
+    gone = os.path.join(ud, "sec-tmp-%d-dead" % dead.pid)
+    live_young = os.path.join(ud, "sec-tmp-%d-young" % os.getpid())
+    live_old = os.path.join(ud, "sec-tmp-%d-old" % os.getpid())
+    other = os.path.join(ud, "keep-me")
+    for d in (gone, live_young, live_old, other):
+        write(os.path.join(d, "report.json"), "{}")
+    longago = time.time() - 3 * 86400
+    os.utime(live_old, (longago, longago))
+    p.set_security({"mode": "advisory", "timeout_s": 30, "scanners": {"secrets": p.report(gl_sarif([]), 0)}})
+    p.run("security-scan", env=env)
+    dirs = [x for x in io.open(log, encoding="utf-8").read().split(NL) if x] if os.path.isfile(log) else []
+    under = bool(dirs) and all(os.path.realpath(x).startswith(os.path.realpath(ud) + os.sep + "sec-tmp-") for x in dirs)
+    oks.append(under and not any(os.path.exists(x) for x in dirs))
+    notes.append("report dir under .uscha and removed: %s (%s)" % (under, dirs[:1]))
+    oks.append(not os.path.exists(gone) and not os.path.exists(live_old))
+    oks.append(os.path.isdir(live_young) and os.path.isdir(other))
+    notes.append("leftovers: dead pid gone=%s, old gone=%s, young kept=%s, other kept=%s" % (
+        not os.path.exists(gone), not os.path.exists(live_old), os.path.isdir(live_young), os.path.isdir(other)))
+    gi = os.path.join(ud, ".gitignore")
+    oks.append(os.path.isfile(gi) and io.open(gi, encoding="utf-8").read().strip() == "*")
+    # a timeout kills the scanner and the report dir is still removed
+    q = Proj()
+    log2 = os.path.join(q.tools, "outdirs.log")
+    q.set_security({"mode": "advisory", "timeout_s": 1, "scanners": {"secrets": q.report(gl_sarif([]), 0, "sleep")}})
+    q.run("security-scan", env=dict(ENV, SEC_STUB_LOG=log2))
+    time.sleep(0.5)
+    dirs2 = [x for x in io.open(log2, encoding="utf-8").read().split(NL) if x] if os.path.isfile(log2) else []
+    oks.append(bool(dirs2) and not any(os.path.exists(x) for x in dirs2))
+    notes.append("timeout dir removed: %s" % oks[-1])
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-18: point 1 -- a fresh scan is required in every mode ------------------------------------------
+def case18():
+    notes, oks = [], []
+    NEED = "security scan stale/absent: run security-scan"
+    for mode in ("advisory", "gate"):
+        p = Proj()
+        p.set_security({"mode": mode, "scanners": {"secrets": p.report(gl_sarif([]), 0)}})
+        s = p.sec()
+        oks.append(s.get("pr_blocks") is True and NEED in reasons(s))
+        p.run("security-scan")
+        s = p.sec()
+        oks.append(s.get("pr_blocks") is False and s.get("state") == "CLEAR")
+        write(os.path.join(p.svc, "added.txt"), "x" + NL)
+        s = p.sec()
+        oks.append(s.get("pr_blocks") is True and NEED in reasons(s))
+        os.remove(os.path.join(p.svc, "added.txt"))
+        oks.append(p.sec().get("pr_blocks") is False)
+        notes.append("%s: absent/stale block, fresh does not: %s" % (mode, oks[-4:]))
+    # the guard blocks on it and names it
+    g = Proj()
+    g.set_security({"mode": "advisory", "scanners": {"secrets": g.report(gl_sarif([]), 0)}})
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create --title t --body b"},
+                          "cwd": g.ctl}).encode("utf-8")
+    rc, out, err = sh(g.ctl, [sys.executable, GUARD], stdin=payload)
+    oks.append(rc == 2 and NEED in err)
+    notes.append("guard: rc=%s names it=%s" % (rc, NEED in err))
+    # a declared scanner that is not installed, with a FRESH scan: blocks in gate mode only (the ADR rule)
+    for mode, want in (("advisory", False), ("gate", True)):
+        q = Proj()
+        q.set_security({"mode": mode, "scanners": {"secrets": ["uscha-no-such-scanner-binary", "{out}"]}})
+        q.run("security-scan")
+        s = q.sec()
+        oks.append(s.get("state") == "UNMEASURED" and s.get("pr_blocks") is want and NEED not in reasons(s))
+        notes.append("%s mode, scanner not installed, fresh scan: pr_blocks=%s" % (mode, s.get("pr_blocks")))
+    # a secret still blocks in advisory, fresh
+    r = Proj()
+    r.set_security({"mode": "advisory", "scanners": {"secrets": r.report(gl_sarif([GL1]), 1)}})
+    r.run("security-scan")
+    oks.append(r.sec().get("pr_blocks") is True)
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-19: point 2 -- the security changes on the branch are listed, not blocking ---------------------
+def paths_of(s):
+    return sorted(x.get("path") for x in s.get("changed_on_branch") or [])
+
+
+def case19():
+    notes, oks = [], []
+    p = Proj(inrepo=True)
+    base_blk = {"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([]), 0)}}
+    p.set_security(base_blk)
+    git(p.ctl, "add", "uscha.config.json")
+    git(p.ctl, "commit", "-q", "-m", "declare the scanner")
+    p.run("security-scan")
+    git(p.ctl, "add", "SECURITY-EXCEPTIONS.json")
+    git(p.ctl, "commit", "-q", "-m", "the salt")
+    git(p.ctl, "checkout", "-q", "-b", "feature")
+    s = p.sec()
+    oks.append(s.get("changed_on_branch") == [] and s.get("branch_base") == "main" and s.get("pr_blocks") is False)
+    notes.append("nothing changed yet: %s base=%s" % (s.get("changed_on_branch"), s.get("branch_base")))
+    # the security block edited and committed, three scanner config files, the exceptions file, and an unrelated file
+    new_blk = dict(base_blk, mode="gate")
+    p.set_security(new_blk)
+    write(os.path.join(p.ctl, "other.py"), "x = 1" + NL)
+    git(p.ctl, "add", "uscha.config.json", "other.py")
+    git(p.ctl, "commit", "-q", "-m", "gate mode, and code")
+    write(os.path.join(p.ctl, ".gitleaksignore"), "abc:def:1" + NL)
+    write(os.path.join(p.ctl, "sub", ".osv-scanner.toml"), "x = 1" + NL)
+    git(p.ctl, "add", ".gitleaksignore")
+    git(p.ctl, "commit", "-q", "-m", "ignore file")
+    write(os.path.join(p.ctl, ".gitleaks.toml"), "title = 'x'" + NL)
+    p.exc([dict(GOOD, fingerprint="e" * 64)])
+    s = p.sec()
+    want = sorted([".gitleaks.toml", ".gitleaksignore", "SECURITY-EXCEPTIONS.json", "sub/.osv-scanner.toml",
+                   "uscha.config.json"])
+    oks.append(paths_of(s) == want and s.get("pr_blocks") is not None)
+    cfgs = [x for x in s.get("changed_on_branch") or [] if x.get("path") == "uscha.config.json"]
+    oks.append(bool(cfgs) and "security" in (cfgs[0].get("change") or ""))
+    notes.append("listed: %s" % paths_of(s))
+    # the security block put back, another part of the config edited: the config is not listed
+    p.cfg["defaults"] = {"x": 1}
+    p.set_security(base_blk)
+    s = p.sec()
+    oks.append("uscha.config.json" not in paths_of(s))
+    notes.append("block restored, config otherwise edited: %s" % ("uscha.config.json" not in paths_of(s)))
+    # removing the declaration is itself a security change, and the payload still says so
+    p.cfg["defaults"] = {}
+    p.set_security(None)
+    rg, g, eg = p.jrun("pr-gate", "--cwd", p.ctl)
+    s = (g or {}).get("security") or {}
+    cfgs = [x for x in s.get("changed_on_branch") or [] if x.get("path") == "uscha.config.json"]
+    oks.append(bool(s) and s.get("declared") is False and bool(cfgs) and s.get("pr_blocks") is False)
+    notes.append("declaration removed: payload=%s listed=%s" % (bool(s), bool(cfgs)))
+    # the config deleted or renamed away, a scanner file renamed away, the file name osv-scanner reads: all listed
+    d = Proj(inrepo=True)
+    d.set_security({"mode": "advisory", "scanners": {"secrets": d.report(gl_sarif([]), 0)}})
+    write(os.path.join(d.ctl, ".gitleaks.toml"), "title = 1" + NL)
+    d.run("security-scan")
+    git(d.ctl, "add", "uscha.config.json", ".gitleaks.toml", "SECURITY-EXCEPTIONS.json")
+    git(d.ctl, "commit", "-q", "-m", "base")
+    git(d.ctl, "checkout", "-q", "-b", "feature")
+    git(d.ctl, "rm", "-q", "uscha.config.json")
+    s = d.sec()
+    cf = [x for x in s.get("changed_on_branch") or [] if x.get("path") == "uscha.config.json"]
+    oks.append(bool(cf) and "removed" in (cf[0].get("change") or ""))
+    git(d.ctl, "reset", "-q", "--hard")
+    git(d.ctl, "mv", "uscha.config.json", "renamed.json")
+    cf = [x for x in d.sec().get("changed_on_branch") or [] if x.get("path") == "uscha.config.json"]
+    oks.append(bool(cf))
+    git(d.ctl, "mv", "renamed.json", "uscha.config.json")
+    git(d.ctl, "mv", ".gitleaks.toml", "x.toml")
+    gl = [x for x in d.sec().get("changed_on_branch") or [] if x.get("path") == ".gitleaks.toml"]
+    oks.append(bool(gl) and gl[0].get("change") == "deleted")
+    git(d.ctl, "mv", "x.toml", ".gitleaks.toml")
+    write(os.path.join(d.ctl, "sub", "osv-scanner.toml"), "x = 1" + NL)
+    oks.append("sub/osv-scanner.toml" in paths_of(d.sec()))
+    notes.append("config deleted / renamed, scanner file renamed, osv-scanner.toml: %s" % oks[-4:])
+    # no base: say so instead of guessing; the uncommitted changes are still listed
+    q = Proj(inrepo=True, trunk="trunk")
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([]), 0)}})
+    write(os.path.join(q.ctl, ".gitleaksignore"), "x" + NL)
+    q.run("security-scan")
+    s = q.sec()
+    oks.append(s.get("branch_base") is None and s.get("base_unknown") is True
+               and ".gitleaksignore" in paths_of(s))
+    notes.append("no base branch: base_unknown=%s listed=%s" % (s.get("base_unknown"), paths_of(s)))
+    # a ledger folder outside any git tree: nothing to compare, nothing breaks
+    o = Proj()
+    o.set_security({"mode": "advisory", "scanners": {"secrets": o.report(gl_sarif([]), 0)}})
+    o.run("security-scan")
+    s = o.sec()
+    oks.append(s.get("changed_on_branch") == [] and s.get("pr_blocks") is False)
+    # the guard: the listing is printed under its heading when it passes, and in the block message when it does not
+    stubdir = tmp("u205e")
+    write(os.path.join(stubdir, "engine.py"), ENGINE_STUB)
+    sec = {"pr_blocks": False, "state": "CLEAR", "reasons": [], "branch_base": "main",
+           "changed_on_branch": [{"path": ".gitleaksignore", "change": "changed"},
+                                 {"path": "uscha.config.json", "change": "security block changed"}],
+           "excepted_detail": [{"fingerprint": "ab" * 32, "reason": "fixture key", "accepted_by": "owner",
+                                "expires": "2026-12-31", "origin": "human"}]}
+    HEADING = "Security configuration changed on this branch - review before merging:"
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "gh pr create --title t --body b"},
+                          "cwd": p.ctl}).encode("utf-8")
+    genv = dict(ENV, USCHA_QA_LEDGER=os.path.join(stubdir, "engine.py"),
+                GUARD_STUB_VERDICT=json.dumps({"ok": True, "repos": [], "security": sec}))
+    rc, out, err = sh(p.ctl, [sys.executable, GUARD], env=genv, stdin=payload)
+    ctxt = ""
+    try:
+        ctxt = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    oks.append(rc == 0 and HEADING in ctxt and ".gitleaksignore" in ctxt and "fixture key" in ctxt)
+    notes.append("guard passes and lists: rc=%s" % rc)
+    genv2 = dict(genv, GUARD_STUB_VERDICT=json.dumps({"ok": False, "repos": [{"repo": "svc", "ready": False,
+                                                                           "phase": "qa", "missing": ["x"]}],
+                                                      "security": sec}), GUARD_STUB_CODE="1")
+    rc, out, err = sh(p.ctl, [sys.executable, GUARD], env=genv2, stdin=payload)
+    oks.append(rc == 2 and HEADING in err and ".gitleaksignore" in err)
+    genv3 = dict(genv, GUARD_STUB_VERDICT=json.dumps({"ok": True, "repos": [], "security": dict(
+        sec, changed_on_branch=[], excepted_detail=[])}))
+    rc, out, err = sh(p.ctl, [sys.executable, GUARD], env=genv3, stdin=payload)
+    oks.append(rc == 0 and out.strip() == "")
+    notes.append("guard blocked lists it, and says nothing when there is nothing: %s" % oks[-2:])
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-20: point 3 -- exceptions: a 90-day cap, a visible list, an origin that is never assumed ---------
+def case20():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    p.run("security-scan")
+    fp = fp_secret(p, GL1[0], GL1[1], GL1[3])
+
+    def with_entry(**kw):
+        e = {"fingerprint": fp, "reason": "fixture key", "accepted_by": "owner", "expires": "2099-12-31",
+             "origin": "human", "accepted_on": iso(-1)}
+        e.update(kw)
+        e = dict((k, v) for k, v in e.items() if v is not None)
+        p.exc([e])
+        return p.sec()
+
+    s = with_entry()
+    ex = s.get("exceptions") or {}
+    cap = [c for c in ex.get("capped") or [] if c.get("fingerprint") == fp]
+    det = [d for d in s.get("excepted_detail") or [] if d.get("fingerprint") == fp]
+    oks.append(s.get("pr_blocks") is False and bool(cap) and cap[0].get("expires") == iso(89)
+               and bool(det) and det[0].get("expires") == iso(89) and det[0].get("reason") == "fixture key"
+               and det[0].get("accepted_by") == "owner" and "capped" in reasons(s))
+    notes.append("accepted yesterday, declared 2099: capped to accepted_on+90=%s" % bool(cap))
+    s = with_entry(accepted_on=iso(-30))
+    det = [d for d in s.get("excepted_detail") or [] if d.get("fingerprint") == fp]
+    oks.append(s.get("pr_blocks") is False and bool(det) and det[0].get("expires") == iso(60))
+    s = with_entry(accepted_on=iso(-100), expires=iso(30))
+    oks.append(s.get("pr_blocks") is True and fp in ((s.get("exceptions") or {}).get("expired") or []))
+    notes.append("accepted 100 days ago: expired by the cap=%s" % oks[-1])
+    s = with_entry(accepted_on=iso(-10), expires=iso(20))
+    oks.append(s.get("pr_blocks") is False and not (s.get("exceptions") or {}).get("capped"))
+    s = with_entry(accepted_on=iso(400))
+    det = [d for d in s.get("excepted_detail") or [] if d.get("fingerprint") == fp]
+    oks.append(bool(det) and det[0].get("expires") == iso(90))
+    s = with_entry(accepted_on="last tuesday")
+    oks.append(s.get("pr_blocks") is True and bool((s.get("exceptions") or {}).get("ignored")))
+    # the origin is never assumed human
+    s = with_entry(origin=None)
+    ign = (s.get("exceptions") or {}).get("ignored") or []
+    oks.append(s.get("pr_blocks") is True and any("origin" in (i.get("reason") or "") for i in ign))
+    s = with_entry(origin=None, confirmed=iso(-1))
+    oks.append(s.get("pr_blocks") is False)
+    s = with_entry(origin="agent")
+    oks.append(s.get("pr_blocks") is True)
+    s = with_entry(origin="agent", confirmed=iso(-1))
+    oks.append(s.get("pr_blocks") is False)
+    notes.append("origin missing: blocks, with confirmed: counts")
+    # every valid exception is listed in readiness (text and JSON), with what it silences
+    with_entry(accepted_on=iso(-5))
+    rr, o, e = p.run("readiness")
+    rj, j, ej = p.jrun("readiness", "--json")
+    det = [d for d in ((j or {}).get("security") or {}).get("excepted_detail") or [] if d.get("fingerprint") == fp]
+    oks.append(fp[:12] in o and "fixture key" in o and "owner" in o and bool(det)
+               and det[0].get("rule") == GL1[0] and det[0].get("path") == GL1[1])
+    notes.append("readiness lists the exception: %s" % (fp[:12] in o))
+    # a hundred exceptions are all still listed, past the cap on reasons
+    many = []
+    items = [("generic-api-key", "config/f%d.env" % i, 1, SECRET + str(i), "a" * 40, None) for i in range(9)]
+    q = Proj()
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif(items), 1)}})
+    q.run("security-scan")
+    for it in items:
+        many.append(dict(GOOD, fingerprint=fp_secret(q, it[0], it[1], it[3]), expires=iso(30)))
+    q.exc(many)
+    s = q.sec()
+    oks.append(s.get("pr_blocks") is False and len(s.get("excepted_detail") or []) == 9)
+    rr, o, e = q.run("readiness")
+    oks.append(all(m["fingerprint"][:12] in o for m in many))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-21: point 4 -- the claims say what the code does ------------------------------------------------
+def case21():
+    acc = os.path.join(root, "ACCEPTANCE.md")
+    if not os.path.isfile(acc) or not os.path.isdir(os.path.join(root, "docs")):
+        return None, "the repo root is not here (extracted kit): UNMEASURED"
+
+    def text(*parts):
+        path = os.path.join(root, *parts)
+        return io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+    need = (
+        (("CONSTITUTION.md",), ("trace", "reviewer")),
+        (("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md"),
+         ("Amendment", "2026-11-30", "marker, not proof", "empty-results report", "ignore-gitleaks-allow", "draft")),
+        (("docs", "security-gate", "SPEC.md"), ("empty-results report", "ignore-gitleaks-allow", "salt", "AC-SEC-21")),
+        (("uscha-kit", "REFERENCE.md"), ("stale/absent", "salt", "accepted_on", "marker, not proof", "draft", "changed on this branch")),
+        (("uscha-kit", ".claude", "skills", "uscha-devloop", "SKILL.md"), ("stale/absent", "marker, not proof")),
+        (("uscha-kit", "README.md"), ("security-scan",)),
+        (("uscha-kit", "CHANGELOG-2.22.0.md"), ("empty-results report", "stale/absent", "persistent", "scrypt", "draft")),
+    )
+    banned = ("writes no report", "writes no file", "an agent cannot unblock itself", "agent cannot unblock itself")
+    miss = []
+    for parts, subs in need:
+        t = text(*parts)
+        for s_ in subs:
+            if s_ not in t:
+                miss.append("%s lacks %r" % ("/".join(parts[-2:]), s_))
+        for b_ in banned:
+            if b_ in t.lower():
+                miss.append("%s still says %r" % ("/".join(parts[-2:]), b_))
+    atxt = text("ACCEPTANCE.md")
+    for i in range(13, 22):
+        if "AC-SEC-%02d" % i not in atxt:
+            miss.append("ACCEPTANCE.md lacks AC-SEC-%02d" % i)
+    return not miss, "; ".join(miss) or "the constitution, the ADR, the SPEC, REFERENCE, SKILL and the changelog state the limits"
+
+
+try:
+    for key, fn in (("AC-SEC-13", case13), ("AC-SEC-14", case14), ("AC-SEC-15", case15), ("AC-SEC-16", case16),
+                    ("AC-SEC-17", case17), ("AC-SEC-18", case18), ("AC-SEC-19", case19), ("AC-SEC-20", case20),
+                    ("AC-SEC-21", case21)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".security2-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T205_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T205" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the security review: scan error is not clean, exact stamp skips, gitleaks flag, salted fingerprints, .uscha report dir, fresh scan in every mode, listed changes, capped exceptions, honest claims (AC-SEC-13..21): $T205";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T205";;
+esac
+}
+pj_unit T205 pj_t205
+
+# T206 (2.22.0): the second adversarial review of ADR-068 -- a RED case each. The stamp skips a ledger-folder file only
+# when it is an exact name the engine writes AND it is not tracked (AC-SEC-22); the ledger and the exceptions file are
+# hashed without their engine-written fields, so a secret added to either stales the scan and the engine's own writes
+# do not (AC-SEC-23/24); a secret survives a renamed or broken scanner until a measured secret scan clears it
+# (AC-SEC-25); accepted_on is mandatory on an exception (AC-SEC-26); the nits (AC-SEC-27). The scanners are stand-ins,
+# as in T204; AC-SEC-27 reads the repo root for its docs half (UNMEASURED from an extracted kit).
+pj_t206() {
+echo "== T206 (2.22.0): the second security review -- exact skips, hashed ledger and exceptions, carried secrets, dated exceptions =="
+T206=$(pyin "$KIT" <<'PY'
+import hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta, timezone
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(SK, "qa_ledger.py")
+GUARD = os.path.join(kit, "hooks", "guard-pr-gate.py")
+INST = os.path.join(kit, "install-uscha.py")
+NL = chr(10)
+SECRET = "uscha-fixture-" + "secret-" + "9f8e7d6c5b4a3921"
+TMPS, res, why = [], {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-sec3-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8", USCHA_PROFILE="0")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER", "USCHA_QA_LEDGER", "SEC_STUB_LOG"):
+    ENV.pop(_k, None)
+TODAY = datetime.now(timezone.utc).date()
+
+
+def iso(delta):
+    return (TODAY + timedelta(days=delta)).isoformat()
+
+
+# The stand-in for a scanner: writes a prepared report to the path it is given and exits with the code it is told.
+STUB_SRC = NL.join([
+    "import os, shutil, sys, time",
+    "out, fixture, code = sys.argv[1], sys.argv[2], int(sys.argv[3])",
+    "extra = sys.argv[4] if len(sys.argv) > 4 else ''",
+    "log = os.environ.get('SEC_STUB_LOG')",
+    "if log:",
+    "    open(log, 'a').write(os.path.dirname(out) + chr(10))",
+    "if extra == 'sleep':",
+    "    time.sleep(30)",
+    "if fixture != '-':",
+    "    shutil.copyfile(fixture, out)",
+    "sys.exit(code)",
+    ""])
+# The stand-in for the engine, as the guard sees it: prints the verdict it is handed and exits with its code.
+ENGINE_STUB = NL.join([
+    "import os, sys",
+    "sys.stdout.write(os.environ['GUARD_STUB_VERDICT'])",
+    "sys.exit(int(os.environ.get('GUARD_STUB_CODE', '0')))",
+    ""])
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline=NL) as fh:
+        fh.write(text)
+
+
+def sh(cwd, argv, env=None, timeout=300, stdin=None):
+    p = subprocess.run(argv, cwd=cwd, env=env or ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       input=stdin, timeout=timeout)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def git(cwd, *a):
+    return sh(cwd, ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+              + list(a))
+
+
+def head(cwd):
+    return git(cwd, "rev-parse", "HEAD")[1].strip()
+
+
+def gl_sarif(items, invocations=None):
+    results = []
+    for rule, path, line, secret, commit, extra in items:
+        r = {"message": {"text": "%s has detected secret for file %s." % (rule, path)},
+             "ruleId": rule,
+             "locations": [{"physicalLocation": {
+                 "artifactLocation": {"uri": path},
+                 "region": {"startLine": line, "startColumn": 8, "endLine": line, "endColumn": 8 + len(secret),
+                            "snippet": {"text": secret}}}}],
+             "partialFingerprints": {"commitSha": commit, "email": "dev@example.com", "author": "dev",
+                                     "date": "2026-11-01T00:00:00Z", "commitMessage": "add config"}}
+        r.update(extra or {})
+        results.append(r)
+    run = {"tool": {"driver": {"name": "gitleaks", "semanticVersion": "v8.30.1",
+                               "rules": [{"id": i[0], "name": i[0]} for i in items]}},
+           "results": results}
+    if invocations is not None:
+        run["invocations"] = invocations
+    return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": [run]}
+
+
+class Proj(object):
+    def __init__(self, security=None, inrepo=False, trunk="main"):
+        self.root = tmp("u206p")
+        self.ctl = os.path.join(self.root, "ctl")
+        self.svc = self.ctl if inrepo else os.path.join(self.root, "svc")
+        self.tools = tmp("u206t")
+        self.n = 0
+        os.makedirs(self.ctl, exist_ok=True)
+        os.makedirs(self.svc, exist_ok=True)
+        write(os.path.join(self.svc, "app.txt"), "one" + NL)
+        write(os.path.join(self.tools, "stub.py"), STUB_SRC)
+        self.stub = os.path.join(self.tools, "stub.py")
+        self.cfg = {"defaults": {}, "repos": [{"name": "svc", "path": "." if inrepo else "../svc",
+                                               "type": "python"}]}
+        if security is not None:
+            self.cfg["security"] = security
+        self.write_cfg()
+        git(self.svc, "init", "-q", ".")
+        git(self.svc, "add", ".")
+        git(self.svc, "commit", "-q", "-m", "init")
+        git(self.svc, "branch", "-M", trunk)
+        self.init = self.run("init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+        self.excp = os.path.join(self.ctl, "SECURITY-EXCEPTIONS.json")
+
+    def write_cfg(self):
+        write(os.path.join(self.ctl, "uscha.config.json"), json.dumps(self.cfg, indent=2))
+
+    def set_security(self, block):
+        if block is None:
+            self.cfg.pop("security", None)
+        else:
+            self.cfg["security"] = block
+        self.write_cfg()
+
+    def run(self, *args, **kw):
+        return sh(self.ctl, [sys.executable, ENG] + list(args), env=kw.get("env"))
+
+    def jrun(self, *args):
+        rc, out, err = self.run(*args)
+        try:
+            return rc, json.loads(out), err
+        except ValueError:
+            return rc, None, out + err
+
+    def report(self, doc, code, extra=None):
+        self.n += 1
+        fx = "-"
+        if doc is not None:
+            fx = os.path.join(self.tools, "fx%d.json" % self.n)
+            write(fx, doc if isinstance(doc, str) else json.dumps(doc, indent=2))
+        cmd = [sys.executable, self.stub, "{out}", fx, str(code)]
+        return cmd + ([extra] if extra else [])
+
+    def sec(self):
+        rg, g, eg = self.jrun("pr-gate", "--cwd", self.ctl)
+        return (g or {}).get("security") or {}
+
+    def exfile(self):
+        with io.open(self.excp, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def exc(self, entries):
+        """the exceptions file with these entries, keeping the salt the first scan wrote"""
+        doc = {}
+        if os.path.isfile(self.excp):
+            try:
+                doc = self.exfile()
+            except ValueError:
+                doc = {}
+        keep = dict((k, v) for k, v in doc.items() if k in ("salt", "kdf"))
+        keep["exceptions"] = entries
+        write(self.excp, json.dumps(keep, indent=2))
+
+
+def fp_secret(p, rule, path, secret, kdf=None, salt=None):
+    d = p.exfile()
+    salt = (salt or d["salt"]).encode("utf-8")
+    kdf = kdf or d.get("kdf") or "scrypt-n16384-r8-p1"
+    if kdf.startswith("scrypt"):
+        inner = hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32).hex()
+    else:
+        inner = hashlib.pbkdf2_hmac("sha256", secret.encode("utf-8"), salt, 600000, 32).hex()
+    return hashlib.sha256((rule + NL + path + NL + inner).encode("utf-8")).hexdigest()
+
+
+GL1 = ("generic-api-key", "config/app.env", 3, SECRET, "a" * 40, None)
+GOOD = {"reason": "test key rotated, fixture only", "accepted_by": "owner", "expires": "2099-12-31", "origin": "human",
+        "accepted_on": iso(-1)}
+
+
+def reasons(s):
+    return " | ".join(str(x) for x in s.get("reasons") or [])
+
+
+
+def clean_repo(mode="advisory"):
+    """a repo whose ledger folder IS the work tree: scanner declared and committed, one clean scan, the ledger and
+    the exceptions file committed -- the state in which pr-gate reads the security block CLEAR"""
+    r = Proj(inrepo=True)
+    r.set_security({"mode": mode, "scanners": {"secrets": r.report(gl_sarif([]), 0)}})
+    git(r.ctl, "add", "uscha.config.json")
+    git(r.ctl, "commit", "-q", "-m", "declare the scanner")
+    r.run("security-scan")
+    git(r.ctl, "add", "QA-LEDGER.json", "SECURITY-EXCEPTIONS.json")
+    git(r.ctl, "commit", "-q", "-m", "the ledger and the exceptions")
+    return r
+
+
+def stale_blocked(s):
+    return s.get("state") == "UNMEASURED" and bool(s.get("stale")) and s.get("pr_blocks") is True
+
+
+AWS = "AKIAIOSFODNN7" + "EXAMPLE secret"
+
+
+def put_ledger(path, doc):
+    """write a ledger with its integrity seal recomputed, as an engine write would leave it"""
+    body = dict((k, v) for k, v in doc.items() if k != "integrity")
+    blob = json.dumps(body, sort_keys=True, ensure_ascii=False)
+    doc["integrity"] = {"sha256": hashlib.sha256(blob.encode("utf-8")).hexdigest()}
+    write(path, json.dumps(doc, indent=2, ensure_ascii=False))
+
+
+# ---- AC-SEC-22: a ledger-folder file counts unless it is an exact engine-written name AND not tracked --------
+def case22():
+    notes, oks = [], []
+    r = clean_repo()
+    s = r.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    notes.append("baseline: %s" % s.get("state"))
+    names = ("QA-LEDGER.json.lock", "QA-LEDGER.json.x1y2z3w4.tmp",
+             "QA-LEDGER.json.recovery-security-scan-20261130T000000Z-4242.json", "QA-LEDGER.json.evil.tmp",
+             "QA-LEDGER.json.recovery-x")
+    for n in names:
+        q = clean_repo()
+        write(os.path.join(q.ctl, n), AWS + NL)
+        git(q.ctl, "add", "-f", n)
+        git(q.ctl, "commit", "-q", "-m", "a file named like the footprint")
+        s = q.sec()
+        oks.append(stale_blocked(s))
+        notes.append("%s committed: %s / %s" % (n, s.get("state"), bool(s.get("stale"))))
+    # untracked, not the engine's shape: counts too
+    q = clean_repo()
+    write(os.path.join(q.ctl, "QA-LEDGER.json.evil.tmp"), AWS + NL)
+    oks.append(stale_blocked(q.sec()))
+    notes.append("untracked, not an engine name: %s" % oks[-1])
+    # untracked and exactly what the engine writes: still not the tree under scan
+    q = clean_repo()
+    for n in ("QA-LEDGER.json.lock", "QA-LEDGER.json.x1y2z3w4.tmp",
+              "QA-LEDGER.json.recovery-security-scan-20261130T000000Z-4242.json"):
+        write(os.path.join(q.ctl, n), "x" + NL)
+    s = q.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    notes.append("untracked engine names stay out: %s" % s.get("state"))
+    # a COMMITTED lock that holds only what the engine writes into it (git add -A takes it) is rewritten by every
+    # writer: it is not the tree under scan; the same file holding free text counts
+    q = clean_repo()
+    info = json.dumps({"pid": 4242, "command": "security-scan", "since": "2026-11-30T00:00:00+00:00"}) + NL
+    write(os.path.join(q.ctl, "QA-LEDGER.json.lock"), info)
+    git(q.ctl, "add", "-f", "QA-LEDGER.json.lock")
+    git(q.ctl, "commit", "-q", "-m", "a committed lock")
+    q.run("security-scan")
+    write(os.path.join(q.ctl, "QA-LEDGER.json.lock"), info.replace("4242", "4243"))
+    s = q.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    notes.append("a committed lock holding only the engine's own fields: %s" % s.get("state"))
+    write(os.path.join(q.ctl, "QA-LEDGER.json.lock"), info.replace("security-scan", "security-scan\\n" + AWS))
+    oks.append(stale_blocked(q.sec()))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-23: the ledger is hashed without its engine-written fields -----------------------------------------
+def case23():
+    notes, oks = [], []
+    r = clean_repo()
+    for argv in (["readiness"], ["pr-gate", "--cwd", r.ctl], ["doctor"], ["check-terminado"]):
+        r.run(*argv)
+        s = r.sec()
+        oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+        notes.append("%s then pr-gate: %s" % (argv[0], s.get("state")))
+    # a plain rescan does not stale itself either
+    r.run("security-scan")
+    s = r.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    lp = os.path.join(r.ctl, "QA-LEDGER.json")
+    with io.open(lp, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    # engine-written fields may move without a rescan
+    doc["readiness_history"] = list(doc.get("readiness_history") or []) + [{"at": "2026-11-30T00:00:00+00:00", "score": 50.0}]
+    doc["security_scans"][-1]["wall_ms"] = 12345
+    put_ledger(lp, doc)
+    s = r.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    notes.append("engine-written fields edited: %s" % s.get("state"))
+    # a secret added anywhere else in the ledger stales the scan
+    doc["scratch_note"] = AWS
+    put_ledger(lp, doc)
+    s = r.sec()
+    oks.append(stale_blocked(s) and "ledger" in (s.get("stale") or ""))
+    notes.append("a secret in the ledger: %s" % s.get("stale"))
+    git(r.ctl, "add", "QA-LEDGER.json")
+    git(r.ctl, "commit", "-q", "-m", "commit the ledger with the secret")
+    s = r.sec()
+    oks.append(stale_blocked(s) and "ledger" in (s.get("stale") or ""))
+    notes.append("the same, committed: %s" % s.get("stale"))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-24: the exceptions file is hashed without salt, kdf and the entries' own fields -----------------
+def case24():
+    notes, oks = [], []
+    r = clean_repo()
+    entry = dict(GOOD, fingerprint="ab" * 32)
+    # the normal workflow: entries are edited after the scan without a rescan
+    r.exc([entry])
+    s = r.sec()
+    oks.append(s.get("state") == "CLEAR" and not s.get("stale"))
+    notes.append("entries edited: %s" % s.get("state"))
+    # an unknown top-level field with a secret stales
+    keep = r.exfile()
+    keep["note"] = AWS
+    write(r.excp, json.dumps(keep, indent=2))
+    s = r.sec()
+    oks.append(stale_blocked(s) and "exceptions" in (s.get("stale") or ""))
+    notes.append("unknown top-level field: %s" % s.get("stale"))
+    # so does an unknown field inside an entry
+    keep = r.exfile()
+    keep.pop("note", None)
+    keep["exceptions"] = [dict(entry, memo=AWS)]
+    write(r.excp, json.dumps(keep, indent=2))
+    s = r.sec()
+    oks.append(stale_blocked(s) and "exceptions" in (s.get("stale") or ""))
+    notes.append("unknown entry field: %s" % s.get("stale"))
+    # and the same when committed
+    git(r.ctl, "add", "SECURITY-EXCEPTIONS.json")
+    git(r.ctl, "commit", "-q", "-m", "commit the exceptions with the secret")
+    s = r.sec()
+    oks.append(stale_blocked(s))
+    # a bare-list file: an entry's unknown field stales too
+    q = clean_repo()
+    write(q.excp, json.dumps([dict(entry, memo=AWS)], indent=2))
+    s = q.sec()
+    oks.append(stale_blocked(s))
+    notes.append("bare list, unknown entry field: %s" % bool(s.get("stale")))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-25: a secret survives a renamed or broken scanner until a measured secret scan clears it -----------
+def case25():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    p.run("security-scan")
+    # renamed and broken: the secret stays, in advisory mode too
+    p.set_security({"mode": "advisory", "scanners": {"secrets2": p.report(None, 0)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    s = p.sec()
+    oks.append(len((doc or {}).get("secrets") or []) == 1 and s.get("pr_blocks") is True and rc == 1)
+    notes.append("renamed + broken: rc=%s blocks=%s" % (rc, s.get("pr_blocks")))
+    p.run("security-scan")
+    oks.append(p.sec().get("pr_blocks") is True and len(p.sec().get("secrets") or []) == 1)
+    notes.append("and again: %s" % oks[-1])
+    # a measured, clean secret scan under any name clears it
+    p.set_security({"mode": "advisory", "scanners": {"secrets3": p.report(gl_sarif([]), 0)}})
+    rc, doc, err = p.jrun("security-scan", "--json")
+    s = p.sec()
+    oks.append(rc == 0 and not (doc or {}).get("secrets") and s.get("pr_blocks") is False)
+    notes.append("measured clean scan clears it: rc=%s" % rc)
+    # two scanners: the failing one keeps its own findings while the other measures
+    q = Proj()
+    q.set_security({"mode": "advisory", "scanners": {"a": q.report(gl_sarif([]), 0),
+                                                      "b": q.report(gl_sarif([GL1]), 1)}})
+    q.run("security-scan")
+    q.set_security({"mode": "advisory", "scanners": {"a": q.report(gl_sarif([]), 0), "b": q.report(None, 0)}})
+    q.run("security-scan")
+    s = q.sec()
+    oks.append(s.get("pr_blocks") is True and len(s.get("secrets") or []) == 1)
+    notes.append("scanner b broken, a clean: %s" % oks[-1])
+    # an osv-only declaration measured ok is not a secret scan: it clears nothing
+    o = Proj()
+    o.set_security({"mode": "advisory", "scanners": {"secrets": o.report(gl_sarif([GL1]), 1)}})
+    o.run("security-scan")
+    o.set_security({"mode": "advisory", "scanners": {"deps": o.report({"results": []}, 0)}})
+    o.run("security-scan")
+    s = o.sec()
+    oks.append(s.get("pr_blocks") is True and len(s.get("secrets") or []) == 1)
+    notes.append("an osv scan does not clear a secret: %s" % oks[-1])
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-26: accepted_on is mandatory on an exception ----------------------------------------------------
+def case26():
+    notes, oks = [], []
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    p.run("security-scan")
+    fp = fp_secret(p, GL1[0], GL1[1], GL1[3])
+    base = dict(GOOD, fingerprint=fp)
+    bare = dict((k, v) for k, v in base.items() if k != "accepted_on")
+    p.exc([bare])
+    s = p.sec()
+    ign = (s.get("exceptions") or {}).get("ignored") or []
+    oks.append(s.get("pr_blocks") is True and any("accepted_on" in (i.get("reason") or "") for i in ign)
+               and not s.get("excepted"))
+    notes.append("without accepted_on: blocks=%s ignored=%d" % (s.get("pr_blocks"), len(ign)))
+    rr, o, e = p.run("readiness")
+    oks.append("accepted_on" in o)
+    p.exc([dict(base, accepted_on=iso(-3))])
+    s = p.sec()
+    oks.append(s.get("pr_blocks") is False and fp in (s.get("excepted") or []))
+    p.exc([dict(base, accepted_on="")])
+    oks.append(p.sec().get("pr_blocks") is True)
+    p.exc([dict(base, accepted_on=iso(-100), expires=iso(30))])
+    oks.append(p.sec().get("pr_blocks") is True)
+    notes.append("dated entries: counts, empty blocks, 100 days old lapses")
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-27: the nits -- no system temp, a bounded fingerprinting, honest limits --------------------------
+def case27():
+    notes, oks = [], []
+    # an unwritable .uscha: the scanner reads UNMEASURED and the system temp gets no report folder
+    priv = tmp("u206tmp")
+    env = dict(ENV, TMPDIR=priv, TEMP=priv, TMP=priv)
+    p = Proj()
+    p.set_security({"mode": "advisory", "scanners": {"secrets": p.report(gl_sarif([GL1]), 1)}})
+    write(os.path.join(p.ctl, ".uscha"), "not a folder" + NL)
+    rc, out, err = p.run("security-scan", "--json", env=env)
+    try:
+        doc = json.loads(out)
+    except ValueError:
+        doc = {}
+    sc = (doc.get("scanners") or [{}])[0]
+    left = [n for n in os.listdir(priv) if n.startswith("uscha-sec-")]
+    oks.append(sc.get("status") == "unmeasured" and ".uscha" in (sc.get("reason") or "") and not left
+               and not doc.get("secrets"))
+    notes.append("unwritable .uscha: %s, system temp holds %d" % (sc.get("status"), len(left)))
+    # the fingerprinting of secrets is inside the scanner's budget
+    q = Proj()
+    items = [("generic-api-key", "config/f%d.env" % i, 1, SECRET + str(i), "a" * 40, None) for i in range(300)]
+    q.set_security({"mode": "advisory", "timeout_s": 2, "scanners": {"secrets": q.report(gl_sarif(items), 1)}})
+    t0 = time.time()
+    rc, doc, err = q.jrun("security-scan", "--json")
+    took = time.time() - t0
+    sc = ((doc or {}).get("scanners") or [{}])[0]
+    oks.append(sc.get("status") == "unmeasured" and "timeout" in (sc.get("reason") or "").lower() and took < 30)
+    notes.append("300 secrets, 2s budget: %s in %.1fs (%s)" % (sc.get("status"), took, sc.get("reason")))
+    # the limits are written down
+    acc = os.path.join(root, "ACCEPTANCE.md")
+    if not os.path.isfile(acc) or not os.path.isdir(os.path.join(root, "docs")):
+        return None, "the repo root is not here (extracted kit): UNMEASURED"
+
+    def text(*parts):
+        path = os.path.join(root, *parts)
+        return io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+    need = (
+        (("uscha-kit", "REFERENCE.md"), ("engine-written fields", "unsalted", "local `main`", "does not track",
+                                         "accepted_on is mandatory")),
+        (("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md"), ("second adversarial review", "accepted_on")),
+        (("docs", "security-gate", "SPEC.md"), ("AC-SEC-22", "AC-SEC-27")),
+        (("uscha-kit", "CHANGELOG-2.22.0.md"), ("second adversarial review", "mandatory")),
+        (("uscha-kit", ".claude", "skills", "uscha-devloop", "SKILL.md"), ("accepted_on",)),
+    )
+    banned = ("today when absent", "today when it names none")
+    miss = []
+    for parts, subs in need:
+        t = text(*parts)
+        for s_ in subs:
+            if s_ not in t:
+                miss.append("%s lacks %r" % ("/".join(parts[-2:]), s_))
+    for parts in (("uscha-kit", "REFERENCE.md"), ("docs", "security-gate", "SPEC.md"), ("ACCEPTANCE.md",),
+                  ("uscha-kit", "CHANGELOG-2.22.0.md"), ("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md")):
+        t = text(*parts)
+        for b_ in banned:
+            if b_ in t:
+                miss.append("%s still says %r" % ("/".join(parts[-2:]), b_))
+    atxt = text("ACCEPTANCE.md")
+    for i in range(22, 28):
+        if "AC-SEC-%02d" % i not in atxt:
+            miss.append("ACCEPTANCE.md lacks AC-SEC-%02d" % i)
+    oks.append(not miss)
+    notes.append("; ".join(miss) or "the limits are in REFERENCE, the ADR, the SPEC and the changelog")
+    return all(oks), "; ".join(notes)
+
+
+try:
+    for key, fn in (("AC-SEC-22", case22), ("AC-SEC-23", case23), ("AC-SEC-24", case24), ("AC-SEC-25", case25),
+                    ("AC-SEC-26", case26), ("AC-SEC-27", case27)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".security3-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T206_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T206" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the second security review: footprint names are not exempt, the ledger and exceptions are hashed, a secret outlives a rename, accepted_on is mandatory (AC-SEC-22..27): $T206";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T206";;
+esac
+}
+pj_unit T206 pj_t206
+
+# T207 (2.22.0): the third adversarial review of ADR-068 -- a RED case each. The ledger fields the stamp does not hash
+# (security_scans, updated_at, integrity, measured, readiness_history) and the exceptions file's salt and kdf are
+# validated by SHAPE, not ignored, so foreign text there stales the scan (AC-SEC-28/29); a committed lock counts
+# unless it is byte for byte what the engine writes (AC-SEC-30); the docs claim exactly that (AC-SEC-31).
+pj_t207() {
+echo "== T207 (2.22.0): the third security review -- the excluded fields are validated by shape, the lock is exact =="
+T207=$(pyin "$KIT" <<'PY'
+import hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta, timezone
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
+ENG = os.path.join(SK, "qa_ledger.py")
+GUARD = os.path.join(kit, "hooks", "guard-pr-gate.py")
+INST = os.path.join(kit, "install-uscha.py")
+NL = chr(10)
+SECRET = "uscha-fixture-" + "secret-" + "9f8e7d6c5b4a3921"
+TMPS, res, why = [], {}, {}
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-sec4-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8", USCHA_PROFILE="0")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER", "USCHA_QA_LEDGER", "SEC_STUB_LOG"):
+    ENV.pop(_k, None)
+TODAY = datetime.now(timezone.utc).date()
+
+
+def iso(delta):
+    return (TODAY + timedelta(days=delta)).isoformat()
+
+
+# The stand-in for a scanner: writes a prepared report to the path it is given and exits with the code it is told.
+STUB_SRC = NL.join([
+    "import os, shutil, sys, time",
+    "out, fixture, code = sys.argv[1], sys.argv[2], int(sys.argv[3])",
+    "extra = sys.argv[4] if len(sys.argv) > 4 else ''",
+    "log = os.environ.get('SEC_STUB_LOG')",
+    "if log:",
+    "    open(log, 'a').write(os.path.dirname(out) + chr(10))",
+    "if extra == 'sleep':",
+    "    time.sleep(30)",
+    "if fixture != '-':",
+    "    shutil.copyfile(fixture, out)",
+    "sys.exit(code)",
+    ""])
+# The stand-in for the engine, as the guard sees it: prints the verdict it is handed and exits with its code.
+ENGINE_STUB = NL.join([
+    "import os, sys",
+    "sys.stdout.write(os.environ['GUARD_STUB_VERDICT'])",
+    "sys.exit(int(os.environ.get('GUARD_STUB_CODE', '0')))",
+    ""])
+
+
+def tmp(prefix):
+    d = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    TMPS.append(d)
+    return d
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline=NL) as fh:
+        fh.write(text)
+
+
+def sh(cwd, argv, env=None, timeout=300, stdin=None):
+    p = subprocess.run(argv, cwd=cwd, env=env or ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       input=stdin, timeout=timeout)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def git(cwd, *a):
+    return sh(cwd, ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+              + list(a))
+
+
+def head(cwd):
+    return git(cwd, "rev-parse", "HEAD")[1].strip()
+
+
+def gl_sarif(items, invocations=None):
+    results = []
+    for rule, path, line, secret, commit, extra in items:
+        r = {"message": {"text": "%s has detected secret for file %s." % (rule, path)},
+             "ruleId": rule,
+             "locations": [{"physicalLocation": {
+                 "artifactLocation": {"uri": path},
+                 "region": {"startLine": line, "startColumn": 8, "endLine": line, "endColumn": 8 + len(secret),
+                            "snippet": {"text": secret}}}}],
+             "partialFingerprints": {"commitSha": commit, "email": "dev@example.com", "author": "dev",
+                                     "date": "2026-11-01T00:00:00Z", "commitMessage": "add config"}}
+        r.update(extra or {})
+        results.append(r)
+    run = {"tool": {"driver": {"name": "gitleaks", "semanticVersion": "v8.30.1",
+                               "rules": [{"id": i[0], "name": i[0]} for i in items]}},
+           "results": results}
+    if invocations is not None:
+        run["invocations"] = invocations
+    return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": [run]}
+
+
+class Proj(object):
+    def __init__(self, security=None, inrepo=False, trunk="main"):
+        self.root = tmp("u207p")
+        self.ctl = os.path.join(self.root, "ctl")
+        self.svc = self.ctl if inrepo else os.path.join(self.root, "svc")
+        self.tools = tmp("u207t")
+        self.n = 0
+        os.makedirs(self.ctl, exist_ok=True)
+        os.makedirs(self.svc, exist_ok=True)
+        write(os.path.join(self.svc, "app.txt"), "one" + NL)
+        write(os.path.join(self.tools, "stub.py"), STUB_SRC)
+        self.stub = os.path.join(self.tools, "stub.py")
+        self.cfg = {"defaults": {}, "repos": [{"name": "svc", "path": "." if inrepo else "../svc",
+                                               "type": "python"}]}
+        if security is not None:
+            self.cfg["security"] = security
+        self.write_cfg()
+        git(self.svc, "init", "-q", ".")
+        git(self.svc, "add", ".")
+        git(self.svc, "commit", "-q", "-m", "init")
+        git(self.svc, "branch", "-M", trunk)
+        self.init = self.run("init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
+        self.excp = os.path.join(self.ctl, "SECURITY-EXCEPTIONS.json")
+
+    def write_cfg(self):
+        write(os.path.join(self.ctl, "uscha.config.json"), json.dumps(self.cfg, indent=2))
+
+    def set_security(self, block):
+        if block is None:
+            self.cfg.pop("security", None)
+        else:
+            self.cfg["security"] = block
+        self.write_cfg()
+
+    def run(self, *args, **kw):
+        return sh(self.ctl, [sys.executable, ENG] + list(args), env=kw.get("env"))
+
+    def jrun(self, *args):
+        rc, out, err = self.run(*args)
+        try:
+            return rc, json.loads(out), err
+        except ValueError:
+            return rc, None, out + err
+
+    def report(self, doc, code, extra=None):
+        self.n += 1
+        fx = "-"
+        if doc is not None:
+            fx = os.path.join(self.tools, "fx%d.json" % self.n)
+            write(fx, doc if isinstance(doc, str) else json.dumps(doc, indent=2))
+        cmd = [sys.executable, self.stub, "{out}", fx, str(code)]
+        return cmd + ([extra] if extra else [])
+
+    def sec(self):
+        rg, g, eg = self.jrun("pr-gate", "--cwd", self.ctl)
+        return (g or {}).get("security") or {}
+
+    def exfile(self):
+        with io.open(self.excp, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def exc(self, entries):
+        """the exceptions file with these entries, keeping the salt the first scan wrote"""
+        doc = {}
+        if os.path.isfile(self.excp):
+            try:
+                doc = self.exfile()
+            except ValueError:
+                doc = {}
+        keep = dict((k, v) for k, v in doc.items() if k in ("salt", "kdf"))
+        keep["exceptions"] = entries
+        write(self.excp, json.dumps(keep, indent=2))
+
+
+def fp_secret(p, rule, path, secret, kdf=None, salt=None):
+    d = p.exfile()
+    salt = (salt or d["salt"]).encode("utf-8")
+    kdf = kdf or d.get("kdf") or "scrypt-n16384-r8-p1"
+    if kdf.startswith("scrypt"):
+        inner = hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32).hex()
+    else:
+        inner = hashlib.pbkdf2_hmac("sha256", secret.encode("utf-8"), salt, 600000, 32).hex()
+    return hashlib.sha256((rule + NL + path + NL + inner).encode("utf-8")).hexdigest()
+
+
+GL1 = ("generic-api-key", "config/app.env", 3, SECRET, "a" * 40, None)
+GOOD = {"reason": "test key rotated, fixture only", "accepted_by": "owner", "expires": "2099-12-31", "origin": "human",
+        "accepted_on": iso(-1)}
+
+
+def reasons(s):
+    return " | ".join(str(x) for x in s.get("reasons") or [])
+
+
+
+def clean_repo(mode="advisory"):
+    """a repo whose ledger folder IS the work tree: scanner declared and committed, one clean scan, the ledger and
+    the exceptions file committed -- the state in which pr-gate reads the security block CLEAR"""
+    r = Proj(inrepo=True)
+    r.set_security({"mode": mode, "scanners": {"secrets": r.report(gl_sarif([]), 0)}})
+    git(r.ctl, "add", "uscha.config.json")
+    git(r.ctl, "commit", "-q", "-m", "declare the scanner")
+    r.run("security-scan")
+    git(r.ctl, "add", "QA-LEDGER.json", "SECURITY-EXCEPTIONS.json")
+    git(r.ctl, "commit", "-q", "-m", "the ledger and the exceptions")
+    return r
+
+
+def stale_blocked(s):
+    return s.get("state") == "UNMEASURED" and bool(s.get("stale")) and s.get("pr_blocks") is True
+
+
+AWS = "AKIAIOSFODNN7" + "EXAMPLE secret"
+
+
+def put_ledger(path, doc):
+    """write a ledger with its integrity seal recomputed, as an engine write would leave it"""
+    body = dict((k, v) for k, v in doc.items() if k != "integrity")
+    blob = json.dumps(body, sort_keys=True, ensure_ascii=False)
+    doc["integrity"] = {"sha256": hashlib.sha256(blob.encode("utf-8")).hexdigest()}
+    write(path, json.dumps(doc, indent=2, ensure_ascii=False))
+
+
+
+V3_CRIT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+TS = "2026-11-30T00:00:00+00:00"
+
+
+def osv_one(lock):
+    v = {"schema_version": "1.7.3", "id": "GHSA-fixt-0001", "aliases": ["CVE-2026-0001"], "summary": "synthetic",
+         "severity": [{"type": "CVSS_V3", "score": V3_CRIT}],
+         "affected": [{"package": {"ecosystem": "npm", "name": "pkg-crit"},
+                       "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.6"}]}]}]}
+    p = {"package": {"name": "pkg-crit", "version": "1.0.0", "ecosystem": "npm"}, "vulnerabilities": [v],
+         "groups": [{"ids": [v["id"], "CVE-2026-0001"], "aliases": ["CVE-2026-0001"], "max_severity": "9.8"}]}
+    return {"results": [{"source": {"path": lock, "type": "lockfile"}, "packages": [p]}]}
+
+
+def findings_repo():
+    """a repo whose ledger folder IS the work tree, scanned with a secret scanner AND a dependency scanner that both
+    found something: the scan records carry findings of both kinds, every shape the engine writes into them"""
+    r = Proj(inrepo=True)
+    write(os.path.join(r.ctl, "package-lock.json"), "{}" + NL)
+    r.set_security({"mode": "advisory", "scanners": {"secrets": r.report(gl_sarif([GL1]), 1),
+                                                      "dependencies": r.report(osv_one("package-lock.json"), 1)}})
+    git(r.ctl, "add", ".")
+    git(r.ctl, "commit", "-q", "-m", "declare the scanners")
+    r.run("security-scan")
+    return r
+
+
+def fresh(s):
+    return not s.get("stale")
+
+
+def reload_ledger(r):
+    with io.open(os.path.join(r.ctl, "QA-LEDGER.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# ---- AC-SEC-28: the ledger fields the stamp does not hash are validated by SHAPE ---------------------------------
+def case28():
+    notes, oks = [], []
+    lp_of = lambda r: os.path.join(r.ctl, "QA-LEDGER.json")
+    # what the engine really writes keeps the scan current: a record of readiness, scans with findings of both kinds
+    r = clean_repo()
+    r.run("readiness", "--record")
+    r.run("readiness", "--record")
+    s = r.sec()
+    oks.append(s.get("state") == "CLEAR" and fresh(s))
+    notes.append("readiness --record twice: %s / %s" % (s.get("state"), s.get("stale")))
+    f = findings_repo()
+    s = f.sec()
+    oks.append(fresh(s) and len(s.get("secrets") or []) == 1)
+    notes.append("scan records with findings: stale=%s" % s.get("stale"))
+    f.run("readiness", "--record")
+    f.run("security-scan")
+    s = f.sec()
+    oks.append(fresh(s))
+    notes.append("rescan + readiness --record on findings: stale=%s" % s.get("stale"))
+    # foreign content in an excluded field stales the scan
+    good_measured = {"at": TS, "score": 50.0, "band": "IN PROGRESS", "acceptance_done": 0, "acceptance_total": 0,
+                     "next": {"id": "AC-01", "text": "x"}, "repos": {"svc": {"phase": "build", "loops": 0,
+                                                                          "stalled": False}}}
+
+    def m_hist_str(d): d["readiness_history"] = [AWS]
+    def m_hist_key(d): d["readiness_history"] = [{"at": TS, "score": 50.0, "note": AWS}]
+    def m_hist_deep(d): d["readiness_history"] = [{"at": TS, "score": 50.0, "stale_discarded": {"count": 1, "reports": [AWS * 40]}}]
+    def m_meas_key(d): d["measured"] = {"k": AWS}
+    def m_meas_extra(d): d["measured"] = dict(good_measured, memo=AWS)
+    def m_meas_text(d): d["measured"] = dict(good_measured, next={"id": "AC-01", "text": AWS * 40})
+    def m_meas_repo(d): d["measured"] = dict(good_measured, repos={"svc": {"phase": AWS, "loops": 0, "stalled": False}})
+    def m_updated(d): d["updated_at"] = AWS
+    def m_scans_key(d): d["security_scans"][-1]["note"] = AWS
+    def m_scans_reason(d): d["security_scans"][-1]["scanners"][0]["reason"] = AWS * 100
+    def m_scans_finding(d): d["security_scans"][-1]["findings"] = [{"fingerprint": "ab" * 32, "kind": "secret", "rule": "r", "path": "p", "line": 1, "memo": AWS}]
+    def m_scans_list(d): d["security_scans"].append(AWS)
+    for name, mut in (("history element is a string", m_hist_str), ("history entry key", m_hist_key),
+                      ("history long report", m_hist_deep), ("measured unknown key", m_meas_key),
+                      ("measured extra key", m_meas_extra), ("measured long next text", m_meas_text),
+                      ("measured repo phase", m_meas_repo), ("updated_at free text", m_updated),
+                      ("scan record unknown key", m_scans_key), ("scan reason too long", m_scans_reason),
+                      ("scan finding unknown key", m_scans_finding), ("scan list holds a string", m_scans_list)):
+        r = clean_repo()
+        doc = reload_ledger(r)
+        mut(doc)
+        put_ledger(lp_of(r), doc)
+        s = r.sec()
+        ok = bool(s.get("stale")) and s.get("pr_blocks") is True and "ledger" in (s.get("stale") or "")
+        oks.append(ok)
+        if not ok:
+            notes.append("%s: %s / %s" % (name, s.get("state"), s.get("stale")))
+    # a valid measured block of the shape the engine writes is not foreign
+    r = clean_repo()
+    doc = reload_ledger(r)
+    doc["measured"] = good_measured
+    put_ledger(lp_of(r), doc)
+    s = r.sec()
+    oks.append(fresh(s))
+    notes.append("a well-shaped measured block: stale=%s" % s.get("stale"))
+    # the seal object itself: an extra key in `integrity` is foreign (the seal hashes the body without it)
+    r = clean_repo()
+    doc = reload_ledger(r)
+    doc["integrity"]["memo"] = AWS
+    write(lp_of(r), json.dumps(doc, indent=2, ensure_ascii=False))
+    s = r.sec()
+    oks.append(stale_blocked(s))
+    notes.append("integrity with a foreign key: %s" % bool(s.get("stale")))
+    # committed, the same
+    r = clean_repo()
+    doc = reload_ledger(r)
+    doc["readiness_history"] = [AWS]
+    put_ledger(lp_of(r), doc)
+    git(r.ctl, "add", "QA-LEDGER.json")
+    git(r.ctl, "commit", "-q", "-m", "commit the history with the secret")
+    oks.append(stale_blocked(r.sec()))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-29: salt and kdf of the exceptions file are validated by shape ---------------------------------------
+def case29():
+    notes, oks = [], []
+    r = clean_repo()
+    d = r.exfile()
+    oks.append(bool(re.match(r"^[0-9a-f]{32}\Z", d.get("salt") or "")))
+    notes.append("the engine's own salt: %s" % d.get("salt"))
+    for name, patch in (("salt free text", {"salt": "ZZZsecret" + "ZZZ"}), ("salt AWS", {"salt": AWS}),
+                        ("salt 31 hex", {"salt": "a" * 31}), ("salt 33 hex", {"salt": "a" * 33}),
+                        ("salt upper hex", {"salt": "A" * 32}), ("salt not a string", {"salt": 12345}),
+                        ("kdf free text", {"kdf": "AKIA" + "IOSFODNN7EXAMPLE"}), ("kdf prefix", {"kdf": "scrypt"}),
+                        ("kdf not a string", {"kdf": ["x"]})):
+        q = clean_repo()
+        doc = q.exfile()
+        doc.update(patch)
+        write(q.excp, json.dumps(doc, indent=2))
+        s = q.sec()
+        ok = stale_blocked(s) and "exceptions" in (s.get("stale") or "")
+        oks.append(ok)
+        if not ok:
+            notes.append("%s: %s / %s" % (name, s.get("state"), s.get("stale")))
+    # both kdf names the engine knows are fine (a change of kdf moves fingerprints, not the stamp)
+    for kdf in ("scrypt-n16384-r8-p1", "pbkdf2-sha256-600000"):
+        q = clean_repo()
+        doc = q.exfile()
+        doc["kdf"] = kdf
+        write(q.excp, json.dumps(doc, indent=2))
+        s = q.sec()
+        oks.append(fresh(s))
+        notes.append("kdf %s: stale=%s" % (kdf, s.get("stale")))
+    # a fresh salt written by the engine for a ledger with no exceptions file is accepted
+    q = Proj(inrepo=True)
+    q.set_security({"mode": "advisory", "scanners": {"secrets": q.report(gl_sarif([]), 0)}})
+    git(q.ctl, "add", ".")
+    git(q.ctl, "commit", "-q", "-m", "declare")
+    q.run("security-scan")
+    oks.append(fresh(q.sec()))
+    return all(oks), "; ".join(notes)
+
+
+# ---- AC-SEC-30: a committed lock is exactly what the engine writes, or it counts ---------------------------------
+def case30():
+    notes, oks = [], []
+    q = clean_repo()
+    lock = os.path.join(q.ctl, "QA-LEDGER.json.lock")
+    base = '{"pid": 4242, "command": "security-scan", "since": "2026-11-30T00:00:00+00:00"}'
+    write(lock, base + NL)
+    git(q.ctl, "add", "-f", "QA-LEDGER.json.lock")
+    git(q.ctl, "commit", "-q", "-m", "a committed lock")
+    q.run("security-scan")
+    good = (base + NL, base, base.replace("4242", "7"), base.replace("security-scan", "test-run"),
+            base.replace("00:00:00", "23:59:59"), "")
+    for v in good:
+        write(lock, v)
+        s = q.sec()
+        ok = fresh(s)
+        oks.append(ok)
+        if not ok:
+            notes.append("engine shape refused: %r / %s" % (v[:60], s.get("stale")))
+    bad = (
+        ('{"pid": 1234567890, "command": "a9f86d081884c7d659a2feaa0c55ad015a3bf4f1", "since": "2026-01-01T00:00:00Z"}' + NL, "free command and Z"),
+        (base.replace("security-scan", "a9f86d081884c7d659a2feaa0c55ad015a3bf4f1") + NL, "free command"),
+        (base.replace("security-scan", "not-a-subcommand") + NL, "unknown command"),
+        (base.replace("security-scan", "security-scans") + NL, "near-miss command"),
+        (base.replace("+00:00", "Z") + NL, "since in Z form"),
+        (base.replace("+00:00", ".123456+00:00") + NL, "since with microseconds"),
+        (base.replace("2026-11-30T00:00:00+00:00", "2026-13-45T99:99:99+00:00") + NL, "since that is no date"),
+        (base.replace("2026-11-30T00:00:00+00:00", "9999999999-0-0T0:0:0+00:00") + NL, "since out of shape"),
+        (base.replace("4242", "12345678901") + NL, "pid of 11 digits"),
+        (base.replace("4242", "0004242") + NL, "pid with leading zeros"),
+        (base + NL + NL, "two trailing newlines"),
+        (base + " " + NL, "trailing space"),
+        (base + NL + "x", "trailing text"),
+        (base.replace('"pid": 4242, "command": "security-scan"', '"command": "security-scan", "pid": 4242') + NL, "keys reordered"),
+        (base.replace("}", ', "memo": "x"}') + NL, "an extra key"),
+        (base.replace(", ", ",") + NL, "other whitespace"),
+        (base + NL.replace(NL, chr(13) + NL), "CRLF"),
+        (AWS + NL, "free text"),
+    )
+    for v, name in bad:
+        write(lock, v)
+        s = q.sec()
+        ok = stale_blocked(s)
+        oks.append(ok)
+        if not ok:
+            notes.append("%s accepted: %s / %s" % (name, s.get("state"), s.get("stale")))
+    # the command set is the engine's own: every subcommand the parser knows is accepted, derived (not copied)
+    fdir = tmp("u207f")
+    sh(fdir, [sys.executable, ENG, "facts", "--out", os.path.join(fdir, "f.json")])
+    try:
+        with io.open(os.path.join(fdir, "f.json"), encoding="utf-8") as fh:
+            subs = json.load(fh)["subcommands"]["list"]
+    except (OSError, ValueError, KeyError, TypeError):
+        subs = []
+    oks.append(len(subs) > 20 and "test-run" in subs and "security-scan" in subs)
+    for cmd in ("init", "log-step", "pr-gate", "readiness"):
+        write(lock, base.replace("security-scan", cmd) + NL)
+        oks.append(fresh(q.sec()))
+    notes.append("%d subcommands known to the parser" % len(subs))
+    return all(oks), "; ".join(notes)
+
+
+
+# ---- AC-SEC-31: the docs claim exactly that, limits included -----------------------------------------------------
+def case31():
+    notes, oks = [], []
+    acc = os.path.join(root, "ACCEPTANCE.md")
+    if not os.path.isfile(acc) or not os.path.isdir(os.path.join(root, "docs")):
+        return None, "the repo root is not here (extracted kit): UNMEASURED"
+
+    def text(*parts):
+        path = os.path.join(root, *parts)
+        return io.open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+    need = (
+        (("uscha-kit", "REFERENCE.md"), ("byte for byte", "shape the engine writes", "free-text leaf")),
+        (("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md"), ("Third adversarial review", "byte for byte",
+                                                                            "free-text leaf")),
+        (("docs", "security-gate", "SPEC.md"), ("AC-SEC-28", "AC-SEC-31", "free-text leaf")),
+        (("uscha-kit", "CHANGELOG-2.22.0.md"), ("third security review", "byte for byte", "free-text leaf")),
+        (("ACCEPTANCE.md",), ("AC-SEC-28", "AC-SEC-29", "AC-SEC-30", "AC-SEC-31", "byte for byte", "free-text leaves")),
+    )
+    banned = ("holds only the engine's own", "holds only what the engine writes", "a command name and a time with no free text")
+    miss = []
+    for parts, subs in need:
+        t = text(*parts)
+        for s_ in subs:
+            if s_ not in t:
+                miss.append("%s lacks %r" % ("/".join(parts[-2:]), s_))
+    for parts in (("uscha-kit", "REFERENCE.md"), ("docs", "security-gate", "SPEC.md"), ("ACCEPTANCE.md",),
+                  ("uscha-kit", "CHANGELOG-2.22.0.md"), ("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md")):
+        t = text(*parts)
+        for b_ in banned:
+            if b_ in t:
+                miss.append("%s still says %r" % ("/".join(parts[-2:]), b_))
+    # the engine's own docstring does not wrap mid-sentence any more
+    eng = io.open(os.path.join(SK, "_qa_ledger_impl.py"), encoding="utf-8").read()
+    if "because a committed lock is rewritten by every writer. `_is_ledger_footprint`" in eng:
+        miss.append("the _sec_skip_factory docstring still has its line-wrap glitch")
+    oks.append(not miss)
+    notes.append("; ".join(miss) or "REFERENCE, the ADR, the SPEC, ACCEPTANCE and the changelog state the shape check, the exact lock and the limits")
+    return all(oks), "; ".join(notes)
+
+
+
+try:
+    for key, fn in (("AC-SEC-28", case28), ("AC-SEC-29", case29), ("AC-SEC-30", case30),
+                    ("AC-SEC-31", case31)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".security4-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T207_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T207" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the third security review: the excluded ledger fields and the exceptions' salt and kdf are validated by shape, a committed lock is exact (AC-SEC-28..31): $T207";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T207";;
+esac
+}
+pj_unit T207 pj_t207
+
+# T208 (2.22.0): the INV-GOLDEN-01 hook decides on FILE PATHS, not on text. AC-GG-01..07. Code that merely mentions the
+# golden suffix (a Java enum constant, an Agent prompt, a Write body) is allowed; a golden PATH is blocked in every
+# tool; Bash looks for the suffix as a path token; an unknown tool is read on its path-like keys only; the installer
+# drops the legacy block-approved-writes.ps1 registration and doctor warns about a still-registered one. Every
+# string below is built from G at runtime: this block never contains the suffix literally, because the installed
+# copy of the very hook it tests blocks any tool call whose arguments do.
+pj_t208() {
+echo "== T208 (2.22.0): the golden guard reads paths, not text -- enum code passes, golden paths block, legacy .ps1 is retired =="
+T208=$(pyin "$KIT" <<'PY'
+import json, os, shutil, subprocess, sys, tempfile
+kit = sys.argv[1]
+sys.path.insert(0, os.path.join(kit, "tests"))
+from _harness import sidecar
+root = os.path.dirname(kit)
+HOOK = os.path.join(kit, "hooks", "block-approved-writes.py")
+INSTALL = os.path.join(kit, "install-uscha.py")
+G = chr(46) + "approved"
+UP = G.upper()
+LEGACY = "block-approved-writes" + chr(46) + "ps1"
+TMPS = []
+res, why = {}, {}
+
+
+def hook(payload):
+    p = subprocess.run([sys.executable, HOOK], input=json.dumps(payload), capture_output=True, text=True)
+    return p.returncode
+
+
+def raw(text):
+    return subprocess.run([sys.executable, HOOK], input=text, capture_output=True, text=True).returncode
+
+
+def bash(cmd):
+    return hook({"tool_name": "Bash", "tool_input": {"command": cmd}})
+
+
+def check(cases):
+    bad = ["%s: got %s want %s" % (lab, got, want) for lab, got, want in cases if got != want]
+    return not bad, "; ".join(bad[:4]) or "%d cases" % len(cases)
+
+
+def case01():
+    enum = "public enum PaymentState { PENDING, PaymentState" + UP + " }"
+    return check([
+        ("Write Foo.java with an enum constant", hook({"tool_name": "Write", "tool_input": {
+            "file_path": "src/Foo.java", "content": "PaymentState" + UP + ";"}}), 0),
+        ("Edit new_string with a TS member", hook({"tool_name": "Edit", "tool_input": {
+            "file_path": "src/a.ts", "old_string": "x", "new_string": "Status" + UP}}), 0),
+        ("Edit old_string with a lowercase mention", hook({"tool_name": "Edit", "tool_input": {
+            "file_path": "src/a.md", "old_string": "x" + G, "new_string": "y"}}), 0),
+        ("MultiEdit bodies", hook({"tool_name": "MultiEdit", "tool_input": {
+            "file_path": "src/a.java", "edits": [{"old_string": enum, "new_string": "x" + G}]}}), 0),
+        ("Agent prompt mentioning the suffix", hook({"tool_name": "Agent", "tool_input": {
+            "prompt": "never write x" + G + ".json; Status" + UP}}), 0),
+        ("Task prompt", hook({"tool_name": "Task", "tool_input": {"prompt": "mention x" + G}}), 0),
+    ])
+
+
+def case02():
+    return check([
+        ("Write to a golden json", hook({"tool_name": "Write", "tool_input": {
+            "file_path": "tests/golden/x" + G + ".json", "content": "{}"}}), 2),
+        ("Write to a name ending the suffix", hook({"tool_name": "Write", "tool_input": {
+            "file_path": "tests/x" + G, "content": ""}}), 2),
+        ("Edit of a golden path", hook({"tool_name": "Edit", "tool_input": {
+            "file_path": "tests/golden/x" + G + ".json", "old_string": "a", "new_string": "b"}}), 2),
+        ("uppercase path argument", hook({"tool_name": "Write", "tool_input": {
+            "file_path": "tests/golden/x" + UP + ".json", "content": ""}}), 2),
+        ("MultiEdit of a golden", hook({"tool_name": "MultiEdit", "tool_input": {
+            "file_path": "t/x" + G + ".txt", "edits": []}}), 2),
+        ("NotebookEdit notebook_path", hook({"tool_name": "NotebookEdit", "tool_input": {
+            "notebook_path": "t/n" + G + ".ipynb", "new_source": "x"}}), 2),
+        ("NotebookEdit of an ordinary notebook", hook({"tool_name": "NotebookEdit", "tool_input": {
+            "notebook_path": "t/n.ipynb", "new_source": "x" + G}}), 0),
+    ])
+
+
+def case03():
+    return check([
+        ("echo an enum into Foo.java", bash("echo PaymentState" + UP + " > Foo.java"), 0),
+        ("quoted enum redirect", bash("echo " + chr(34) + "Status" + UP + chr(34) + " > Foo.java"), 0),
+        ("enum then semicolon", bash("echo Status" + UP + "; echo done > out.txt"), 0),
+        ("enum then paren", bash("echo f(x" + UP + ") > o.txt"), 0),
+        ("cp a received onto a golden json", bash("cp x.received.json x" + G + ".json"), 2),
+        ("mv onto a name ending the suffix", bash("mv x.received.json dir/x" + G), 2),
+        ("quoted golden path", bash("cp a " + chr(34) + "dir/x" + G + ".json" + chr(34)), 2),
+        ("glob golden", bash("rm tests/*" + G + ".json"), 2),
+        ("redirect onto a golden", bash("echo hi > x" + G + ".json"), 2),
+        ("uppercase golden with a directory", bash("cp a tests/x" + UP + ".json"), 2),
+        ("cat of a golden", bash("cat x" + G + ".json"), 0),
+        ("diff of a golden", bash("diff x" + G + ".json x.received.json"), 0),
+        ("unrelated command", bash("echo hello > out.txt"), 0),
+    ])
+
+
+def case04():
+    return check([
+        ("unknown tool path ending the suffix", hook({"tool_name": "SomeEditor", "tool_input": {
+            "path": "t/x" + G + ".txt"}}), 2),
+        ("unknown tool list of paths", hook({"tool_name": "SomeEditor", "tool_input": {
+            "files": ["a.txt", "t/x" + G]}}), 2),
+        ("unknown tool nested path key", hook({"tool_name": "Weird", "tool_input": {
+            "edits": [{"destination": "x" + G + ".json"}]}}), 2),
+        ("unknown tool free text only", hook({"tool_name": "SomeEditor", "tool_input": {
+            "path": "a.txt", "content": "x" + G, "description": "x" + G + ".json"}}), 0),
+        ("Read of a golden", hook({"tool_name": "Read", "tool_input": {"file_path": "x" + G}}), 0),
+        ("malformed payload", raw("{not json"), 2),
+        ("non-dict payload", raw("[1]"), 2),
+    ])
+
+
+def _run_installer(home, *args):
+    env = dict(os.environ)
+    p = subprocess.run([sys.executable, INSTALL] + list(args) + ["--home", home], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", env=env)
+    return p
+
+
+def _settings(home, cmds):
+    os.makedirs(os.path.join(home, ".claude"), exist_ok=True)
+    groups = [{"matcher": "*", "hooks": [{"type": "command", "command": c} for c in cmds]}]
+    with open(os.path.join(home, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+        json.dump({"theme": "sentinel", "hooks": {"PreToolUse": groups}}, fh)
+
+
+def _commands(home):
+    with open(os.path.join(home, ".claude", "settings.json"), encoding="utf-8") as fh:
+        d = json.load(fh)
+    return [h.get("command", "") for g in d["hooks"]["PreToolUse"] for h in g.get("hooks", [])]
+
+
+def case05():
+    home = tempfile.mkdtemp(prefix="gg05-")
+    TMPS.append(home)
+    legacy = "powershell -File C:/Users/u/.claude/hooks/" + LEGACY
+    foreign = "python /opt/mine/other-hook.py"
+    _settings(home, [legacy, foreign])
+    dry = _run_installer(home, "install", "--target", "claude", "--dry-run", "--json")
+    dry_ops = json.loads(dry.stdout).get("operations", []) if dry.returncode == 0 else []
+    still = any(LEGACY in c for c in _commands(home))
+    p = _run_installer(home, "install", "--target", "claude", "--json")
+    if p.returncode != 0:
+        return False, "install exit %s: %s" % (p.returncode, (p.stdout + p.stderr)[-200:])
+    ops = json.loads(p.stdout).get("operations", [])
+    cmds = _commands(home)
+    ok = [
+        ("dry-run leaves the legacy entry", still, True),
+        ("dry-run plans the removal", any(o.get("action") == "remove-legacy-hook" for o in dry_ops), True),
+        ("legacy entry gone", any(LEGACY in c for c in cmds), False),
+        ("py guard registered once", sum(1 for c in cmds if "block-approved-writes.py" in c), 1),
+        ("foreign hook kept", foreign in cmds, True),
+        ("removal reported", any(o.get("action") == "remove-legacy-hook" for o in ops), True),
+    ]
+    return check(ok)
+
+
+def case06():
+    home = tempfile.mkdtemp(prefix="gg06-")
+    TMPS.append(home)
+    _settings(home, ["powershell -File C:/Users/u/.claude/hooks/" + LEGACY])
+    j = _run_installer(home, "doctor", "--target", "claude", "--json")
+    t = _run_installer(home, "doctor", "--target", "claude")
+    try:
+        st = json.loads(j.stdout)["targets"]["claude"]
+    except Exception as exc:
+        return False, "doctor json unreadable: %s" % exc
+    clean = tempfile.mkdtemp(prefix="gg06c-")
+    TMPS.append(clean)
+    _run_installer(clean, "install", "--target", "claude", "--json")
+    jc = _run_installer(clean, "doctor", "--target", "claude", "--json")
+    try:
+        stc = json.loads(jc.stdout)["targets"]["claude"]
+    except Exception as exc:
+        return False, "clean doctor json unreadable: %s" % exc
+    return check([
+        ("doctor json flags the legacy entry", st.get("legacy_hook_registered"), True),
+        ("doctor text names the legacy file", LEGACY in (t.stdout + t.stderr), True),
+        ("a clean install does not flag it (the key is absent)", "legacy_hook_registered" in stc, False),
+        ("a clean install stays healthy", stc.get("healthy"), True),
+    ])
+
+
+def case07():
+    def text(*parts):
+        with open(os.path.join(root, *parts), encoding="utf-8") as fh:
+            return fh.read()
+    try:
+        docs = {"hook": text("uscha-kit", "hooks", "block-approved-writes.py"),
+                "ref": text("uscha-kit", "REFERENCE.md"), "const": text("CONSTITUTION.md"),
+                "change": text("uscha-kit", "CHANGELOG-2.22.0.md"), "acc": text("ACCEPTANCE.md")}
+    except OSError:
+        return None, "repo root not available"
+    miss = []
+    if "path" not in docs["hook"].split("What it CANNOT do")[0].lower():
+        miss.append("hook docstring does not state the path rule")
+    for i in range(1, 8):
+        if "AC-GG-%02d" % i not in docs["acc"]:
+            miss.append("ACCEPTANCE lacks AC-GG-%02d" % i)
+    for name in ("ref", "const", "change"):
+        if "path" not in docs[name].lower() or "AC-GG" not in docs[name] and name == "change":
+            miss.append("%s lacks the path-not-text claim" % name)
+    if "anywhere in" in docs["ref"].lower() and "golden" in docs["ref"].lower().split("anywhere in")[1][:80]:
+        miss.append("REFERENCE still claims a golden anywhere in the arguments")
+    return not miss, "; ".join(miss) or "docs state the path rule"
+
+
+try:
+    for key, fn in (("AC-GG-01", case01), ("AC-GG-02", case02), ("AC-GG-03", case03), ("AC-GG-04", case04),
+                    ("AC-GG-05", case05), ("AC-GG-06", case06), ("AC-GG-07", case07)):
+        try:
+            res[key], why[key] = fn()
+        except Exception as exc:
+            res[key], why[key] = False, "raised %s: %s" % (type(exc).__name__, exc)
+finally:
+    for _t in TMPS:
+        shutil.rmtree(_t, ignore_errors=True)
+sidecar(kit, ".golden-guard-cases.json", res)
+bad = [k for k, v in res.items() if v is False]
+print(("OK %d cases" % len(res)) if not bad
+      else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))
+if os.environ.get("T208_VERBOSE"):
+    for k in sorted(why):
+        print(k, res[k], why[k])
+PY
+)
+case "$T208" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the golden guard reads paths, not text: enum code passes, golden paths block in every tool, legacy .ps1 retired (AC-GG-01..07): $T208";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T208";;
+esac
+}
+pj_unit T208 pj_t208
+
 # Barrier: every post-teardown unit has counted before the acceptance emitter reads $FAIL
 # and before RESULT is printed (ADR-053).
 pj_collect
@@ -33144,6 +36019,22 @@ FAMILIES = (
     # AC-UX-42 replays the guard of commit 65955cc: without git or that commit it reads None = UNMEASURED.
     (".guardlayout-cases.json", "guard-engine-layouts", "T203",              # 2.21.0
      _seq("AC-UX", 40, 43)),
+    # AC-SEC-10 compares with the 2.21.0 engine (tag v2.21.0, else commit d9d6e72) and AC-SEC-12 reads the repo root:
+    # without git, the reference or the root they read None = UNMEASURED, never a silent pass.
+    (".security-cases.json", "security-gate", "T204",                        # 2.22.0
+     _seq("AC-SEC", 1, 12)),
+    # AC-SEC-21 reads the repo root (the constitution, the ADR, the SPEC, ACCEPTANCE): None = UNMEASURED from an extracted kit.
+    (".security2-cases.json", "security-gate-review", "T205",                # 2.22.0
+     _seq("AC-SEC", 13, 21)),
+    # AC-SEC-27 reads the repo root for the docs half: None = UNMEASURED from an extracted kit.
+    (".security3-cases.json", "security-gate-review2", "T206",               # 2.22.0
+     _seq("AC-SEC", 22, 27)),
+    # AC-SEC-31 reads the repo root for the docs half: None = UNMEASURED from an extracted kit.
+    (".security4-cases.json", "security-gate-review3", "T207",               # 2.22.0
+     _seq("AC-SEC", 28, 31)),
+    # AC-GG-07 reads the repo root (REFERENCE, CONSTITUTION, the changelog, ACCEPTANCE): None = UNMEASURED from an extracted kit.
+    (".golden-guard-cases.json", "golden-guard-paths", "T208",               # 2.22.0
+     _seq("AC-GG", 1, 7)),
 )
 
 for _sidecar, _label, _tref, _ids in FAMILIES:

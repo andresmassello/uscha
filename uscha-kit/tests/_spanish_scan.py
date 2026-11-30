@@ -46,7 +46,7 @@ ALLOW_INPUT = (
 # Files that read the legacy Spanish suite lines on purpose (2.21.0): the parser names them, it does not print them.
 ALLOW_FILE = {"release.py": ("SIN MEDIR", "RESULTADO")}
 # A message a human-approved golden pins verbatim (INV-GOLDEN-01: the agent may not re-approve it).
-ALLOW_PINNED = ("falta evidencia medida de tests",)
+ALLOW_PINNED = ()
 
 
 def flag(text, extra=()):
