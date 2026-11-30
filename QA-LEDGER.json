@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-11-30T22:50:06+00:00",
+  "updated_at": "2026-11-30T23:09:38+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 89,
+  "step_counter": 90,
   "repos": {
     "uscha": {
       "type": "python",
@@ -3980,6 +3980,66 @@
             "commit": "e9db7156d61fae8f1ba6485fdabcfdd2bce7e7bf",
             "dirty": true
           }
+        },
+        {
+          "at": "2026-11-30T23:09:27+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 728,
+            "executed": 728,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+            "passed": 728,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796080167279457000,
+                "mtime": "2026-11-30T23:09:27.279457+00:00",
+                "sha256": "4d18378874a18a8e9514357ff7e174b7d543f12a796ab02553eef1a23191bbc7",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-26"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/install-uscha.py",
+                "mtime_ns": 1796079054227640600,
+                "mtime": "2026-11-30T22:50:54.227641+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-26"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 691495,
+            "test_loc": 310204,
+            "prod_files": 407,
+            "test_files": 3449
+          },
+          "origin": {
+            "commit": "95b858b49c088f90c36c846bf4dedbc57324441e",
+            "dirty": true
+          }
         }
       ],
       "iterations": [
@@ -4962,6 +5022,15 @@
       "phase": "post",
       "via": "test-run",
       "run": "TR-25"
+    },
+    {
+      "n": 90,
+      "at": "2026-11-30T23:09:33+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-26"
     }
   ],
   "escalations": [],
@@ -4969,7 +5038,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "78684bf73520b9cc1f013f0780c042c45e1b060bd40a236fca4eb1f92632433e"
+    "sha256": "5abfdc34d500605586afd71dce27daa01e2b0d74cc862b72c31aa13caa1f458d"
   },
   "readiness_history": [
     {
@@ -5695,18 +5764,24 @@
         "count": 0,
         "reports": []
       }
+    },
+    {
+      "at": "2026-11-30T23:09:36+00:00",
+      "score": 72.6,
+      "cap_applied": null,
+      "stale_discarded": {
+        "count": 0,
+        "reports": []
+      }
     }
   ],
   "measured": {
-    "at": "2026-11-27T20:50:13+00:00",
-    "score": 72.9,
+    "at": "2026-11-30T23:09:36+00:00",
+    "score": 72.6,
     "band": "IN PROGRESS",
-    "acceptance_done": 680,
-    "acceptance_total": 681,
-    "next": {
-      "id": "AC-DF-1",
-      "text": "the root `QA-LEDGER.json` was recorded after the last engine change, decided by ancestry: the commit that last touched `qa_ledger.py` is the ledger's commit or an ancestor of it = GREEN; the ledger's commit is an ancestor of the engine's (HEAD is the code commit X, the evidence lands in X+1) = UNMEASURED; diverged histories = RED; shallow clone or no git = UNMEASURED. No clock is consulted."
-    },
+    "acceptance_done": 719,
+    "acceptance_total": 719,
+    "next": null,
     "repos": {
       "uscha": {
         "phase": "pr-ready",
@@ -6564,6 +6639,38 @@
       "env_jobs": "default",
       "cores": 16,
       "output_tail": "skill tree, the manifest points at it, the installer stages the Codex layout ==\n  ok   one skill tree, manifest points at it, installer stages the Codex layout (AC-UX-30..35): OK 6 cases\n== T203 (2.21.0): the PR-gate guard finds the engine in the plugin layout and the Codex layout ==\n  ok   the PR-gate guard resolves the engine in the plugin and Codex layouts (AC-UX-40..43): OK 4 cases\n== T204 (2.22.0): the security gate runs the declared scanners, blocks on a secret in every mode and never keeps one ==\n  ok   the security gate: witnessed scans, secret blocks pr-gate, UNMEASURED never green, no secret kept (AC-SEC-01..12): OK 12 cases\n== T205 (2.22.0): the security review -- scan errors, exact stamp skips, salted fingerprints, fresh scan, listed changes, capped exceptions ==\n  ok   the security review: scan error is not clean, exact stamp skips, gitleaks flag, salted fingerprints, .uscha report dir, fresh scan in every mode, listed changes, capped exceptions, honest claims (AC-SEC-13..21): OK 9 cases\n== T206 (2.22.0): the second security review -- exact skips, hashed ledger and exceptions, carried secrets, dated exceptions ==\n  ok   the second security review: footprint names are not exempt, the ledger and exceptions are hashed, a secret outlives a rename, accepted_on is mandatory (AC-SEC-22..27): OK 6 cases\n== T207 (2.22.0): the third security review -- the excluded fields are validated by shape, the lock is exact ==\n  ok   the third security review: the excluded ledger fields and the exceptions' salt and kdf are validated by shape, a committed lock is exact (AC-SEC-28..31): OK 4 cases\n== T208 (2.22.0): the golden guard reads paths, not text -- enum code passes, golden paths block, legacy .ps1 is retired ==\n  ok   the golden guard reads paths, not text: enum code passes, golden paths block in every tool, legacy .ps1 retired (AC-GG-01..07): OK 7 cases\nACCEPTANCE: 725/728 criteria measured green · UNMEASURED: AC-DF-01 · RED: AC-06, AC-IX-14\r\n\nRESULT: 497 ok · 1 fail\n"
+    },
+    {
+      "id": "TR-26",
+      "repo": "uscha",
+      "started_at": "2026-11-30T22:51:37+00:00",
+      "ended_at": "2026-11-30T23:09:27+00:00",
+      "wall_ms": 1069990,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "95b858b49c088f90c36c846bf4dedbc57324441e",
+      "dirty": false,
+      "tree": {
+        "commit": "95b858b49c088f90c36c846bf4dedbc57324441e",
+        "src_dirty": {}
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "4d18378874a18a8e9514357ff7e174b7d543f12a796ab02553eef1a23191bbc7",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16
     }
   ]
 }

@@ -159,7 +159,7 @@ A fresh-context review of the candidate, and four owner points, fixed before the
 
 ## Evidence
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 498 checks · 0 fail; acceptance 728/728.
 
 ## The second security review (AC-SEC-22..27, smoke T206)
 

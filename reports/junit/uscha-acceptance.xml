@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="728" failures="2" errors="0" skipped="1" timestamp="2026-11-30T22:49:56.579097Z">
+<testsuite name="uscha-acceptance" tests="728" failures="0" errors="0" skipped="0" timestamp="2026-11-30T23:09:27.277950Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -11,7 +11,6 @@
   <testcase classname="uscha.acceptance" name="AC-05_doc_es_en_twins">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-06_smoke_suite_green">
-    <failure message="1 smoke check(s) failed"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FP-01_fastpath">
   </testcase>
@@ -750,7 +749,6 @@
   <testcase classname="uscha.acceptance" name="AC-IX-13_installer-extras">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-IX-14_installer-extras">
-    <failure message="T170 case failed or missing"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-IX-15_installer-extras">
   </testcase>
@@ -1457,6 +1455,5 @@
   <testcase classname="uscha.acceptance" name="AC-GG-07_golden-guard-paths">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
-    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
 </testsuite>
