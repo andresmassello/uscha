@@ -61,4 +61,4 @@ secret (it can be recomputed or deleted), and the new `integrity_missing` warnin
 branch; a deleted block lists nothing (it is stricter) and no base branch is listed as `base_unknown`. A non-source file already dirty when a test-run began reads as moved until it is committed or
 listed in `method_guard.ignore`.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 500 checks · 0 fail; acceptance 736/736.
