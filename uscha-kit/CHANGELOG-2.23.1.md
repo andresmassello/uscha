@@ -12,4 +12,4 @@ carries exactly what 2.23.0 announced (see `CHANGELOG-2.23.0.md`).
   still there, so it passed locally and failed on all six CI cells of the tag. The check now accepts the
   placeholder or the counts the ritual wrote, and still fails when the line is missing.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 500 checks · 0 fail; acceptance 736/736.

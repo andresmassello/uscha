@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-12-01T12:57:59+00:00",
+  "updated_at": "2026-12-01T13:15:49+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 96,
+  "step_counter": 98,
   "repos": {
     "uscha": {
       "type": "python",
@@ -4100,6 +4100,66 @@
             "commit": "9d5a1cd95124f328c2aabcbb1ad9fef0fbe56e93",
             "dirty": true
           }
+        },
+        {
+          "at": "2026-12-01T13:15:27+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 736,
+            "executed": 736,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+            "passed": 736,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796130927175745900,
+                "mtime": "2026-12-01T13:15:27.175746+00:00",
+                "sha256": "378fd388a5d3be800e15f0b7fe8c064e6332649a22c9e1b69d545d02abb340f1",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-28"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": ".claude/worktrees/agent-a98bd7071e7e10e4f/uscha-kit/tests/private-names-hash.py",
+                "mtime_ns": 1796130464317120600,
+                "mtime": "2026-12-01T13:07:44.317121+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-28"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 836724,
+            "test_loc": 419682,
+            "prod_files": 513,
+            "test_files": 4505
+          },
+          "origin": {
+            "commit": "eafeb43698e372ca8475f644b03c52736f503884",
+            "dirty": true
+          }
         }
       ],
       "iterations": [
@@ -5135,6 +5195,22 @@
       "kind": "drift-ignored",
       "id": null,
       "repo": null
+    },
+    {
+      "n": 97,
+      "at": "2026-12-01T12:58:10+00:00",
+      "kind": "method-exit-confirmed",
+      "id": "ME-1",
+      "repo": null
+    },
+    {
+      "n": 98,
+      "at": "2026-12-01T13:15:41+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-28"
     }
   ],
   "escalations": [],
@@ -5142,7 +5218,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "27d5fed439a4a68fe0623b9add6bafa8e63928fd2053489ab5348ee3381a6722"
+    "sha256": "e278ba701a42468fdb749edffa8cce704213b17ca948db9da450ac74f73f500e"
   },
   "readiness_history": [
     {
@@ -5886,10 +5962,19 @@
         "count": 0,
         "reports": []
       }
+    },
+    {
+      "at": "2026-12-01T13:15:46+00:00",
+      "score": 71.9,
+      "cap_applied": null,
+      "stale_discarded": {
+        "count": 0,
+        "reports": []
+      }
     }
   ],
   "measured": {
-    "at": "2026-12-01T12:04:52+00:00",
+    "at": "2026-12-01T13:15:46+00:00",
     "score": 71.9,
     "band": "IN PROGRESS",
     "acceptance_done": 727,
@@ -6819,6 +6904,38 @@
       ],
       "env_jobs": "default",
       "cores": 16
+    },
+    {
+      "id": "TR-28",
+      "repo": "uscha",
+      "started_at": "2026-12-01T12:58:07+00:00",
+      "ended_at": "2026-12-01T13:15:27+00:00",
+      "wall_ms": 1039375,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "eafeb43698e372ca8475f644b03c52736f503884",
+      "dirty": false,
+      "tree": {
+        "commit": "eafeb43698e372ca8475f644b03c52736f503884",
+        "src_dirty": {}
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "378fd388a5d3be800e15f0b7fe8c064e6332649a22c9e1b69d545d02abb340f1",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16
     }
   ],
   "events": [
@@ -6851,8 +6968,8 @@
       "origin": "agent",
       "requested_at": "2026-12-01T12:57:23+00:00",
       "ttl_h": 8,
-      "confirmed_by": null,
-      "confirmed_at": null
+      "confirmed_by": "Andres",
+      "confirmed_at": "2026-12-01T12:58:10+00:00"
     }
   ]
 }
