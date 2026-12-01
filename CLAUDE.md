@@ -99,6 +99,9 @@ itself.
 
 ## Running the suite fast (2.8.0, ADR-053; parallel by default since 2.9.0, ADR-054)
 
+- The suite is a shell skeleton (about 5,200 lines) plus `uscha-kit/tests/blocks/*.py`, one file per Python block (2.24.0;
+  see the first bullet under Known gotchas). Read a block there; to scan the suite's text as a whole use
+  `_harness.inflated_suite(kit)`, not the raw `.sh`.
 - `bash uscha-kit/tests/smoke-engine.sh` runs the self-contained blocks as `min(cores, 8)`
   background units (`uscha-kit/tests/_jobs.sh`): the three bench-cache passes overlap the serial
   prefix, and T128–T162 and T163–T172 run as units whose output is replayed in the original order
@@ -128,6 +131,17 @@ itself.
 
 ## Known gotchas
 
+- **A suite block's Python goes in `uscha-kit/tests/blocks/<id>_<n>.py`, never in a heredoc.** The shell
+  reads it with `< "$KIT/tests/blocks/t210_1.py"` in the place of the old `<<'PY'` (same stdin, argv,
+  environment, cwd and capture: the interpreter still reads the program from stdin, so `sys.argv[0]` is
+  `-` and `__file__` is undefined, as before). `python tools/extract-heredocs.py --check` (smoke T210,
+  AC-SM-30) is red over an inline quoted Python heredoc; running it without `--check` extracts it. A block
+  that scans the suite's own text uses `_harness.inflated_suite(kit)`, which puts the blocks back. What
+  the move retires: every trap in the next bullet that is about Python text INSIDE a heredoc (a quote in a
+  character class, a backtick in a comment, a literal `${`, a body line starting with the delimiter word)
+  cannot happen in an extracted block -- the shell never parses it. What stays: the shell skeleton and the
+  few heredocs the tool skips (unquoted ones, `cat > file <<'EOF'` fixtures) are still bash 3.2 text,
+  `bash -n` still applies, and the macOS cell is still the instrument for them.
 - **The smoke suite must parse under bash 3.2** — the one macOS still ships (2007, GPLv3).
   Inside a `VAR=$(... <<'PY' ... PY )` block, a **literal `'` or `"` in a Python character
   class** (e.g. `['"]`) makes bash 3.2 hunt for a matching quote to the end of the file and die

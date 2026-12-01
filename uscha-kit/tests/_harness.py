@@ -28,11 +28,15 @@ would be changing what those blocks measure. Deleting duplication is not the sam
 semantics.
 """
 
+import atexit
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -362,3 +366,42 @@ def run_q_prof(d, *argv, eng, env, prof=None):
 def read_ledger(d):
     with io.open(os.path.join(d, 'QA-LEDGER.json'), encoding='utf-8') as fh:
         return json.load(fh)
+
+
+# --- the suite's own text, with its blocks put back (tools/extract-heredocs.py) -----------------
+# The Python programs of smoke-engine.sh live in tests/blocks/*.py and the shell reads them with
+# `< "$KIT/tests/blocks/<stem>.py"`. A few blocks scan the suite's SOURCE (AC-AU-01, AC-PJ-03..07,
+# AC-PD-06/09, AC-UX-10..12): they must keep reading the text they always read, so they ask for
+# the INFLATED suite -- every marker put back as `<<'PY'` + the block + `PY`, line for line.
+_INFLATED = {}
+_MARK = re.compile(r'< "\$KIT/tests/blocks/([A-Za-z0-9_]+)\.py"')
+
+
+def inflated_suite(kit):
+    """Path of a temp copy of smoke-engine.sh with every extracted block inlined again."""
+    if kit in _INFLATED:
+        return _INFLATED[kit]
+    tests = os.path.join(kit, 'tests')
+    with io.open(os.path.join(tests, 'smoke-engine.sh'), encoding='utf-8', newline='') as fh:
+        text = fh.read()
+    out = []
+    for ln in text.split('\n'):
+        m = _MARK.search(ln)
+        if not m:
+            out.append(ln)
+            continue
+        stem = m.group(1)
+        delim = stem.split('__', 1)[1] if '__' in stem else 'PY'
+        with io.open(os.path.join(tests, 'blocks', stem + '.py'), encoding='utf-8',
+                     newline='') as bf:
+            body = bf.read()
+        out.append(ln[:m.start()] + "<<'%s'" % delim + ln[m.end():])
+        out.extend(body[:-1].split('\n'))
+        out.append(delim)
+    d = tempfile.mkdtemp(prefix='uscha-suite-')
+    atexit.register(shutil.rmtree, d, True)
+    path = os.path.join(d, 'smoke-engine.sh')
+    with io.open(path, 'w', encoding='utf-8', newline='') as fh:
+        fh.write('\n'.join(out))
+    _INFLATED[kit] = path
+    return path

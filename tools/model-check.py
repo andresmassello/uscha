@@ -37,8 +37,18 @@ def main(argv=None):
     pr.add_argument("--timeout", type=int, default=120)
     pr.add_argument("--limit", type=int, default=60)
     a = p.parse_args(argv)
+    # the suite's Python lives in uscha-kit/tests/blocks/ (tools/extract-heredocs.py): the ids it measures are
+    # read from the suite WITH its blocks put back (the same inflated copy the suite's own
+    # static scans use), not from the shell skeleton alone
+    suite = SUITE
+    kit = os.path.join(a.root, "uscha-kit")
+    if os.path.isfile(os.path.join(kit, "tests", "_harness.py")) \
+            and os.path.isfile(os.path.join(a.root, SUITE)):
+        sys.path.insert(0, os.path.join(kit, "tests"))
+        import _harness
+        suite = _harness.inflated_suite(kit)
     cmd = [sys.executable, ENGINE, "model-check", "--root", a.root, "--from-adr", FROM_ADR,
-           "--suite", SUITE, "--strict-names", "--suite-pattern", SUITE_PATTERN]
+           "--suite", suite, "--strict-names", "--suite-pattern", SUITE_PATTERN]
     if a.cmd == "run":
         cmd += ["--run", "--no-record", "--tier", a.tier, "--java", a.java,
                 "--timeout", str(a.timeout), "--limit", str(a.limit)]
