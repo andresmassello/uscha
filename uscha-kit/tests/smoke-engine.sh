@@ -36164,8 +36164,9 @@ def case12():
             miss.append("uscha-status skill does not mention %s" % word)
     if "stop-method-guard" not in docs["hooks"]:
         miss.append("hooks.json does not register the Stop hook")
-    if "__SUITE__" not in docs["change"]:
-        miss.append("CHANGELOG-2.23.0 lost the suite placeholder line")
+    # the ritual fills the placeholder in X+1 (the tagged commit): either form is the suite line
+    if not re.search(r"^Suite: (__SUITE__|\d+) checks", docs["change"], re.M):
+        miss.append("CHANGELOG-2.23.0 lost its suite line (placeholder or the counts the ritual wrote)")
     home = tmp("c12-home")
     subprocess.run([sys.executable, INSTALL, "install", "--target", "claude", "--home", home], capture_output=True,
                    text=True, encoding="utf-8", errors="replace")
