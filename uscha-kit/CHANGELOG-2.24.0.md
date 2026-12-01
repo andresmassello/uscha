@@ -17,4 +17,4 @@ The suite shrinks from 37,386 to about 5,200 lines of shell skeleton.
   must find the quoted `res["AC-..."]` literals) read that copy, so they keep measuring what they always measured.
 - **`CLAUDE.md`** says where a suite block's Python goes and which traps the move retires.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 501 checks · 0 fail; acceptance 737/737.

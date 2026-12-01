@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="736" failures="0" errors="0" skipped="0" timestamp="2026-12-01T13:15:27.175361Z">
+<testsuite name="uscha-acceptance" tests="737" failures="0" errors="0" skipped="0" timestamp="2026-12-01T13:37:29.094312Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1469,6 +1469,8 @@
   <testcase classname="uscha.acceptance" name="AC-MG-19_method-guard-review">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-20_method-guard-review">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-30_suite-python-in-blocks">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
   </testcase>

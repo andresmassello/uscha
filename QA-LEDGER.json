@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-12-01T13:15:49+00:00",
+  "updated_at": "2026-12-01T13:37:39+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 98,
+  "step_counter": 99,
   "repos": {
     "uscha": {
       "type": "python",
@@ -4160,6 +4160,66 @@
             "commit": "eafeb43698e372ca8475f644b03c52736f503884",
             "dirty": true
           }
+        },
+        {
+          "at": "2026-12-01T13:37:29+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 737,
+            "executed": 737,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0,
+            "passed": 737,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796132249094039000,
+                "mtime": "2026-12-01T13:37:29.094039+00:00",
+                "sha256": "6d83e73054c328b18d49ad3b9c8975bc39c65f7901aee97ec670b9bc0b287153",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-29"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/tests/blocks/acceptance__PYACC.py",
+                "mtime_ns": 1796131026483543200,
+                "mtime": "2026-12-01T13:17:06.483543+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-29"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 836930,
+            "test_loc": 448816,
+            "prod_files": 514,
+            "test_files": 4631
+          },
+          "origin": {
+            "commit": "f4ff93be6862d71be66202d4f2f7cf71f19fac22",
+            "dirty": true
+          }
         }
       ],
       "iterations": [
@@ -5211,6 +5271,15 @@
       "phase": "post",
       "via": "test-run",
       "run": "TR-28"
+    },
+    {
+      "n": 99,
+      "at": "2026-12-01T13:37:35+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-29"
     }
   ],
   "escalations": [],
@@ -5218,7 +5287,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "e278ba701a42468fdb749edffa8cce704213b17ca948db9da450ac74f73f500e"
+    "sha256": "0633e81513cfd4567e6abb1b02728235f775e417e0060f94db28b6908ebc7574"
   },
   "readiness_history": [
     {
@@ -5971,14 +6040,23 @@
         "count": 0,
         "reports": []
       }
+    },
+    {
+      "at": "2026-12-01T13:37:38+00:00",
+      "score": 71.9,
+      "cap_applied": null,
+      "stale_discarded": {
+        "count": 0,
+        "reports": []
+      }
     }
   ],
   "measured": {
-    "at": "2026-12-01T13:15:46+00:00",
+    "at": "2026-12-01T13:37:38+00:00",
     "score": 71.9,
     "band": "IN PROGRESS",
-    "acceptance_done": 727,
-    "acceptance_total": 739,
+    "acceptance_done": 728,
+    "acceptance_total": 740,
     "next": {
       "id": "AC-MG-1",
       "text": "code changed after the last witnessed `test-run` is blocking drift (any tracked file, or untracked and"
@@ -6928,6 +7006,38 @@
           "path": "reports/junit/uscha-acceptance.xml",
           "kind": "junit",
           "sha256": "378fd388a5d3be800e15f0b7fe8c064e6332649a22c9e1b69d545d02abb340f1",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16
+    },
+    {
+      "id": "TR-29",
+      "repo": "uscha",
+      "started_at": "2026-12-01T13:20:54+00:00",
+      "ended_at": "2026-12-01T13:37:29+00:00",
+      "wall_ms": 994769,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "f4ff93be6862d71be66202d4f2f7cf71f19fac22",
+      "dirty": false,
+      "tree": {
+        "commit": "f4ff93be6862d71be66202d4f2f7cf71f19fac22",
+        "src_dirty": {}
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "6d83e73054c328b18d49ad3b9c8975bc39c65f7901aee97ec670b9bc0b287153",
           "sha256_eol": "lf"
         }
       ],
