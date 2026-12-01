@@ -59,7 +59,7 @@ that surface the warning cannot come from the skill itself. The `doctor` seam is
 that still works there — it runs from any kit checkout and reads the installs from outside.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.22.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.23.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
@@ -99,8 +99,9 @@ only the method documents, never code, comments or commits. Engine output and ev
 ## Contract
 
 - **Read-only over persisted facts.** Never run `readiness`, tests, or gates;
-  the one engine read allowed is `profile --last --json` (ADR-067), which reads a local log
-  (`.uscha/profile.jsonl`) and nothing else: it is not a test, a gate or `readiness`.
+  the one engine read allowed for the profiler line is `profile --last --json` (ADR-067), which reads a local log
+  (`.uscha/profile.jsonl`) and nothing else: it is not a test, a gate or `readiness`. The one engine read allowed for the
+  method line is `drift --json` (ADR-069, 2.23.0): a pure read that launches git and runs no test and no scanner.
   The numbers come from what the loop already recorded; if nothing was recorded, SAY SO
   — never measure on the fly, never invent.
 - **Source, in order:**
@@ -163,6 +164,17 @@ declared (`mode: "final"`) and the latest run does not match the current HEAD, a
 **Roundtrip (ADR-009 slice 2):** if the ledger carries a `roundtrip` run, add ONE line:
 `roundtrip: N/M promoted traceable by uscha-spec id (advisory)`. Absent key → no line —
 silence is honest when the loop was never measured.
+
+**Method guard (ADR-069):** run `python <kit>/.claude/skills/uscha-devloop/qa_ledger.py drift --json` (read-only) and
+add ONE line, only when there is something to say: `method: OFF-METHOD -- <reason> (requested by <who>, until <expires_at>)`
+when `exit` is not null (say `NOT confirmed: it suspends nothing` when `exit.confirmed_by` is null), else
+`method: N blocking drift -- <ids>` when `blocking` is not empty, else `method: N advisory` when only advice remains. Add
+`drift_ignored` / `guard_error` with their dates while `drift_ignored` lists them (they stay until the repo is sealed), and
+`mode lowered on this branch` when `mode_lowered` is set, the `mode_notice` and `config_notice` texts when set (a mode that is not
+`block`; a non-empty `ignore` or non-default `exit_ttl_h`), each `config_changed.lines` entry (a key of the `method_guard` block that differs from the base branch) and the
+`integrity_note` text when `integrity_missing` is true (a ledger with method exits and no checksum). On a surface with no blocking Stop hook this line is how the
+drift reaches the operator: it never blocks, and it prints nothing when the engine reports no drift and no exit. When the
+command fails, the line is `method: drift UNMEASURED (<reason>)` -- never an invented number.
 
 **Profile (ADR-067):** run `python <kit>/.claude/skills/uscha-devloop/qa_ledger.py profile --last --json`
 (read-only: it reads `.uscha/profile.jsonl` and nothing else) and add ONE line for the latest feature

@@ -28,6 +28,7 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [The smoke run as measured evidence — `smoke-ingest` (ADR-047)](REFERENCE.md#the-smoke-run-as-measured-evidence--smoke-ingest-adr-047)
 - [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
 - [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
+- [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -878,3 +879,113 @@ base branch, no license, container or IaC scanning); the suite proves the engine
 upstream reports and stub scanners, not with the real gitleaks or osv-scanner run end to end. A SARIF declared as a
 secret scanner treats every result as a secret. One exception covers the same secret value in the same file at any
 line (the fingerprint has no line). `guard-pr-gate.py` gates ready-for-review PRs, so a draft PR is not gated.
+
+
+## Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?
+
+In a field session an agent shipped three behavior changes with tests and a review but no acceptance criterion, no
+seal and no marker, and said so only when asked where the method was. Nothing measured the exit. Since 2.23.0 the
+engine measures the drift, a Claude Code `Stop` hook stops a turn from ending over it, and leaving the method is a
+recorded act a human confirms. Criteria AC-MG-01..20 (smoke T209 and T211); the design is model-checked
+(`docs/method-guard/models/`, repo rule 12).
+
+```json
+"method_guard": {"mode": "block", "exit_ttl_h": 8, "ignore": ["gen/**"]}
+```
+
+`mode` is `block` (the default: a project with drift is blocked on its first turn after the upgrade), `advisory` or
+`off` (`off` measures nothing). The LIVE `uscha.config.json` block wins over the ledger's frozen copy; an invalid block
+makes the method-guard commands (and so the Stop hook) fail, naming it, and nothing else. The block is itself
+guarded, because every key of it is a way out of the method (an `ignore` of `**` silences signal 1 with no other trace):
+a key that differs from the base branch's (the config at the merge-base) is listed as `config_changed` in `drift
+--json`, and as `method_guard.<key> changed on this branch: <from> -> <to>` lines in `readiness` (text and JSON),
+`drift`, `pr-gate` and the PR guard's message; a lowered `mode` also keeps its own `mode_lowered` record (present in
+`drift --json` in every mode, `null` when nothing was lowered). A mode that is not `block` is shown wherever the base
+stands (`mode_notice`: `method_guard.mode is advisory (the default is block): ...`), so a lowering committed straight
+onto the base branch, where no comparison sees it, is still on screen. The comparison reads git (about three more
+launches, only when a block exists). Two cases it does not list as a change, named: a branch that DELETES the block (the
+defaults are stricter, so there is nothing to see) and no base branch resolving at all, where a block that carries
+`ignore` or `exit_ttl_h` is listed as `base_unknown` instead of compared (the ADR-068 precedent). A base-independent
+notice covers the rest, like `mode_notice`: whenever `ignore` is non-empty or `exit_ttl_h` is not the default, `config_notice`
+names the effective values in `readiness`, `drift --json`, `pr-gate` and the PR guard's message, so an `ignore` committed
+straight onto the base branch is still on screen and a reader always sees what the guard is not watching (it is shown on
+every read while it holds, as `mode_notice` is, not only once).
+
+**`drift [--json]` is the read** (a pure reader: it runs no test and no scanner, and writes nothing). Five signals; 1
+and 2 block the end of a turn, 3 to 5 advise:
+
+| # | Signal | Verdict |
+|---|---|---|
+| 1 | Code changed after the last witnessed `test-run` (a PASSED or FAILED run with a tree stamp) | blocks |
+| 2 | A commit after the last recorded review that changed what the review looked at, or reviewable commits on the branch and no review recorded | blocks |
+| 3 | Code on the branch while `ACCEPTANCE.md` did not change, or changed test files with no `acNN` tag | advises |
+| 4 | An `origin: agent` decision no human confirmed (ADR-044) | advises |
+| 5 | Five commits on the branch (a constant) and the repo is not SEALED | advises |
+
+*Code* (signal 1) is a tracked file, or an untracked one that git does not ignore, whose content differs from the run's
+stamp: so a commit of exactly the tested tree is not a change. It excludes Markdown, `uscha.config.json`, the
+ledger's own files, the run's `.uscha` state, the reports the run itself wrote and the `method_guard.ignore` globs (whose
+changes are traced, above). It does NOT use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
+`generated`, `testdata` or `coverage` counts when git tracks it or does not ignore it; a directory a repo does not want
+counted is git-ignored or listed in `method_guard.ignore`. With
+no witnessed run the baseline is the merge-base with the base branch (`origin/HEAD`, `origin/main`, `main`,
+`origin/master`, `master`; HEAD when none resolves). Limits, named: a non-source file that was already dirty when the
+run began has no recorded content, so it reads as moved until it is committed or listed in `method_guard.ignore`; a
+baseline commit that is gone (rebased away and collected) makes the signal block, naming it. Signal 2 asks whether the
+review's content stamp moved (`_review_moved`, as `phase` does), so a docs-only commit leaves a review current.
+
+**Signal 1's quiet spots that stay limits**, named: a git-ignored path after an honest `test-run` (git does not list
+it, so a change there is not seen); `.git/info/exclude` and `git update-index --skip-worktree` (the same, per clone,
+invisible to a reviewer); and code under `docs/adr/` (excluded as a method artifact).
+
+**The exit.** `method-exit --reason "..." --requested-by agent` records `ME-n` with `origin: agent`; it suspends
+nothing until a human runs `method-exit --confirm ME-n --by NAME` in their own terminal. A request by any other name
+(`--requested-by Ana`) is a human's and is in force at once, with no separate confirm. Both are HUMAN acts the agent
+cannot run: `guard-pr-gate.py` (PreToolUse; it carries this guard because it is the same event and tokenizer, and a
+second hook would run on every tool call) blocks a shell command naming the engine, `method-exit` and `--confirm` or a
+`--requested-by` that is not exactly `agent` (prefixes, `=` forms, quoted and `bash -c` commands, a variable value),
+before it looks for a ledger; and the engine refuses the same acts in a known agent shell (`CLAUDECODE`), like
+`confirm-deferral`. The hook also blocks a command that runs the engine's `method-exit` while removing that marker
+(`env -u`, `env -i`, `env --unset`, `unset`, an assignment of `CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT`) or while the shell
+assembles anything after the verb (and a verb the shell builds, `$M` or `${M:-method}-exit`, is read as `method-exit`
+intent: in a segment that runs the engine, any later token holding a dollar sign or a backtick is scanned for the
+human-act flags, counts for marker removal, and is refused when it comes with another built token; a lone `$VAR` in
+another engine verb passes; marker removal is read past an option argument, `env -C DIR -u CLAUDECODE`, and in
+PowerShell, `$env:CLAUDECODE=` and `Remove-Item Env:CLAUDECODE`) -- also anything the shell
+assembles (a token holding a dollar sign or a backtick: `--${X}confirm`, `${X}irm`, `$ARGS`,
+`$(echo --confirm)`; unquoted it can word-split into flags and a quoted one cannot be told from it, so a reason that
+holds a dollar sign is refused too: write it without one). A human whose terminal inherits `CLAUDECODE` from Claude Code is refused like the agent:
+confirm from a terminal that was not started from Claude Code. An exit expires `exit_ttl_h` hours (default 8) after the REQUEST, not after the confirmation, and an
+expired request cannot be confirmed; an unreadable `requested_at` reads as expired. `method-resume` ends the open exit
+and lists the drift accumulated while it was in force. **An exit suspends only the turn-close block**: `pr-gate` and
+`check-terminado` ask for exactly what they ask without it, and `OFF-METHOD: <reason> (requested by X, since T, expires
+E; confirmed by Y)` shows in `readiness` (text and JSON), `drift`, `pr-gate` (a `method_guard` key present only when
+there is something to show) and the PR guard's message.
+
+**The `Stop` hook** (`hooks/stop-method-guard.py`, Claude Code only): with blocking drift, `mode: block` and no
+confirmed unexpired exit, the first attempt to end the turn is blocked (exit 2, stderr names what is missing and the
+ways out); the second passes and the engine records `drift_ignored` (`drift-record`; the hook never writes the ledger),
+shown by `readiness` and `drift` until the repo is SEALED (`check-terminado` reads SEALED). The payload assumption: Claude
+Code sends `stop_hook_active` true when it is already continuing because a Stop hook blocked it; that flag is the
+"second attempt", and it is also true after another plugin's Stop hook forced a continuation, which errs toward letting
+the agent through with a trace. No ledger up the cwd allows. An engine that is missing, fails or prints no verdict blocks
+once naming the error, then passes recording `guard_error`; a payload that cannot be read passes with a note (it
+cannot tell a first attempt from a second, and must not trap the agent). Cost: the read launches git only (a count the
+suite bounds, AC-MG-10: the read is bounded by what it launches, not by a clock: a git-launch ceiling (16; 12 observed without a `method_guard` block and 15 with one) and a generous in-process wall net (3000 ms). Observed on Windows: about 0.3 s in-process, about 0.5 s for the `drift` process and 0.55 s for the Stop hook on a quiet box, about 0.8 s end to end as the owner saw it), and the hook runs once per turn.
+
+**Where it does not apply.** Codex, pi and the other targets have no blocking hook: `doctor` reports `method_guard:
+advisory` there (JSON key present only when advisory, so a healthy Claude target's shape is unchanged) and the drift is
+shown in `uscha-status` and the breadcrumb. Like the other guards it reads text and the tree, and it is best effort:
+a copied engine (a file the reader does not recognize as the engine), `python -c` or `node -e` that execs it, `xargs` or
+`find -exec` building the command line, a script file that holds the call, an alias, or an indirect call gets through,
+leaving the trace the exit always leaves in the ledger (a request, a confirmation, an event). A hand edit of the ledger
+is another case, and it does NOT leave that trace: see the checksum paragraph below.
+
+**What the ledger's integrity checksum does and does not do.** The engine stamps a sha256 of the ledger on every write
+and refuses to load one that does not match, which catches an accidental edit or a half-written file. It is not a secret:
+anyone who edits the ledger can recompute it, or delete the `integrity` key (a ledger without one loads, for the ledgers
+older than 1.13.0). So a forged `method_exits` confirmation is not stopped by the checksum. What 2.23.0 adds is
+visibility for the deletion: a ledger that carries `method_exits` or drift events and no `integrity` key shows an
+`integrity_missing` warning (`readiness` text and JSON, `drift --json`, `pr-gate`, the PR guard's message). The warning
+lasts until the next engine write re-stamps the file; a recomputed checksum is invisible, and `git log -p` of the ledger
+is the audit. INV-METHOD-01 in the constitution is this claim.

@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.22.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.23.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -20,7 +20,8 @@ uscha-kit/
 ├─ uscha.config.json            # config: repos, thresholds, commands
 ├─ hooks/
 │  ├─ block-approved-writes.py     # PreToolUse: best-effort block on writing a golden, judged on file paths (Claude only)
-│  └─ guard-pr-gate.py             # PreToolUse: a PR stays a DRAFT while the gate is red (Claude only)
+│  ├─ guard-pr-gate.py             # PreToolUse: a PR stays a DRAFT while the gate is red; the agent cannot confirm its own method exit (Claude only)
+│  └─ stop-method-guard.py         # Stop: a turn cannot end over blocking drift from the method (Claude only, ADR-069)
 ├─ templates/
 │  ├─ CLAUDE.md                    # permanent repo protocol
 │  ├─ CONSTITUTION.md              # inviolable invariants (fill in the domain)
@@ -66,6 +67,7 @@ what only advises — live in **[`REFERENCE.md`](REFERENCE.md)** (shipped in the
 - [The smoke run as measured evidence — `smoke-ingest` (ADR-047)](REFERENCE.md#the-smoke-run-as-measured-evidence--smoke-ingest-adr-047)
 - [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
 - [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
+- [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
 
 ## End-to-end flow
 
@@ -585,7 +587,15 @@ python3 $QL simplicity-check --diff changes.diff --json        # consumed by usc
 
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (70 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (74 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+
+**Method guard (2.23.0, ADR-069).** `drift` measures five signals against the ledger (code after the last witnessed
+`test-run` and a commit after the last review block; three more advise); on Claude Code the `Stop` hook stops the first
+attempt to end a turn over blocking drift and records `drift_ignored` on the second; `method-exit` / `method-resume` record
+leaving and returning to the method (a human confirms an exit the agent asks for; it suspends only that block, never
+`pr-gate` or `check-terminado`); `method_guard.mode` is `block`, `advisory` or `off`, and a change to any key of the
+`method_guard` block against the base branch is listed for the reviewer. See
+[Method guard](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so).
 
 `gate-check --repo R` SCOPES the diff to `repos[R].path` (2.2.0): in a monorepo one `git diff`
 carries every repo's hunks, and a sibling's findings are neither this repo's report nor this

@@ -37,7 +37,11 @@ HOOK_NAME = "block-approved-writes.py"
 # ADR-058 (2.12.0): the second PreToolUse guard -- a pull request stays a DRAFT while the uscha
 # gate is red. Installed, registered, reported (`pr_guard`) and removed exactly like HOOK_NAME.
 PR_HOOK_NAME = "guard-pr-gate.py"
-HOOK_NAMES = (HOOK_NAME, PR_HOOK_NAME)
+# ADR-069 (2.23.0): the method guard's turn-close hook, registered under the `Stop` event (the other two are
+# PreToolUse). The PreToolUse guard that keeps the agent from confirming its own exit lives in PR_HOOK_NAME.
+STOP_HOOK_NAME = "stop-method-guard.py"
+HOOK_NAMES = (HOOK_NAME, PR_HOOK_NAME, STOP_HOOK_NAME)
+HOOK_EVENTS = {HOOK_NAME: "PreToolUse", PR_HOOK_NAME: "PreToolUse", STOP_HOOK_NAME: "Stop"}
 # The July PowerShell form of the INV-GOLDEN-01 hook (removed from the kit in 1.50.2). A machine that
 # installed it and then the .py registers BOTH, so every tool call runs two guards. Install retires the
 # registration, doctor warns while one is left.
@@ -259,12 +263,24 @@ def hook_shell_argv(command):
     return ["/bin/sh" if Path("/bin/sh").is_file() else "sh", "-c", command]
 
 
-def registered_commands(settings, name=HOOK_NAME):
+def _event_groups(settings, name):
+    """The hook groups of the event `name` is registered under (PreToolUse for the two guards, Stop for the turn-close
+    hook), and whether a group must carry the "*" matcher (a Stop group has none)."""
+    event = HOOK_EVENTS.get(name, "PreToolUse")
     hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
-    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
+    groups = hooks.get(event, []) if isinstance(hooks, dict) else []
+    return (groups if isinstance(groups, list) else []), event == "PreToolUse"
+
+
+def _group_ok(group, need_star):
+    return isinstance(group, dict) and (not need_star or group.get("matcher") == "*")
+
+
+def registered_commands(settings, name=HOOK_NAME):
+    groups, need_star = _event_groups(settings, name)
     found = []
-    for group in groups if isinstance(groups, list) else []:
-        items = group.get("hooks", []) if isinstance(group, dict) and group.get("matcher") == "*" else []
+    for group in groups:
+        items = group.get("hooks", []) if _group_ok(group, need_star) else []
         for item in items if isinstance(items, list) else []:
             cmd = item.get("command") if isinstance(item, dict) and item.get("type") == "command" else None
             if isinstance(cmd, str) and ("/" + name in cmd or "\\" + name in cmd):
@@ -292,8 +308,13 @@ def hook_runs(settings, name, cwd):
     commands = registered_commands(settings, name)
     if not commands:
         return False, "not registered"
-    payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read",
-                          "tool_input": {"file_path": str(Path(cwd) / "uscha-doctor-probe.txt")}})
+    if HOOK_EVENTS.get(name) == "Stop":
+        # the Stop hook only proves it runs: the probe key makes it exit 0 before it looks for a ledger
+        payload = json.dumps({"hook_event_name": "Stop", "stop_hook_active": False, "uscha_doctor_probe": True,
+                              "cwd": str(cwd)})
+    else:
+        payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read",
+                              "tool_input": {"file_path": str(Path(cwd) / "uscha-doctor-probe.txt")}})
     for command in commands:
         argv = hook_shell_argv(command)
         if argv is None:
@@ -323,12 +344,11 @@ def hook_registered(settings, command, name=HOOK_NAME):
     anchored = ("/" + name, "\\" + name)
     def _is_ours(cmd):
         return isinstance(cmd, str) and (any(a in cmd for a in anchored) or cmd == command)
-    hooks = settings.get("hooks", {}) if isinstance(settings, dict) else {}
-    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
-    return any(isinstance(group, dict) and group.get("matcher") == "*"
+    groups, need_star = _event_groups(settings, name)
+    return any(_group_ok(group, need_star)
                and any(isinstance(item, dict) and item.get("type") == "command" and _is_ours(item.get("command"))
                        for item in group.get("hooks", []) if isinstance(group.get("hooks", []), list))
-               for group in groups if isinstance(groups, list))
+               for group in groups)
 
 
 def prepared_settings(path, commands):
@@ -338,17 +358,18 @@ def prepared_settings(path, commands):
     hooks_data = data.get("hooks", {})
     if not isinstance(hooks_data, dict):
         raise InstallError("[install-uscha] Claude settings hooks must be an object: %s" % path)
-    groups_data = hooks_data.get("PreToolUse", [])
-    if not isinstance(groups_data, list):
-        raise InstallError("[install-uscha] Claude PreToolUse hooks must be an array: %s" % path)
-    for group in groups_data:
-        if not isinstance(group, dict):
-            raise InstallError("[install-uscha] Claude PreToolUse group must be an object: %s" % path)
-        items = group.get("hooks", [])
-        if not isinstance(items, list):
-            raise InstallError("[install-uscha] Claude PreToolUse group hooks must be an array: %s" % path)
-        if not all(isinstance(item, dict) for item in items):
-            raise InstallError("[install-uscha] Claude PreToolUse hook item must be an object: %s" % path)
+    for event in ("PreToolUse", "Stop"):
+        groups_data = hooks_data.get(event, [])
+        if not isinstance(groups_data, list):
+            raise InstallError("[install-uscha] Claude %s hooks must be an array: %s" % (event, path))
+        for group in groups_data:
+            if not isinstance(group, dict):
+                raise InstallError("[install-uscha] Claude %s group must be an object: %s" % (event, path))
+            items = group.get("hooks", [])
+            if not isinstance(items, list):
+                raise InstallError("[install-uscha] Claude %s group hooks must be an array: %s" % (event, path))
+            if not all(isinstance(item, dict) for item in items):
+                raise InstallError("[install-uscha] Claude %s hook item must be an object: %s" % (event, path))
     result = dict(data)
     hooks = dict(hooks_data)
     # N-1 (kit 1.50.2): prune ANY prior uscha hook entry -- matched by the hook script's
@@ -362,16 +383,28 @@ def prepared_settings(path, commands):
         # The script basename is specific enough that a foreign hook won't contain it.
         c = str(item.get("command", "")).replace("\\", "/") if isinstance(item, dict) else ""
         return any(name in c for name in HOOK_NAMES) or LEGACY_HOOK_NAME in c
-    groups = []
-    for group in groups_data:
-        kept = [it for it in group.get("hooks", []) if not _ours(it)]
-        if kept:                          # keep foreign hooks; drop a group that was ONLY ours
-            g = dict(group)
-            g["hooks"] = kept
-            groups.append(g)
-    for command in ([commands] if isinstance(commands, str) else commands):
-        groups.append({"matcher": "*", "hooks": [{"type": "command", "command": command}]})
-    hooks["PreToolUse"] = groups
+    wanted = [commands] if isinstance(commands, str) else list(commands)
+    for event in ("PreToolUse", "Stop"):
+        groups = []
+        for group in hooks_data.get(event, []):
+            kept = [it for it in group.get("hooks", []) if not _ours(it)]
+            if kept:                      # keep foreign hooks; drop a group that was ONLY ours
+                g = dict(group)
+                g["hooks"] = kept
+                groups.append(g)
+        for command in wanted:
+            norm = command.replace("\\", "/")
+            owner = next((HOOK_EVENTS[n] for n in HOOK_NAMES if n in norm), "PreToolUse")
+            if owner != event:
+                continue
+            group = {"hooks": [{"type": "command", "command": command}]}
+            if event == "PreToolUse":
+                group = {"matcher": "*", "hooks": group["hooks"]}
+            groups.append(group)
+        if groups or event == "PreToolUse":
+            hooks[event] = groups
+        else:
+            hooks.pop(event, None)
     result["hooks"] = hooks
     return result
 
@@ -474,14 +507,15 @@ def install_claude(home, mode, dry_run, operations):
     root = home / ".claude"
     hook = root / "hooks" / HOOK_NAME
     pr_hook = root / "hooks" / PR_HOOK_NAME
+    stop_hook = root / "hooks" / STOP_HOOK_NAME
     settings = root / "settings.json"
     install_marker = root / "uscha-install.json"
-    data = prepared_settings(settings, [hook_command(hook), hook_command(pr_hook)])  # parse and merge before writes, including dry-run
+    data = prepared_settings(settings, [hook_command(hook), hook_command(pr_hook), hook_command(stop_hook)])  # parse and merge before writes, including dry-run
     marker_data = marker("claude", root, mode)
     legacy = legacy_hook_commands(load_json(settings, "Claude settings.json")) if settings.exists() else []
     operations.extend({"action": "remove-legacy-hook", "path": str(settings), "command": cmd} for cmd in legacy)
     operations.extend({"action": "install-skill", "path": str(root / "skills" / skill)} for skill in SKILLS)
-    operations.extend([{"action": "copy-version", "path": str(root / "skills" / KIT_VERSION_COPY)}, {"action": "copy-hook", "path": str(hook)}, {"action": "copy-hook", "path": str(pr_hook)}, {"action": "atomic-write-json", "path": str(settings)}, {"action": "write-marker-last", "path": str(install_marker)}])
+    operations.extend([{"action": "copy-version", "path": str(root / "skills" / KIT_VERSION_COPY)}, {"action": "copy-hook", "path": str(hook)}, {"action": "copy-hook", "path": str(pr_hook)}, {"action": "copy-hook", "path": str(stop_hook)}, {"action": "atomic-write-json", "path": str(settings)}, {"action": "write-marker-last", "path": str(install_marker)}])
     if dry_run:
         return root
 
@@ -511,6 +545,7 @@ def install_claude(home, mode, dry_run, operations):
              backups / "skills" / KIT_VERSION_COPY),
             (hook, staged / "hooks" / HOOK_NAME, backups / "hooks" / HOOK_NAME),
             (pr_hook, staged / "hooks" / PR_HOOK_NAME, backups / "hooks" / PR_HOOK_NAME),
+            (stop_hook, staged / "hooks" / STOP_HOOK_NAME, backups / "hooks" / STOP_HOOK_NAME),
             (settings, staged / "settings.json", backups / "settings.json"),
             (install_marker, staged / "uscha-install.json", backups / "uscha-install.json"),
         ])
@@ -685,6 +720,7 @@ def target_status(home, target):
         checks = {"skills_present": skills_present, "manifest": manifest_ok, "marketplace_registered": marketplace_ok}
         guard = "advisory"   # Codex has no hooks mechanism (verified: .codex-plugin has no "hooks")
         pr_guard = "advisory"
+        method_guard = "advisory"
     elif target in SKILL_ROOTS:
         # Agent-Skills targets: the skills live FLAT under that agent's root; no manifest, no
         # hook. INV-GOLDEN-01 is therefore ADVISORY on all of them -- none exposes a blocking
@@ -697,39 +733,47 @@ def target_status(home, target):
         checks = {"skills_present": skills_present}
         guard = "advisory"
         pr_guard = "advisory"
+        method_guard = "advisory"
     else:
         root = home / ".claude"
         skills_root, marker_path = root / "skills", root / "uscha-install.json"
         hook, settings_path = root / "hooks" / HOOK_NAME, root / "settings.json"
         pr_hook = root / "hooks" / PR_HOOK_NAME
+        stop_hook = root / "hooks" / STOP_HOOK_NAME
         skills_present = [skill for skill in SKILLS if (skills_root / skill / "SKILL.md").is_file()]
         try:
             settings_data = load_json(settings_path, "Claude settings.json")
             legacy_registered = bool(legacy_hook_commands(settings_data))
             settings_ok = hook_registered(settings_data, hook_command(hook))
             pr_ok = hook_registered(settings_data, hook_command(pr_hook), PR_HOOK_NAME)
+            stop_ok = hook_registered(settings_data, hook_command(stop_hook), STOP_HOOK_NAME)
             # 2.17.1: registered is not running. Execute each registered command as the host does.
             # Only a hook that is registered AND present on disk is run: a missing file or a missing
             # registration is already named by its own check, and is not reported twice.
             run_ok = hook_runs(settings_data, HOOK_NAME, home) if settings_ok and hook.is_file() else None
             pr_run_ok = hook_runs(settings_data, PR_HOOK_NAME, home) if pr_ok and pr_hook.is_file() else None
+            stop_run_ok = hook_runs(settings_data, STOP_HOOK_NAME, home) if stop_ok and stop_hook.is_file() else None
         except InstallError:
-            settings_ok = pr_ok = False
-            run_ok = pr_run_ok = None
+            settings_ok = pr_ok = stop_ok = False
+            run_ok = pr_run_ok = stop_run_ok = None
         checks = {"skills_present": skills_present, "hook_file": hook.is_file(), "hook_registered": settings_ok,
-                  "pr_hook_file": pr_hook.is_file(), "pr_hook_registered": pr_ok}
-        for key, outcome in (("hook_runs", run_ok), ("pr_hook_runs", pr_run_ok)):
+                  "pr_hook_file": pr_hook.is_file(), "pr_hook_registered": pr_ok,
+                  "stop_hook_file": stop_hook.is_file(), "stop_hook_registered": stop_ok}
+        for key, outcome in (("hook_runs", run_ok), ("pr_hook_runs", pr_run_ok), ("stop_hook_runs", stop_run_ok)):
             if outcome is not None:
                 checks[key] = outcome[0]
                 if outcome[1]:
                     run_details[key] = outcome[1]
         run_ok = run_ok[0] if run_ok else None
         pr_run_ok = pr_run_ok[0] if pr_run_ok else None
+        stop_run_ok = stop_run_ok[0] if stop_run_ok else None
         checks["hook_run_detail"] = run_details
         # INV-GOLDEN-01 is MECHANICAL on Claude only when the PreToolUse hook is registered AND runs.
         guard = "enforced" if settings_ok and run_ok is True else "advisory"
         # ADR-058: the PR gate is mechanical only when its hook file, registration AND a real run are present.
         pr_guard = "enforced" if pr_ok and pr_hook.is_file() and pr_run_ok is True else "advisory"
+        # ADR-069: the turn-close block is mechanical only when the Stop hook is on disk, registered AND runs.
+        method_guard = "enforced" if stop_ok and stop_hook.is_file() and stop_run_ok is True else "advisory"
     marker_valid, installed_version = marker_ok(marker_path, target)
     checks["marker"] = marker_valid
     checks["source_version_match"] = installed_version == source_version()
@@ -744,6 +788,10 @@ def target_status(home, target):
         # advisory: the retired .ps1 guard still runs; never part of `healthy`. Present only when true, so a healthy
         # target's JSON keeps its shape (AC-IX-14).
         status["legacy_hook_registered"] = True
+    if method_guard == "advisory":
+        # ADR-069: no blocking Stop hook on this target -- the drift is shown, never enforced. Present only when it
+        # is advisory, so a healthy Claude target's JSON keeps its shape (AC-IX-14).
+        status["method_guard"] = "advisory"
     return status
 
 
@@ -1486,36 +1534,40 @@ def settings_without_hook(path):
     hooks_data = data.get("hooks")
     if not isinstance(hooks_data, dict):
         return None, 0
-    groups = hooks_data.get("PreToolUse")
-    if not isinstance(groups, list):
-        return None, 0
     removed = 0
-    new_groups = []
-    for group in groups:
-        if not isinstance(group, dict):
-            new_groups.append(group); continue
-        items = group.get("hooks")
-        if not isinstance(items, list):
-            new_groups.append(group); continue
-        keep = []
-        for item in items:
-            c = item.get("command") if isinstance(item, dict) else None
-            if isinstance(c, str) and any(name in c for name in HOOK_NAMES):
-                removed += 1
-            else:
-                keep.append(item)
-        if keep:
-            g = dict(group); g["hooks"] = keep; new_groups.append(g)
-        elif not items:
-            new_groups.append(group)          # was already empty; not ours to prune
-    if not removed:
-        return None, 0
     result = dict(data)
     hooks = dict(hooks_data)
-    if new_groups:
-        hooks["PreToolUse"] = new_groups
-    else:
-        hooks.pop("PreToolUse", None)
+    for event in ("PreToolUse", "Stop"):
+        groups = hooks_data.get(event)
+        if not isinstance(groups, list):
+            continue
+        new_groups, event_removed = [], 0
+        for group in groups:
+            if not isinstance(group, dict):
+                new_groups.append(group); continue
+            items = group.get("hooks")
+            if not isinstance(items, list):
+                new_groups.append(group); continue
+            keep = []
+            for item in items:
+                c = item.get("command") if isinstance(item, dict) else None
+                if isinstance(c, str) and any(name in c for name in HOOK_NAMES):
+                    event_removed += 1
+                else:
+                    keep.append(item)
+            if keep:
+                g = dict(group); g["hooks"] = keep; new_groups.append(g)
+            elif not items:
+                new_groups.append(group)          # was already empty; not ours to prune
+        if not event_removed:
+            continue
+        removed += event_removed
+        if new_groups:
+            hooks[event] = new_groups
+        else:
+            hooks.pop(event, None)
+    if not removed:
+        return None, 0
     if hooks:
         result["hooks"] = hooks
     else:
@@ -1583,6 +1635,7 @@ def uninstall_target(target, home, dry_run, operations, force):
         drop(skills_root / KIT_VERSION_COPY, "kit version beside the installed skills")
         drop(root / "hooks" / HOOK_NAME, "INV-GOLDEN-01 hook")
         drop(root / "hooks" / PR_HOOK_NAME, "ADR-058 PR-gate hook")
+        drop(root / "hooks" / STOP_HOOK_NAME, "ADR-069 method-guard Stop hook")
         drop(marker_path, "install marker")
         settings_path = root / "settings.json"
         try:
@@ -1673,6 +1726,8 @@ def emit(data, as_json):
         for name, status in data["targets"].items():
             why = "" if status["healthy"] else warn_reason(status)
             print("  %s %s%s" % ("OK" if status["healthy"] else "WARN", name, " -- " + why if why else ""))
+            if status.get("method_guard") == "advisory":
+                print("       method_guard: advisory (no blocking Stop hook on this target; the drift is shown, not enforced)")
             if status.get("legacy_hook_registered"):
                 print("       WARN: the retired %s is still registered in settings.json and runs next to the "
                       "kit guard; re-run install to remove it" % LEGACY_HOOK_NAME)

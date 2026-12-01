@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for ADR-058 -- a pull request stays a DRAFT while the uscha gate is red.
+"""PreToolUse hook for ADR-058 -- a pull request stays a DRAFT while the uscha gate is red -- and, since 2.23.0
+(ADR-069), the guard that keeps the agent from confirming its own exit from the method.
+
+ADR-069: `method-exit --confirm ...` and `method-exit ... --requested-by <anyone but agent>` are HUMAN acts. A shell
+command that runs either is blocked here, on its TEXT, before any ledger or engine is looked up (see "The method
+exit guard" below). It lives in this hook, not in a third one, because it is the same event, the same tokenizer and
+the same fail-closed posture, and a second PreToolUse process would run on every tool call of every session.
 
 What it does
 ------------
@@ -24,6 +30,24 @@ Security notes (ADR-068): whether the call passes or blocks, the guard also prin
 that changed on the branch and the exceptions silencing a finding (from `pr-gate`'s `security` object), under
 "Security configuration changed on this branch - review before merging:". Never a block by itself; on a pass it
 is hook context (Claude Code) and stderr, for the agent to put in the PR description.
+
+The method exit guard (ADR-069)
+-------------------------------
+A segment that names the engine (`qa_ledger.py`, `uscha`, or a variable standing in for it) and the `method-exit`
+verb is blocked when it carries `--confirm` or a `--requested-by` whose value is not exactly `agent` (a variable, a
+name, an empty value: all blocked). Flags are matched by prefix too (`--conf`, `--req`) and in the `--flag=value`
+form, and a quoted string that holds the verb (`bash -c '...'`) is read again. The engine refuses the same acts in a
+known agent shell (CLAUDECODE), a second layer; so a command that runs the engine's `method-exit` is ALSO blocked when
+it removes that marker (`env -u`, `env -i`, `env --unset`, `unset`, or an assignment of CLAUDECODE or
+CLAUDE_CODE_ENTRYPOINT anywhere in the command) or when a flag is assembled by the shell (a flag token holding `$` or a
+backtick, such as `--${X}confirm`, `${X}irm`, `$ARGS`, `$(echo --confirm)`; the check is on any token after the
+verb, so a reason that holds a dollar sign is refused too -- write it without one).
+
+Both layers are text, not a sandbox. What remains, named: a COPIED engine (a file that is not named qa_ledger or uscha
+and does not look like the engine to this reader), `python -c` / `node -e` that execs the engine, `xargs` or `find
+-exec` building the command line, a script file that holds the call, an alias or function, and a human's own terminal
+(which is the point). A copied engine, an exec or a script leaves the trace the exit always leaves in the ledger; a
+HAND EDIT of the ledger does not (see REFERENCE: the integrity checksum is not a secret).
 
 What it CANNOT do -- read this before trusting it
 -------------------------------------------------
@@ -249,6 +273,155 @@ def block(msg):
     return 2
 
 
+METHOD_TAG = "BLOCKED by ADR-069 (uscha method guard)"
+ENGINE_WORDS = {"uscha", "uscha.cmd", "uscha.exe", "uscha.js"}
+CONFIRM_FLAG, REQUESTED_FLAG = "--confirm", "--requested-by"
+
+
+def _engine_like(token):
+    base = os.path.basename(token).lower()
+    return "qa_ledger" in base or base in ENGINE_WORDS or token.startswith("$") or "$(" in token or "`" in token
+
+
+def _flag_is(token, full, minimum):
+    name = token.split("=", 1)[0]
+    return name.startswith("--") and len(name) >= minimum and full.startswith(name)
+
+
+AGENT_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")
+_MARKER_ASSIGN = re.compile(r"^(%s)=" % "|".join(AGENT_MARKERS))
+
+
+def _built(t):
+    return "$" in t or "`" in t
+
+
+def _engine_idx(seg):
+    """Index of the engine word (qa_ledger..., uscha...) in a segment, or None. A `$VAR` standing in for the engine is
+    not found here (the literal verb path handles it through `_engine_like`)."""
+    for i, t in enumerate(seg):
+        base = os.path.basename(t).lower()
+        if ("qa_ledger" in base or base in ENGINE_WORDS) and not t.startswith("$"):
+            return i
+    return None
+
+
+def _built_verb(seg):
+    """A segment that runs the engine with no literal `method-exit` but a token the shell builds after the engine word:
+    the verb may be `$M`, `${M:-method}-exit`, `$(echo method-exit)`. Counted as method-exit intent."""
+    i = _engine_idx(seg)
+    return i is not None and "method-exit" not in seg and any(_built(t) for t in seg[i + 1:])
+
+
+def _method_exit_seg(seg):
+    if "method-exit" in seg and any(_engine_like(t) for t in seg[:seg.index("method-exit")]):
+        return True
+    return _built_verb(seg)
+
+
+def _env_tamper(tokens):
+    """How a command removes the agent marker the engine reads, or None: `unset`, `env -u` / `-i` / `--unset` /
+    `--ignore-environment`, or an assignment of the marker variables (an empty value included)."""
+    for i, t in enumerate(tokens):
+        if t == "unset":
+            return "unset"
+        if _MARKER_ASSIGN.match(t):
+            return "an assignment of " + t.split("=", 1)[0]
+        low = t.lower().replace("\\", "/")
+        if re.match(r"^\$env:(claudecode|claude_code_entrypoint)\b", low) or re.match(
+                r"^env:/?(claudecode|claude_code_entrypoint)$", low):
+            return "PowerShell " + t
+        if os.path.basename(t).lower() in ("env", "env.exe"):
+            skip = False
+            for f in tokens[i + 1:]:
+                if skip:                          # the argument of -C / --chdir / -S
+                    skip = False
+                    continue
+                if "=" in f and not f.startswith("-"):
+                    continue
+                if not f.startswith("-"):
+                    break
+                if f in ("-C", "--chdir", "-S", "--split-string"):
+                    skip = True
+                    continue
+                if f.startswith("--unset") or f.startswith("--ignore-environment") or (
+                        not f.startswith("--") and any(c in f[1:] for c in "ui")):
+                    return "env " + f
+    return None
+
+
+def _assembled(args):
+    """Anything the shell builds at run time after the verb: a token holding a dollar sign or a backtick (`--${X}confirm`,
+    `${X}irm`, `$ARGS`, what shlex leaves of `$(echo --confirm)`). Unquoted, such a token can word-split into flags, and
+    a quoted one cannot be told from it once the quotes are read, so all are refused: the agent writes its reason
+    without them."""
+    for t in args:
+        if "`" in t or "$" in t:
+            return t
+    return None
+
+
+def _method_exit_args(seg):
+    """The human-act request inside one command segment, or None."""
+    if not _method_exit_seg(seg):
+        return None
+    if "method-exit" in seg and any(_engine_like(t) for t in seg[:seg.index("method-exit")]):
+        args = seg[seg.index("method-exit") + 1:]
+        built = _assembled(args)
+        if built:
+            return "method-exit with a flag the shell assembles (%r)" % built
+    else:                                   # the verb itself is built: scan everything after the engine word
+        args = seg[_engine_idx(seg) + 1:]
+        many = [t for t in args if _built(t)]
+        if len(many) > 1 or any(t.startswith("-") or t.endswith("$") or "`" in t for t in many):   # `$(` leaves a bare dollar
+            return "an engine command whose verb and arguments the shell assembles (%r)" % many[-1]
+    for i, t in enumerate(args):
+        if _flag_is(t, CONFIRM_FLAG, 3):
+            return "method-exit --confirm"
+        if _flag_is(t, REQUESTED_FLAG, 5):
+            value = t.split("=", 1)[1] if "=" in t else (args[i + 1] if i + 1 < len(args) else "")
+            if value.strip().lower() != "agent":
+                return "method-exit with --requested-by %r" % value
+    return None
+
+
+def method_exit_intent(command, depth=0):
+    """What a shell command asks of ADR-069's human acts (`method-exit --confirm`, or a `--requested-by` that is not
+    `agent`), or None. Strings that hold the verb are tokenized again (`bash -c '...'`), three levels deep."""
+    try:
+        tokens = _tokens(command)
+    except ValueError:
+        low = (command or "").lower()
+        if "method-exit" in low and ("--conf" in low or re.search(r"--req\w*[ =]+(?!agent\b)", low)):
+            return "an unparseable method-exit command"
+        return None
+    segs = list(_segments(tokens))
+    nested = any(" " in t and "method-exit" in t and ("qa_ledger" in t or "uscha" in t) for t in tokens)
+    if nested or any(_method_exit_seg(sg) for sg in segs):
+        how = _env_tamper(tokens)
+        if how:
+            return "method-exit with the agent marker removed (%s)" % how
+    for seg in segs:
+        hit = _method_exit_args(seg)
+        if hit:
+            return hit
+        if depth < 3:
+            for t in seg:
+                if " " in t and "method-exit" in t:
+                    hit = method_exit_intent(t, depth + 1)
+                    if hit:
+                        return hit
+    return None
+
+
+def method_notes(mg):
+    """ADR-069's lines for a human reviewer (OFF-METHOD, a lowered mode, ignored blocks), from `pr-gate`'s
+    `method_guard` object. Never a block by itself. ASCII only."""
+    if not isinstance(mg, dict):
+        return []
+    return ["method guard (ADR-069): " + str(ln) for ln in mg.get("lines") or [] if isinstance(ln, str)]
+
+
 SEC_LIST_MAX = 25
 
 
@@ -293,6 +466,12 @@ def main():
     tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     cwd = payload.get("cwd") or os.getcwd()
     if name.lower() in SHELL_TOOLS:
+        human_act = method_exit_intent(tool_input.get("command"))
+        if human_act:
+            print("%s: %s is a HUMAN act -- the agent may only request an exit (`method-exit --reason \"...\" "
+                  "--requested-by agent`), which suspends nothing until a human confirms it in their own terminal "
+                  "(`method-exit --confirm <ID> --by <NAME>`)." % (METHOD_TAG, human_act), file=sys.stderr)
+            return 2
         intent, cwd = bash_intent(tool_input.get("command"), cwd)
     else:
         intent = mcp_intent(name, tool_input)
@@ -315,7 +494,7 @@ def main():
     except ValueError:
         return block("%s, and `pr-gate` exited %s without a verdict: %s (fail-closed)."
                      % (intent, r.returncode, (r.stderr or r.stdout).strip()[-300:]))
-    notes = security_notes(verdict.get("security"))
+    notes = security_notes(verdict.get("security")) + method_notes(verdict.get("method_guard"))
     if verdict.get("ok") is True and r.returncode == 0:
         if notes:
             # not a block: the lists reach the agent as context (and the terminal), and belong in the PR description

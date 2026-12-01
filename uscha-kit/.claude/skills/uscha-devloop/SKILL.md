@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.22.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.23.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -81,6 +81,10 @@ below.
   loop's `loop_count`), use the measured number — never keep a parallel tally of your own.
 - `<target>` — the artifact this turn feeds (`SPEC`, `ADR-003`, `ACCEPTANCE`, `LEDGER`,
   `RECEIVED`, ...). Drop `→ <target>` only when the turn genuinely feeds none.
+
+**While an exit from the method is open (ADR-069, kit 2.23.0)** -- `drift --json` reports `exit` (`OFF-METHOD`) -- the
+breadcrumb reads `[uscha · OFF-METHOD · devloop · <step> → <target>]`, so the operator never mistakes a deliberate exit for
+the method. An exit the human has not confirmed suspends nothing; say so.
 
 **Close with the close block ONCE, when the skill finishes** — not on every turn. Ending
 without it is a defect, even when the phase converged cleanly:
@@ -771,6 +775,22 @@ python3 $QL phase --repo <REPO> --require pr-ready   # one call per repo
   that runs gitleaks needs `--ignore-gitleaks-allow`, and a gitleaks exit 1 with no finding is a scan
   error, not a clean scan. The engine never keeps a secret it finds (INV-SECRET-01): do not paste one
   into a ledger step, a note or an exception.
+
+- **The method guard (kit 2.23.0, ADR-069).** The engine measures the drift from this method
+  (`python3 $QL drift --json`, a pure read): code changed after the last witnessed `test-run`, or a commit after the last
+  recorded review, BLOCKS the end of your turn; untagged tests / an unchanged `ACCEPTANCE.md`, an unconfirmed
+  `origin: agent` decision and commits without a seal only advise. On Claude Code the `Stop` hook stops your first
+  attempt to end a turn over blocking drift and names what is missing; ending the turn again passes and the engine
+  records `drift_ignored`, which the human sees in `readiness` until the seal -- so close the gap (`test-run`, the review
+  loop) instead. If leaving the method is deliberate, ask for it: `python3 $QL method-exit --reason "<why>"
+  --requested-by agent` (it suspends NOTHING until a human confirms it in their own terminal with `method-exit --confirm
+  <ID> --by <NAME>`; you never run `--confirm` or a `--requested-by` other than `agent`: a hook and the engine refuse).
+  An exit suspends only that block -- never `pr-gate` or `check-terminado` -- lasts 8 hours (`method_guard.exit_ttl_h`) and
+  ends with `method-resume`, which lists the drift to close before the seal. While one is open the breadcrumb says
+  `[uscha · OFF-METHOD · ...]`. `method_guard.mode` (`block` | `advisory` | `off`) is the project's, and a change to
+  ANY key of the block on your branch (`mode`, `ignore`, `exit_ttl_h`) is listed for the reviewer: never lower the mode or
+  widen `ignore` to get a turn closed. Do not run `method-exit` with the agent marker removed (`env -u`, `unset`) or a
+  flag the shell builds: the hook refuses it, and the exit is a human act.
 
 - **Gate the PR on the DERIVED state (kit 1.18.0)** — per repo:
 

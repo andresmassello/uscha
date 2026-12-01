@@ -1,0 +1,70 @@
+{
+  "schema": "uscha/models@1",
+  "adr": "ADR-069",
+  "note": "ADR-069 (method guard), decisions 2 and 3, written before the code (repo rule 12): the exit lifecycle and the turn close. Two shipped bounds; three teeth, each switching off ONE rule and replayed by an AC-MG case of the shipped suite (T209) against the real engine; an agent allowed to confirm its own exit, replayed by AC-MG-06 (the PreToolUse guard); and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-MG replays are the only link to the engine.",
+  "module": "MethodGuard.tla",
+  "configs": [
+    {
+      "cfg": "ci-shipped.cfg",
+      "tier": "ci",
+      "expect": "no-error",
+      "note": "TTL = 2 ticks, 3 turns"
+    },
+    {
+      "cfg": "ci-shipped-wide.cfg",
+      "tier": "ci",
+      "expect": "no-error",
+      "note": "TTL = 3 ticks, 5 turns; still about a second"
+    },
+    {
+      "cfg": "ci-vacuity-agent-confirms.cfg",
+      "tier": "ci",
+      "expect": "violated: SuspensionNeedsHuman",
+      "note": "the agent may confirm its own exit (the PreToolUse guard removed); the RED replay of AC-MG-06",
+      "replays": [
+        "AC-MG-06"
+      ]
+    },
+    {
+      "cfg": "tooth-without-confirm-check.cfg",
+      "tier": "ci",
+      "expect": "violated: SuspensionNeedsHuman",
+      "replays": [
+        "AC-MG-05"
+      ],
+      "note": "a requested, unconfirmed exit suspends the block; replayed by AC-MG-05 (an agent request alone suspends nothing)"
+    },
+    {
+      "cfg": "tooth-without-expiry.cfg",
+      "tier": "ci",
+      "expect": "violated: ExpiredSuspendsNothing",
+      "replays": [
+        "AC-MG-05"
+      ],
+      "note": "the expiry check removed; replayed by AC-MG-05 (an exit older than exit_ttl_h suspends nothing)"
+    },
+    {
+      "cfg": "tooth-without-ignored-record.cfg",
+      "tier": "ci",
+      "expect": "violated: NoSilentEnd",
+      "replays": [
+        "AC-MG-04"
+      ],
+      "note": "the drift_ignored record removed from the second attempt; replayed by AC-MG-04"
+    },
+    {
+      "cfg": "ci-reachable-ignored.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverIgnoredEnd",
+      "vacuity": true,
+      "note": "a turn can end by the second attempt, recording drift_ignored"
+    },
+    {
+      "cfg": "ci-reachable-exit.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverEndsViaExit",
+      "vacuity": true,
+      "note": "a turn with blocking drift can end under a confirmed exit in force"
+    }
+  ]
+}

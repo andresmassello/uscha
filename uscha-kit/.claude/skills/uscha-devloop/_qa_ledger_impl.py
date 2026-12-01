@@ -275,7 +275,8 @@ _SHORT_WRITERS = frozenset((
     "spec-doubt", "spec-change-request", "log-gate", "smoke-ingest", "flag-blocker",
     "pr-opened-not-ready", "confirm-deferral", "fastpath-eval", "spec-drift", "operability",
     "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
-    "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop"))
+    "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
+    "method-exit", "method-resume", "drift-record"))
 _LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
                            "security-scan"))
 
@@ -2748,6 +2749,8 @@ def _validate_init_config(cfg):
         _validate_language(cfg["language"])
     if "security" in cfg:
         _validate_security(cfg["security"])
+    if "method_guard" in cfg:
+        _validate_method_guard(cfg["method_guard"])
 
     integration = cfg.get("integration", {})
     if not isinstance(integration, dict):
@@ -7074,6 +7077,9 @@ def cmd_pr_gate(args):
             payload["security"] = {"declared": False, "state": "NOT DECLARED", "pr_blocks": False, "reasons": [],
                                    "changed_on_branch": br["changes"], "branch_base": br["base"],
                                    "base_unknown": br["base_unknown"], "excepted_detail": []}
+    mg = _mg_status(ledger, path)      # ADR-069: only a project that left the method (or lowered it) carries the key
+    if mg is not None:
+        payload["method_guard"] = mg
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     sys.exit(0 if verdict else 1)
 
@@ -17004,6 +17010,9 @@ def cmd_readiness(args):
     _sec = _security_state(ledger, args.ledger)          # ADR-068: conditional, a project with no scanner keeps its payload
     if _sec is not None:
         out["security"] = _sec
+    _mgs = _mg_status(ledger, args.ledger)             # ADR-069: conditional -- an exit open, an event outstanding, a mode lowered
+    if _mgs is not None:
+        out["method_guard"] = _mgs
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return
@@ -17221,6 +17230,9 @@ def cmd_readiness(args):
               f"{(_ev.get('commit') or 'no commit')[:8]}, phase {_ev.get('phase')}, "
               f"{len(_ev.get('missing') or [])} missing fact(s); requested by "
               f"{_ev.get('requested_by') or 'unknown'} ({_ev.get('origin')})")
+    # ADR-069: leaving the method is a recorded act and an ignored block is a trace -- both stay on screen
+    for _ln in _mg_lines(_mgs):
+        print(f"--- {_ln}")
     # ADR-048: operability gets its own line, CONDITIONAL on a record existing -- a ledger that
     # never ran the check prints exactly what it printed before. The gates rollup above already
     # counts the record correctly (ok / blocking / advisory); what it cannot say is WHICH of the
@@ -19878,7 +19890,7 @@ def _doctor_hook_registered(settings_path):
 # elsewhere or a relative path is reported `not probed` and never run, because a probe is only known to
 # be read-only for the shipped guards. Retyped from install-uscha.py's `hook_runs`, which lives at the
 # kit root and is not installed beside the engine.
-HOOK_PROBE_SCRIPTS = ("block-approved-writes.py", "guard-pr-gate.py")
+HOOK_PROBE_SCRIPTS = ("block-approved-writes.py", "guard-pr-gate.py", "stop-method-guard.py")
 HOOK_PROBE_TIMEOUT = 20
 _HOOK_OPERATORS = re.compile(r"[;&|<>`\r\n]|\$\(")
 _PLUGIN_ROOT_VAR = "$" + "{CLAUDE_PLUGIN_ROOT}"
@@ -19894,17 +19906,19 @@ def _doctor_hook_commands(doc):
     """[(script, command)] for the PreToolUse "*" command hooks of a settings or hooks.json document
     that name one of the guards, in registration order, each pair once."""
     hooks = doc.get("hooks", {}) if isinstance(doc, dict) else {}
-    groups = hooks.get("PreToolUse", []) if isinstance(hooks, dict) else []
     found = []
-    for group in groups if isinstance(groups, list) else []:
-        items = group.get("hooks", []) if isinstance(group, dict) and group.get("matcher") == "*" else []
-        for item in items if isinstance(items, list) else []:
-            cmd = item.get("command") if isinstance(item, dict) and item.get("type") == "command" else None
-            if not isinstance(cmd, str):
-                continue
-            for name in HOOK_PROBE_SCRIPTS:
-                if ("/" + name in cmd or "\\" + name in cmd) and (name, cmd) not in found:
-                    found.append((name, cmd))
+    for event in ("PreToolUse", "Stop"):          # the Stop group (ADR-069) carries no matcher
+        groups = hooks.get(event, []) if isinstance(hooks, dict) else []
+        for group in groups if isinstance(groups, list) else []:
+            starred = isinstance(group, dict) and (event == "Stop" or group.get("matcher") == "*")
+            items = group.get("hooks", []) if starred else []
+            for item in items if isinstance(items, list) else []:
+                cmd = item.get("command") if isinstance(item, dict) and item.get("type") == "command" else None
+                if not isinstance(cmd, str):
+                    continue
+                for name in HOOK_PROBE_SCRIPTS:
+                    if ("/" + name in cmd or "\\" + name in cmd) and (name, cmd) not in found:
+                        found.append((name, cmd))
     return found
 
 
@@ -21554,6 +21568,36 @@ def build_parser():
     ppg.add_argument("--cwd", default=None)
     ppg.set_defaults(func=cmd_pr_gate)
 
+    pdr = sub.add_parser("drift", help="read-only: the method guard's five signals (ADR-069) -- which block the "
+                         "end of a turn, which advise, the exit in force")
+    pdr.add_argument("--cwd", default=None)
+    pdr.add_argument("--ledger", default=None, help="the ledger (default: found up from --cwd, as pr-gate does)")
+    pdr.add_argument("--json", action="store_true")
+    pdr.set_defaults(func=cmd_drift)
+
+    pme = sub.add_parser("method-exit", help="ADR-069: record an exit from the method (--requested-by agent: it "
+                         "suspends nothing until a human confirms) or confirm one (--confirm ID --by NAME: a human act)",
+                         allow_abbrev=False)
+    add_ledger(pme)
+    pme.add_argument("--reason", default=None)
+    pme.add_argument("--requested-by", dest="requested_by", default=None)
+    pme.add_argument("--confirm", default=None, metavar="ID")
+    pme.add_argument("--by", default=None)
+    pme.set_defaults(func=cmd_method_exit)
+
+    pmr = sub.add_parser("method-resume", help="ADR-069: end the exit that is open and list the drift accumulated "
+                         "while it was in force")
+    add_ledger(pmr)
+    pmr.add_argument("--by", default=None)
+    pmr.set_defaults(func=cmd_method_resume)
+
+    pdc = sub.add_parser("drift-record", help="ADR-069: record a drift_ignored or guard_error event (the Stop hook "
+                         "writes it when its one block per turn was used)")
+    add_ledger(pdc)
+    pdc.add_argument("--kind", required=True, choices=list(MG_EVENT_KINDS))
+    pdc.add_argument("--note", default=None)
+    pdc.set_defaults(func=cmd_drift_record)
+
     ppo = sub.add_parser("pr-opened-not-ready", help="record a DRAFT PR the agent opened while "
                          "the gate was red: an exception, never normal (ADR-058)")
     add_ledger(ppo)
@@ -22309,7 +22353,7 @@ def build_parser():
 _PROF_CLOCK = (time.time_ns, time.perf_counter_ns)    # (wall, monotonic): the seam a test replaces
 _START = None                    # (time_ns, perf_counter_ns) the shim stamped on its first line
 _PROF_MAX = 5 * 1024 * 1024      # rotate to profile.jsonl.1 at this size (one generation kept)
-_PROF_OBSERVERS = ("dashboard", "top", "profile", "cycle")
+_PROF_OBSERVERS = ("dashboard", "top", "profile", "cycle", "drift", "drift-record")   # the hook calls these every turn
 _PROF_COUNTED = ("ledger_load", "ledger_save", "git", "walk", "tests", "tools")
 _PROF_ROWS = ("tests", "tools", "startup", "lock_wait", "ledger_load", "ledger_save", "git", "walk")
 _PROF_ARGS = [None]              # the parsed args of the call being profiled (set by _main_run)
@@ -22619,6 +22663,695 @@ def main(argv=None):
             _PROF_ACTIVE[0] = False
             _prof_finish(p, undo, t0, pc0, cwd0, code, exc, startup, argv0)
             _PROF_ARGS[0] = None
+
+
+# -- method guard (ADR-069, 2.23.0) ----------------------------------------------------------------------------------
+# Drift from the method is MEASURED here, never narrated: five signals compare the repo with the ledger. Signals 1
+# (code changed after the last witnessed test-run) and 2 (a commit after the last recorded review) BLOCK the end of a
+# turn (the `Stop` hook); 3-5 advise. Leaving the method is a recorded act (`method-exit`) that only a human's
+# confirmation turns into a suspension of the turn-close block, and it suspends nothing on the merge side. `drift` is a
+# pure reader (it opens the git-read scope and never reaches `_save`); `method-exit`, `method-resume` and `drift-record`
+# are the short writers. A green model proves no violation OF THE MODEL at its bounds (docs/method-guard/models/): the
+# AC-MG cases replay its counterexamples against this code.
+MG_EXITS_KEY = "method_exits"
+MG_MODES = ("block", "advisory", "off")
+MG_TTL_H = 8
+MG_SEAL_AFTER = 5            # signal 5: commits on the branch without a seal
+MG_SHOWN = 8                 # paths named per item
+MG_NOTE_MAX = 500
+MG_EVENT_KINDS = ("drift_ignored", "guard_error")
+_MG_DOC_EXT = (".md", ".markdown")
+_MG_ARTIFACTS = {"uscha.config.json", "constitution.md"}
+_MG_TEST_PATH_RX = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|[^/]_test\.[a-z]+$|\.(test|spec)\.[a-z]+$"
+                              r"|(Test|Tests|IT)\.(java|kt|cs|scala|groovy)$")
+_MG_TEST_DEF_RX = re.compile(r"\bdef test_|@Test\b|\[Fact\]|\[Test\]|#\[test\]|\bfunc Test[A-Z]|\b(it|test|describe)\s*\(")
+_MG_AC_TAG_RX = re.compile(r"\bac[-_]?\d+", re.I)
+
+
+def _mg_now():
+    """The wall clock of the expiry rule. A function (not an environment variable) so the suite patches it in-process
+    and an agent cannot move it from a shell."""
+    return datetime.now(timezone.utc)
+
+
+def _validate_method_guard(block):
+    if not isinstance(block, dict):
+        raise SystemExit("[qa_ledger] invalid config: method_guard must be an object "
+                         "({\"mode\": \"block\", \"exit_ttl_h\": 8, \"ignore\": [\"generated/**\"]})")
+    for key in block:
+        if key not in ("mode", "exit_ttl_h", "ignore"):
+            raise SystemExit("[qa_ledger] invalid config: method_guard has an unknown key %s "
+                             "(allowed: mode, exit_ttl_h, ignore)" % ascii(key))
+    if "mode" in block and block["mode"] not in MG_MODES:
+        raise SystemExit("[qa_ledger] invalid config: method_guard.mode must be one of block, advisory, off "
+                         "(got %s)" % ascii(block["mode"]))
+    if "exit_ttl_h" in block:
+        v = block["exit_ttl_h"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+            raise SystemExit("[qa_ledger] invalid config: method_guard.exit_ttl_h must be a number of hours "
+                             "greater than 0 (got %s)" % ascii(v))
+    if "ignore" in block:
+        v = block["ignore"]
+        if not isinstance(v, list) or any(not _has_text(x) for x in v):
+            raise SystemExit("[qa_ledger] invalid config: method_guard.ignore must be a list of non-empty globs")
+
+
+def _mg_cfg(ledger, ledger_path):
+    """{mode, exit_ttl_h, ignore, origin, file}: the LIVE uscha.config.json block wins, else the ledger's frozen copy,
+    else the defaults (block, 8 h, nothing ignored). A block that cannot be read refuses, naming where it came from."""
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path)
+    block, origin = None, "default"
+    if live is not None:
+        doc, err = _live_doc_strict(live)
+        if err is None and isinstance(doc, dict) and "method_guard" in doc:
+            block, origin = doc["method_guard"], "live-config"
+    if block is None:
+        frozen = ((ledger or {}).get("config") or {}).get("method_guard")
+        if frozen is not None:
+            block, origin = frozen, "frozen"
+    if block is not None:
+        try:
+            _validate_method_guard(block)
+        except SystemExit as exc:
+            raise SystemExit("%s (method_guard read from %s)" % (exc, origin))
+    block = block or {}
+    return {"mode": block.get("mode", "block"), "exit_ttl_h": block.get("exit_ttl_h", MG_TTL_H),
+            "ignore": list(block.get("ignore") or []), "origin": origin, "file": live}
+
+
+def _mg_glob(pattern, path):
+    """fnmatch with `**` crossing directories and a bare name matching at any depth."""
+    pat = pattern.replace("\\", "/").strip("/")
+    if "/" not in pat:
+        return fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pat) or fnmatch.fnmatchcase(path, pat)
+    rx = re.escape(pat).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
+    return re.match("^" + rx + "$", path) is not None
+
+
+def _mg_human(name):
+    """A name a human can carry: words, and not `agent` (the agent's own name for itself)."""
+    return _has_word(name) and name.strip().lower() != "agent"
+
+
+def _mg_parse(at):
+    try:
+        dt = datetime.fromisoformat(at)
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _mg_exit_view(rec, now):
+    """The state of one exit record. In force = not ended, not expired, and confirmed by a human: an exit a human
+    requested is confirmed by that request; one the agent requested waits for `--confirm`. The expiry counts from the
+    REQUEST; an unreadable `requested_at` reads as expired (the safe side: it suspends nothing)."""
+    req = _mg_parse(rec.get("requested_at"))
+    ttl = rec.get("ttl_h")
+    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not math.isfinite(ttl) or ttl <= 0:
+        ttl = MG_TTL_H
+    expires = req + timedelta(hours=ttl) if req is not None else None
+    expired = expires is None or now >= expires
+    ended = bool(rec.get("ended_at"))
+    human_origin = rec.get("origin") == "human" and _mg_human(rec.get("requested_by"))
+    by = rec.get("confirmed_by") if _mg_human(rec.get("confirmed_by")) else None
+    confirmed_by = rec.get("requested_by") if human_origin else by
+    state = "ended" if ended else "expired" if expired else "in-force" if confirmed_by else "pending"
+    return {"id": rec.get("id"), "reason": rec.get("reason"), "requested_by": rec.get("requested_by"),
+            "origin": rec.get("origin"), "since": rec.get("requested_at"),
+            "expires_at": expires.isoformat(timespec="seconds") if expires is not None else None,
+            "confirmed_by": confirmed_by, "state": state, "in_force": state == "in-force"}
+
+
+def _mg_live_exit(ledger, now=None):
+    """The one exit that is open (pending or in force), or None. Ended and expired ones are history."""
+    now = now or _mg_now()
+    live = [v for v in (_mg_exit_view(r, now) for r in ledger.get(MG_EXITS_KEY) or [] if isinstance(r, dict))
+            if v["state"] in ("pending", "in-force")]
+    return live[-1] if live else None
+
+
+def _mg_item(signal, ident, text, paths=None, blocking=False):
+    item = {"signal": signal, "id": ident, "blocking": blocking, "text": text}
+    if paths:
+        item["paths"] = sorted(paths)[:MG_SHOWN]
+        item["n"] = len(paths)
+    return item
+
+
+def _mg_is_code(path, ledger_path, artifacts, ignore, skip):
+    """Is a changed path CODE for signal 1: anything git lists (tracked, or untracked and not ignored) but Markdown, the
+    method's own artifacts, the ledger's write footprint, the run's own `.uscha` state, one the run itself wrote, or a
+    `method_guard.ignore` glob. The engine's shared skip list (bin, out, build, vendor, generated, testdata, coverage...)
+    is NOT used here: those directories hold code too, and what a repo does not want counted it git-ignores or lists in
+    `method_guard.ignore` (whose changes are traced, see `_mg_trace`)."""
+    low = path.lower()
+    if low.endswith(_MG_DOC_EXT) or path in skip or path in artifacts:
+        return False
+    parts = path.split("/")
+    if ".uscha" in parts[:-1]:
+        return False
+    name = parts[-1]
+    if name.startswith("QA-LEDGER") and ".json" in name:
+        return False
+    if _is_ledger_footprint(path, ledger_path):
+        return False
+    if any(low.startswith(a) for a in ("docs/adr/",)):
+        return False
+    return not any(_mg_glob(g, path) for g in ignore)
+
+
+def _mg_code_moved(path, rtype, work, base, ledger_path, cfg, ledger, own_paths):
+    """{moved, names, problem}. Code that differs, NOW, from `base` (a test-run's tree stamp, or the
+    branch base when none was witnessed): every path git lists as different from base's commit (tracked, staged or
+    committed since) or untracked and not ignored, plus the paths the stamp recorded dirty, kept when it is code and
+    its content differs from the stamp's (a commit of exactly the tested tree is NOT a change). A non-source file that
+    was already dirty when the run began has no recorded content, so it reads as moved against the commit until it is
+    committed or listed in method_guard.ignore -- the fail-closed side, named in the REFERENCE."""
+    d = _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", base["commit"], "--", ".")
+    if d is None:
+        return {"moved": None, "names": set(), "problem": "the commit %s of the baseline is not reachable (rebased "
+                "away and collected?)" % base["commit"][:8]}
+    st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
+    if st is None:
+        return {"moved": None, "names": set(), "problem": "git status failed"}
+    names = set(_git_path_list(d.stdout)) | set(_porcelain_paths(st.stdout))
+    cand = names | set(base.get("src_dirty") or {})
+    acc = ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file") or "ACCEPTANCE.md"
+    artifacts = set(_MG_ARTIFACTS)
+    rel_acc = _seal_rel(work, os.path.abspath(acc))
+    if rel_acc:
+        artifacts.add(rel_acc)
+    cand = sorted(p for p in cand if _mg_is_code(p, ledger_path, artifacts, cfg["ignore"], own_paths))
+    if not cand:
+        return {"moved": [], "names": names, "problem": None}
+    present = [p for p in cand if os.path.isfile(os.path.join(work, p))]
+    now = {p: "deleted" for p in cand}
+    if present:
+        try:
+            r = subprocess.run(["git", "hash-object", "--stdin-paths"], cwd=work, input="\n".join(present) + "\n",
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+        except OSError:
+            return {"moved": None, "names": names, "problem": "git hash-object could not run"}
+        shas = r.stdout.split()
+        if r.returncode != 0 or len(shas) != len(present):
+            return {"moved": None, "names": names, "problem": "git hash-object failed"}
+        now.update(zip(present, shas))
+    return {"moved": [p for p in cand if _stamp_blob(path, base, p) != now[p]], "names": names, "problem": None}
+
+
+def _mg_untagged_tests(work, moved):
+    out = []
+    for p in moved:
+        if not _MG_TEST_PATH_RX.search(p):
+            continue
+        try:
+            with open(os.path.join(work, p), encoding="utf-8", errors="replace") as fh:
+                body = fh.read(200000)
+        except OSError:
+            continue
+        if _MG_TEST_DEF_RX.search(body) and not _MG_AC_TAG_RX.search(body):
+            out.append(p)
+        if len(out) >= 20:
+            break
+    return out
+
+
+def _mg_repo_drift(ledger, ledger_path, name, cfg, sealed):
+    """{repo, items[], note} for one repo: signals 1, 2, 3 and 5 (4 is read once, over the project's documents)."""
+    entry = _scope_entry(ledger, name)
+    path, rtype = entry.get("path", "."), entry.get("type", "maven")
+    out = {"repo": name, "items": [], "note": None}
+    work = _repo_git_toplevel(path) if os.path.isdir(path) else None
+    head = _seal_git(path, "rev-parse", "HEAD") if work else None
+    if not work or head is None or not head.stdout.strip():
+        out["note"] = "no git work tree with a commit: drift UNMEASURED"
+        return out
+    head = head.stdout.strip()
+    memo = []
+
+    def base():
+        if not memo:
+            memo.append(_resolve_base(path))
+        return memo[0]
+    # ---- signal 1: code after the last witnessed test-run
+    runs = [r for r in ledger.get(TEST_RUNS_KEY) or []
+            if isinstance(r, dict) and r.get("repo") == name and r.get("status") in ("PASSED", "FAILED")
+            and isinstance(r.get("tree"), dict) and r["tree"].get("commit")]
+    prefix = _repo_prefix(path)
+    if runs:
+        last = runs[-1]
+        stamp, since = last["tree"], "the last test-run (%s)" % last.get("id")
+        own = set((prefix + "/" if prefix else "") + (x.get("path") if isinstance(x, dict) else str(x))
+                  for x in (last.get("reports") or []) + (last.get("unchanged") or []))
+    else:
+        mb, _ref = base()
+        stamp, since, own = {"commit": mb or head, "src_dirty": {}}, "any witnessed test-run (none is recorded)", set()
+    cm = _mg_code_moved(path, rtype, work, stamp, ledger_path, cfg, ledger, own)
+    moved, problem = cm["moved"], cm["problem"]
+    if problem:
+        out["items"].append(_mg_item(1, "code-baseline-unreadable", "cannot tell whether code changed since %s: %s"
+                                     % (since, problem), blocking=True))
+    elif moved:
+        out["items"].append(_mg_item(1, "code-after-test-run" if runs else "code-without-test-run",
+                                     "%d code file(s) changed after %s -- run `test-run` on the current tree"
+                                     % (len(moved), since), moved, blocking=True))
+    # ---- signal 2: a commit after the last recorded review
+    revs = [r for r in ledger.get(REVIEWS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+    if revs:
+        rv = revs[-1]
+        rc = (rv.get("tree") or {}).get("commit") if isinstance(rv.get("tree"), dict) else None
+        if rc:
+            n = _seal_git(path, "rev-list", "--count", "%s..HEAD" % rc)
+            if n is None:
+                out["items"].append(_mg_item(2, "review-baseline-unreadable", "the commit %s of the last review (%s) "
+                                             "is not reachable, so what changed after it cannot be told"
+                                             % (rc[:8], rv.get("id")), blocking=True))
+            elif n.stdout.strip().isdigit() and int(n.stdout.strip()) > 0:
+                cur = _review_stamp(path, rtype, ledger_path)
+                rmoved = _review_moved(path, rtype, rv["tree"], cur, ledger_path) if cur else None
+                if rmoved is None or rmoved:
+                    out["items"].append(_mg_item(2, "commit-after-review", "%s commit(s) on the branch after the last "
+                                                 "recorded review (%s) changed what it looked at -- review again"
+                                                 % (n.stdout.strip(), rv.get("id")), rmoved or [], blocking=True))
+    else:
+        mb, ref = base()
+        if mb and mb != head:
+            dn = _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", mb, "HEAD", "--", ".")
+            excl = _review_exclusions(path, rtype, ledger_path, work)
+            rel = [p for p in _git_path_list(dn.stdout if dn is not None else "")
+                   if _review_relevant(p, rtype, True, excl, False)]
+            if rel:
+                out["items"].append(_mg_item(2, "commits-without-review", "the branch holds commit(s) changing %d "
+                                             "reviewable file(s) since %s and no review is recorded -- run the review "
+                                             "loop" % (len(rel), ref), rel, blocking=True))
+    # ---- signal 3: code on the branch while ACCEPTANCE stood still, tests that carry no AC tag
+    mb, ref = base()
+    if mb:
+        bd = _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", mb, "--", ".")
+        st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
+        bnames = set(_git_path_list(bd.stdout if bd is not None else "")) | set(_porcelain_paths(st.stdout if st is not None else ""))
+        acc = ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file") or "ACCEPTANCE.md"
+        rel_acc = _seal_rel(work, os.path.abspath(acc))
+        arts = set(_MG_ARTIFACTS) | ({rel_acc} if rel_acc else set())
+        bcode = sorted(p for p in bnames if _mg_is_code(p, ledger_path, arts, cfg["ignore"], own))
+        if bcode:
+            if rel_acc and os.path.isfile(os.path.join(work, rel_acc)) and rel_acc not in bnames:
+                out["items"].append(_mg_item(3, "acceptance-unchanged", "code changed on the branch while %s did not"
+                                             % rel_acc))
+            untagged = _mg_untagged_tests(work, bcode)
+            if untagged:
+                out["items"].append(_mg_item(3, "untagged-tests", "%d changed test file(s) carry no acNN tag"
+                                             % len(untagged), untagged))
+    # ---- signal 5: commits without a seal
+    if mb and mb != head:
+        n = _seal_git(path, "rev-list", "--count", "%s..HEAD" % mb)
+        k = int(n.stdout.strip()) if n is not None and n.stdout.strip().isdigit() else 0
+        if k >= MG_SEAL_AFTER:
+            if not sealed:
+                sealed.append(_sealed_state(ledger, ledger_path).get("ok"))
+            if sealed[0] is not True:
+                out["items"].append(_mg_item(5, "commits-without-seal", "%d commits on the branch since %s without a "
+                                             "seal (`check-terminado` is not SEALED)" % (k, ref)))
+    return out
+
+
+def _mg_base_block(ledger_path, cfg):
+    """({mode, exit_ttl_h, ignore} as the live config file held them at the merge-base with the base branch, the base's
+    name), or None when no base or no git work tree resolves. A missing block is the defaults."""
+    here = os.path.dirname(os.path.abspath(ledger_path))
+    live = cfg["file"] or os.path.join(here, QA_LIVE_CONFIG)
+    d = os.path.dirname(os.path.abspath(live))
+    top = _repo_git_toplevel(d)
+    if not top:
+        return None
+    mb, ref = _resolve_base(d)
+    rel = _seal_rel(top, os.path.abspath(live))
+    if mb is None or not rel:
+        return None
+    old = _seal_git(d, "show", "%s:%s" % (mb, rel))
+    blk = {}
+    if old is not None:
+        try:
+            got = (json.loads(old.stdout.lstrip("\ufeff")) or {}).get("method_guard")
+            if isinstance(got, dict):
+                blk = got
+        except (ValueError, AttributeError):
+            pass
+    ttl = blk.get("exit_ttl_h")
+    ign = blk.get("ignore")
+    return {"mode": blk["mode"] if blk.get("mode") in MG_MODES else "block",
+            "exit_ttl_h": ttl if isinstance(ttl, (int, float)) and not isinstance(ttl, bool) else MG_TTL_H,
+            "ignore": [x for x in ign if isinstance(x, str)] if isinstance(ign, list) else []}, ref
+
+
+def _mg_trace(ledger_path, cfg):
+    """{mode_lowered, config_changed}: what this branch did to the method_guard block against the base branch (read
+    from git: the config's content at the merge-base against now). `ignore` and `exit_ttl_h` are as much a way out of
+    the method as `mode` (an ignore of `**` silences signal 1 with no other trace), so ANY key that differs is listed;
+    `mode_lowered` stays the dedicated record of a mode that went down. Asked only when a block exists (the defaults
+    cannot be a loosening, so a branch that DELETES the block is stricter and lists nothing). With no base to compare
+    against a block that carries ignore or exit_ttl_h is listed as `base_unknown`. A mode committed straight onto the
+    base is the other half: `_mg_mode_notice`; an ignore committed straight onto it is a limit the REFERENCE names."""
+    out = {"mode_lowered": None, "config_changed": None}
+    if cfg["origin"] == "default":
+        return out
+    got = _mg_base_block(ledger_path, cfg)
+    if got is None:
+        if cfg["ignore"] or cfg["exit_ttl_h"] != MG_TTL_H:      # a block that can loosen, and nothing to compare it with
+            line = ("method_guard carries ignore/exit_ttl_h and no base branch resolves: whether this branch changed "
+                    "them cannot be told (the ADR-068 base_unknown case)")
+            out["config_changed"] = {"base": None, "base_unknown": True, "changes": [], "lines": [line], "text": line}
+        return out
+    base, ref = got
+    if MG_MODES.index(cfg["mode"]) > MG_MODES.index(base["mode"]):
+        out["mode_lowered"] = {"from": base["mode"], "to": cfg["mode"], "base": ref,
+                               "text": "method_guard.mode was lowered on this branch: %s -> %s (base %s)"
+                                       % (base["mode"], cfg["mode"], ref)}
+    changes = [{"key": k, "from": base[k], "to": cfg[k]} for k in ("mode", "exit_ttl_h", "ignore") if cfg[k] != base[k]]
+    if changes:
+        every = [(c["key"], "method_guard.%s changed on this branch: %s -> %s (base %s)"
+                  % (c["key"], json.dumps(c["from"]), json.dumps(c["to"]), ref)) for c in changes]
+        lines = [ln for k, ln in every if not (k == "mode" and out["mode_lowered"])]   # a lowered mode prints once
+        out["config_changed"] = {"base": ref, "changes": changes, "lines": lines, "text": "; ".join(ln for _, ln in every)}
+    return out
+
+
+def _mg_mode_notice(cfg):
+    """A visible line whenever the effective mode is not the default, whatever the base branch holds: a mode lowered
+    directly on the base (merge-base == HEAD) has no comparison to show it."""
+    if cfg["mode"] == "block":
+        return None
+    return ("method_guard.mode is %s (the default is block): %s" % (cfg["mode"],
+            "drift is shown but the turn-close block never fires" if cfg["mode"] == "advisory"
+            else "drift is not measured"))
+
+
+def _mg_config_notice(cfg):
+    """What the guard is NOT watching, base-independent like `_mg_mode_notice`: a non-empty `ignore`, a non-default
+    `exit_ttl_h`. An ignore committed straight onto the base has no comparison to show it, so the effective values are
+    always on screen. No git read."""
+    parts = []
+    if cfg["ignore"]:
+        parts.append("method_guard.ignore is %s: signal 1 does not watch those paths" % json.dumps(cfg["ignore"]))
+    if cfg["exit_ttl_h"] != MG_TTL_H:
+        parts.append("method_guard.exit_ttl_h is %s (the default is %s): an exit lasts that many hours"
+                     % (json.dumps(cfg["exit_ttl_h"]), MG_TTL_H))
+    return "; ".join(parts) or None
+
+
+def _mg_integrity_note(ledger):
+    """The warning for a ledger that carries method exits or drift events and no `integrity` key. The engine stamps the
+    checksum on every write, so the key is absent only after a hand edit that removed it (or in a ledger from before
+    1.13.0, which has neither record): the confirmation in such a file cannot be told from a forged one."""
+    if not isinstance(ledger, dict) or "integrity" in ledger:
+        return None
+    have = [name for name, present in ((MG_EXITS_KEY, bool(ledger.get(MG_EXITS_KEY))),
+                                       ("drift events", any(isinstance(e, dict) and e.get("kind") in MG_EVENT_KINDS
+                                                            for e in ledger.get("events") or []))) if present]
+    if not have:
+        return None
+    return ("the ledger carries %s and no integrity checksum: it was edited outside the engine, so a method-exit "
+            "confirmation in it is not proof a human gave it (compare with `git log -p` of the ledger)"
+            % " and ".join(have))
+
+
+def _mg_events(ledger, ledger_path):
+    """The drift_ignored / guard_error events that are still to be shown: all of them until the repo is sealed."""
+    evs = [e for e in ledger.get("events") or [] if isinstance(e, dict) and e.get("kind") in MG_EVENT_KINDS]
+    if not evs:
+        return []
+    return [] if _sealed_state(ledger, ledger_path).get("ok") is True else evs
+
+
+def _mg_status(ledger, ledger_path):
+    """What readiness, the PR gate and uscha-status show -- or None when there is nothing to show, so a project that
+    never left the method keeps its exact payload: the exit open now (OFF-METHOD), the events still outstanding, a
+    mode lowered on the branch."""
+    live = _mg_live_exit(ledger)
+    try:
+        cfg = _mg_cfg(ledger, ledger_path)
+    except SystemExit as exc:
+        return {"mode": None, "error": str(exc.code)}
+    trace = _mg_trace(ledger_path, cfg)
+    low, changed, notice = trace["mode_lowered"], trace["config_changed"], _mg_mode_notice(cfg)
+    cnotice = _mg_config_notice(cfg)
+    inote = _mg_integrity_note(ledger)
+    evs = _mg_events(ledger, ledger_path)
+    if (live is None and low is None and changed is None and notice is None and cnotice is None and inote is None
+            and not evs):
+        return None
+    out = {"mode": cfg["mode"]}
+    if live is not None:
+        out["off_method"] = live
+    if notice is not None:
+        out["mode_notice"] = notice
+    if cnotice is not None:
+        out["config_notice"] = cnotice
+    if low is not None:
+        out["mode_lowered"] = low
+    if changed is not None:
+        out["config_changed"] = changed
+    if inote is not None:
+        out["integrity_missing"] = True
+        out["integrity_note"] = inote
+    if evs:
+        out["events"] = [{"kind": e.get("kind"), "at": e.get("at"), "note": e.get("note")} for e in evs]
+    out["lines"] = _mg_lines(out)         # what the PR guard prints, ASCII
+    return out
+
+
+def _mg_lines(st):
+    """The text of `_mg_status`, one line each (ASCII-safe for a hook's stderr)."""
+    lines = []
+    if (st or {}).get("error"):
+        lines.append("method_guard config error: %s" % st["error"])
+    ex = (st or {}).get("off_method")
+    if ex:
+        lines.append("OFF-METHOD: %s (requested by %s %s, since %s, expires %s; %s)" % (
+            ex.get("reason"), ex.get("requested_by"), "[agent]" if ex.get("origin") == "agent" else "[human]",
+            ex.get("since"), ex.get("expires_at"),
+            "confirmed by %s" % ex["confirmed_by"] if ex.get("confirmed_by") else "NOT confirmed by a human: it suspends nothing"))
+    if (st or {}).get("mode_notice"):
+        lines.append(st["mode_notice"])
+    if (st or {}).get("config_notice"):
+        lines.append(st["config_notice"])
+    if (st or {}).get("mode_lowered"):
+        lines.append(st["mode_lowered"]["text"])
+    lines.extend(((st or {}).get("config_changed") or {}).get("lines") or [])
+    if (st or {}).get("integrity_note"):
+        lines.append(st["integrity_note"])
+    for e in (st or {}).get("events") or []:
+        lines.append("%s at %s: %s" % (e.get("kind"), e.get("at"), e.get("note") or "(no note)"))
+    return lines
+
+
+def _mg_summary_ids(items):
+    return ", ".join("%s%s" % (i["id"], " (%s)" % ", ".join(i.get("paths", [])[:3]) if i.get("paths") else "") for i in items)
+
+
+def _mg_drift(ledger, ledger_path, cwd):
+    cfg = _mg_cfg(ledger, ledger_path)
+    live = _mg_live_exit(ledger)
+    suspends = bool(live and live["in_force"])
+    out = {"ledger": ledger_path, "mode": cfg["mode"], "mode_origin": cfg["origin"], "exit": live,
+           "suspends": suspends, "blocking": [], "advisory": [], "repos": [], "notes": [], "mode_lowered": None,
+           "config_changed": None, "mode_notice": _mg_mode_notice(cfg), "config_notice": _mg_config_notice(cfg),
+           "integrity_missing": False,
+           "drift_ignored": [], "blocks_turn": False}
+    trace = _mg_trace(ledger_path, cfg)         # a key of the block that differs from the base: shown in every mode
+    out["mode_lowered"], out["config_changed"] = trace["mode_lowered"], trace["config_changed"]
+    inote = _mg_integrity_note(ledger)
+    out["integrity_missing"] = inote is not None
+    if inote is not None:
+        out["integrity_note"] = inote
+    if cfg["mode"] == "off":
+        out["notes"].append("method_guard.mode is off: drift is not measured")
+    else:
+        names = [n for n in ledger.get("repos", {})]
+        matched = []
+        for n in names:
+            try:
+                rp = os.path.realpath(os.path.join(os.path.dirname(ledger_path), _repo_cfg(ledger, n).get("path", ".")))
+            except SystemExit:
+                continue
+            if _path_within(cwd, rp):
+                matched.append(n)
+        sealed = []
+        for n in (matched or names):
+            rd = _mg_repo_drift(ledger, ledger_path, n, cfg, sealed)
+            out["repos"].append(rd)
+            if rd["note"]:
+                out["notes"].append("%s: %s" % (n, rd["note"]))
+            for it in rd["items"]:
+                (out["blocking"] if it["blocking"] else out["advisory"]).append(dict(it, repo=n))
+        # signal 4: an agent's decision no human confirmed (one read over the project's documents)
+        try:
+            ao = _agent_origin_report(os.path.dirname(os.path.abspath(ledger_path)),
+                                      ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file"))
+            if ao["n_unconfirmed"]:
+                out["advisory"].append({"signal": 4, "id": "agent-decisions-unconfirmed", "blocking": False, "repo": None,
+                                        "n": ao["n_unconfirmed"],
+                                        "text": "%d agent-origin decision(s) not confirmed by a human: %s"
+                                                % (ao["n_unconfirmed"], _agent_origin_names(ao, 4))})
+        except OSError:
+            pass
+    out["drift_ignored"] = [{"kind": e.get("kind"), "at": e.get("at"), "note": e.get("note")}
+                            for e in _mg_events(ledger, ledger_path)]
+    out["blocks_turn"] = cfg["mode"] == "block" and bool(out["blocking"]) and not suspends
+    return out
+
+
+def _mg_resolve_ledger(args):
+    explicit = getattr(args, "ledger", None)
+    cwd = os.path.realpath(getattr(args, "cwd", None) or os.getcwd())
+    path = os.path.abspath(explicit) if explicit else _find_ledger_up(cwd)
+    return path, cwd
+
+
+def cmd_drift(args):
+    """READ-ONLY: the five signals of ADR-069, which block, the exit in force. Exit 0 whatever it finds (the hook reads
+    the JSON); a ledger that cannot be read, or a method_guard block that cannot be, exits non-zero naming why."""
+    path, cwd = _mg_resolve_ledger(args)
+    if path is None or not os.path.isfile(path):
+        body = {"ledger": None, "blocks_turn": False, "blocking": [], "advisory": [],
+                "note": "no QA-LEDGER.json up from %s: not a uscha project" % cwd}
+        print(json.dumps(body, indent=2, ensure_ascii=False) if args.json else "drift: " + body["note"])
+        return
+    os.chdir(os.path.dirname(path))     # configured repo paths are relative to the project root
+    ledger = _load(path)
+    try:
+        out = _mg_drift(ledger, path, cwd)
+    except SystemExit as exc:
+        if isinstance(exc.code, str):
+            print(exc.code, file=sys.stderr)
+            sys.exit(2)
+        raise
+    if args.json:
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return
+    print("DRIFT (method_guard.mode %s): %d blocking, %d advisory%s" % (
+        out["mode"], len(out["blocking"]), len(out["advisory"]),
+        " -- the turn-close block is suspended by the exit below" if out["suspends"] and out["blocking"] else ""))
+    for it in out["blocking"] + out["advisory"]:
+        print("  %s signal %d [%s] %s: %s%s" % ("!" if it["blocking"] else "·", it["signal"], it.get("repo") or "-",
+                                                 it["id"], it["text"],
+                                                 " -- %s" % ", ".join(it["paths"]) if it.get("paths") else ""))
+    for note in out["notes"]:
+        print("  · " + note)
+    for ln in _mg_lines({"off_method": out["exit"], "mode_notice": out["mode_notice"], "config_notice": out["config_notice"],
+                         "mode_lowered": out["mode_lowered"],
+                         "config_changed": out["config_changed"], "integrity_note": out.get("integrity_note"),
+                         "events": out["drift_ignored"]}):
+        print("  " + ln)
+
+
+def _mg_agent_refusal(what, example):
+    marker = _agent_marker()
+    if marker:
+        print("[qa_ledger] %s REFUSED: this process carries %s=%s -- it is an agent's shell, and this is a human act. "
+              "Agent: STOP, show this command to the human and ask them to run it in their own terminal:\n    %s"
+              % (what, marker, os.environ.get(marker), example), file=sys.stderr)
+        sys.exit(2)
+
+
+def cmd_method_exit(args):
+    """Record an exit from the method (ADR-069 decision 3), or confirm one. The agent requests with
+    `--requested-by agent` (origin: agent; it suspends nothing until a human confirms); a request by any other name is
+    a human's and is in force at once, and so is refused in an agent's shell, like the confirmation. Exit 2 refuses,
+    nothing written."""
+    args.ledger = os.path.abspath(args.ledger)
+    ledger = _load(args.ledger)
+    now = _mg_now()
+    if args.confirm:
+        example = "qa_ledger.py method-exit --confirm %s --by <NAME>" % args.confirm
+        if not _mg_human(args.by):
+            print("[qa_ledger] method-exit --confirm is a HUMAN act: it needs --by NAME (a name that is not `agent`). "
+                  "Run it in your own terminal:\n    %s" % example, file=sys.stderr)
+            sys.exit(2)
+        _mg_agent_refusal("method-exit --confirm", example)
+        rec = next((r for r in ledger.get(MG_EXITS_KEY) or [] if isinstance(r, dict) and r.get("id") == args.confirm), None)
+        if rec is None:
+            print("[qa_ledger] method-exit --confirm: no exit %s in the ledger" % args.confirm, file=sys.stderr)
+            sys.exit(2)
+        view = _mg_exit_view(rec, now)
+        if view["state"] != "pending":
+            print("[qa_ledger] method-exit --confirm REFUSED: %s is %s%s -- only a pending request can be confirmed"
+                  % (rec.get("id"), view["state"], " (it expired at %s)" % view["expires_at"] if view["state"] == "expired" else ""),
+                  file=sys.stderr)
+            sys.exit(2)
+        rec["confirmed_by"], rec["confirmed_at"] = args.by.strip(), now.isoformat(timespec="seconds")
+        _touch_event(ledger, "method-exit-confirmed", rec["id"])
+        _save(args.ledger, ledger)
+        print("[qa_ledger] %s confirmed by %s -- OFF-METHOD until %s (the turn-close block is suspended; pr-gate and "
+              "check-terminado ask for exactly what they asked before)" % (rec["id"], args.by.strip(), view["expires_at"]))
+        return
+    if not _has_word(args.requested_by) or not _has_word(args.reason):
+        print("[qa_ledger] method-exit needs --reason TEXT (why the method is left) and --requested-by NAME (`agent` when "
+              "the agent asks; a human's own name when a human does). To confirm one: --confirm <ID> --by NAME.",
+              file=sys.stderr)
+        sys.exit(2)
+    agent = not _mg_human(args.requested_by)
+    if not agent:
+        _mg_agent_refusal("method-exit with --requested-by %s" % args.requested_by,
+                          "qa_ledger.py method-exit --reason \"...\" --requested-by %s" % args.requested_by)
+    cfg = _mg_cfg(ledger, args.ledger)
+    live = _mg_live_exit(ledger, now)
+    if live is not None:
+        print("[qa_ledger] method-exit REFUSED: %s is already open (%s) -- `method-resume` ends it first"
+              % (live["id"], live["state"]), file=sys.stderr)
+        sys.exit(2)
+    rid = "ME-%d" % (1 + len([r for r in ledger.get(MG_EXITS_KEY) or [] if isinstance(r, dict)]))
+    at = now.isoformat(timespec="seconds")
+    rec = {"id": rid, "reason": args.reason.strip(), "requested_by": args.requested_by.strip(),
+           "origin": "agent" if agent else "human", "requested_at": at, "ttl_h": cfg["exit_ttl_h"],
+           "confirmed_by": None if agent else args.requested_by.strip(),
+           "confirmed_at": None if agent else at}
+    ledger.setdefault(MG_EXITS_KEY, []).append(rec)
+    _touch_event(ledger, "method-exit", rid)
+    _save(args.ledger, ledger)
+    view = _mg_exit_view(rec, now)
+    if agent:
+        print("[qa_ledger] %s recorded (origin: agent) -- it suspends NOTHING until a human confirms it, in their own "
+              "terminal: qa_ledger.py method-exit --confirm %s --by <NAME>  (expires %s)" % (rid, rid, view["expires_at"]))
+    else:
+        print("[qa_ledger] %s recorded -- OFF-METHOD until %s (%s asked): the turn-close block is suspended; pr-gate and "
+              "check-terminado ask for exactly what they asked before" % (rid, view["expires_at"], args.requested_by.strip()))
+
+
+def cmd_method_resume(args):
+    """End the exit that is open and list the drift accumulated while it was in force: the work to close before the seal."""
+    args.ledger = os.path.abspath(args.ledger)
+    ledger = _load(args.ledger)
+    now = _mg_now()
+    live = _mg_live_exit(ledger, now)
+    if live is None:
+        print("[qa_ledger] method-resume: no exit is open (nothing recorded)")
+        return
+    rec = next(r for r in ledger[MG_EXITS_KEY] if isinstance(r, dict) and r.get("id") == live["id"])
+    rec["ended_at"], rec["ended_by"] = now.isoformat(timespec="seconds"), (args.by or "").strip() or None
+    _touch_event(ledger, "method-resume", rec["id"])
+    _save(args.ledger, ledger)
+    print("[qa_ledger] %s ended: back ON the method" % rec["id"])
+    os.chdir(os.path.dirname(args.ledger))
+    d = _mg_drift(ledger, args.ledger, os.getcwd())
+    items = d["blocking"] + d["advisory"]
+    print("drift accumulated while the exit was open (close it before the seal): %d item(s)" % len(items))
+    for it in items:
+        print("  %s signal %d [%s] %s: %s%s" % ("!" if it["blocking"] else "·", it["signal"], it.get("repo") or "-", it["id"],
+                                                 it["text"], " -- %s" % ", ".join(it["paths"]) if it.get("paths") else ""))
+
+
+def cmd_drift_record(args):
+    """Record that a turn ended over blocking drift (`drift_ignored`) or that the guard could not measure (`guard_error`):
+    the trace the Stop hook leaves when its one block per turn has been used. Written by the hook; `readiness` and
+    `uscha-status` show it until the seal."""
+    args.ledger = os.path.abspath(args.ledger)
+    ledger = _load(args.ledger)
+    note = (args.note or "").strip()[:MG_NOTE_MAX]
+    ledger.setdefault("events", []).append({"kind": args.kind, "at": _now(), "note": note or None})
+    _touch_event(ledger, args.kind.replace("_", "-"), None)
+    _save(args.ledger, ledger)
+    print("[qa_ledger] %s recorded%s" % (args.kind, ": " + note if note else ""))
 
 
 # -- cycle: an explicit marker -------------------------------------------------------------------
@@ -22977,7 +23710,7 @@ def cmd_profile(args):
 # only without --record. T192 derives from the source that none of them reaches _save or the ledger lock.
 def _read_scope_funcs():
     return (cmd_phase, cmd_converged, cmd_dashboard,
-            cmd_check_terminado, cmd_pr_gate, cmd_summary, cmd_top)
+            cmd_check_terminado, cmd_pr_gate, cmd_summary, cmd_top, cmd_drift)
 
 
 def _main_run(argv=None):

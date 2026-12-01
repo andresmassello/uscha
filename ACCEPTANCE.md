@@ -3086,3 +3086,87 @@ mentions the golden suffix is not a golden. Best-effort, as before: an indirect 
   registered, never marks it in a clean install, and a clean install stays healthy.
 - [ ] AC-GG-07 - the hook docstring, REFERENCE, the constitution and the changelog state the path-not-text rule
   (reads the repo root: UNMEASURED from an extracted kit).
+
+## The method guard (2.23.0) - closes on green `AC-MG-nn` smoke assertions (T209, T211)
+
+ADR-069. Drift from the method is measured by the engine (`drift`), a turn cannot end over blocking drift (the `Stop`
+hook), and leaving the method is a recorded act a human confirms (`method-exit`, `method-resume`). Narrative spec:
+`docs/method-guard/SPEC.md`; model: `docs/method-guard/models/`. The block is text-based and best-effort, like the other
+guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
+
+- [ ] AC-MG-01 - code changed after the last witnessed `test-run` is blocking drift (any tracked file, or untracked and
+  not ignored, whose content differs from the run's tree stamp; a commit of exactly the tested tree is not a change); a
+  change to Markdown, to the method's artifacts or to a `method_guard.ignore` path alone is not; with no witnessed run,
+  code on the branch against its base is.
+- [ ] AC-MG-02 - a commit on the branch after the last recorded review is blocking drift when it changed what the
+  review looked at (a docs-only commit leaves the review current); a branch with reviewable commits and no review
+  recorded is blocking drift.
+- [ ] AC-MG-03 - signals 3, 4 and 5 (code on the branch while ACCEPTANCE stood still or tests carry no `acNN` tag;
+  `origin: agent` decisions no human confirmed; five commits without a seal) advise and never block, and a turn with
+  only advice ends.
+- [ ] AC-MG-04 - the `Stop` hook blocks the first attempt to end a turn with blocking drift and no confirmed exit,
+  naming what is missing (a replay of the field failure: code changed, no test-run, no review); a second attempt in the
+  same turn passes and records exactly one `drift_ignored`, shown by `readiness` until the seal; a second attempt after
+  the gap was closed records nothing; documents-only turns, `advisory` and `off` are not blocked.
+- [ ] AC-MG-05 - an exit requested by the agent suspends nothing until a human confirms it; a confirmed exit suspends
+  the turn-close block (and the pass records no `drift_ignored`); an exit older than `exit_ttl_h` (default 8, from the
+  request) suspends nothing and cannot be confirmed.
+- [ ] AC-MG-06 - the PreToolUse hook blocks the agent's shell tool from running `method-exit --confirm` and
+  `method-exit` with a `--requested-by` other than `agent` (prefixes, `=` forms, quoted and wrapped commands, a
+  variable value); `--requested-by agent` and unrelated commands pass; the engine refuses the same acts in a known
+  agent shell; a human's exit is in force at once and its TTL counts from the request.
+- [ ] AC-MG-07 - with a confirmed exit in force, `pr-gate` (apart from its `method_guard` key) and `check-terminado`
+  answer exactly as without it; `method-resume` ends the exit, lists the drift accumulated while it was open, and the
+  block applies again.
+- [ ] AC-MG-08 - `OFF-METHOD` (reason, who asked, since when) shows in `readiness` (text and JSON), in `drift` and in
+  the PR guard's message; a branch that lowered `method_guard.mode` against its base shows there too, and a mode the
+  base already had does not (AC-MG-13 and AC-MG-14 carry the rest of the block's visibility).
+- [ ] AC-MG-09 - with no ledger the hook allows; when the engine fails (a `method_guard` block that cannot be read, a
+  missing engine) the hook blocks once and then passes, recording `guard_error`; an unreadable payload never traps the
+  agent; `doctor` reports `method_guard: advisory` on the targets without a blocking hook and leaves a healthy
+  Claude target's JSON shape alone.
+- [ ] AC-MG-10 - the drift read is bounded by what it launches, not by a clock: git processes only (a ceiling on
+  their number), no test command and no scanner, and a generous wall-time net on a 150-file repo with a test-run and a
+  review recorded. The gate is the git-launch ceiling (16; 12 observed) and the 3000 ms in-process net; the observed
+  time is about 0.3 s in-process, 0.5 s for the process and 0.55 s for the Stop hook on a quiet Windows box (the owner saw
+  about 0.8 s), a measurement and not a promise.
+- [ ] AC-MG-11 - the model is green at its `ci` tier (`python tools/model-check.py check`: 0 findings), its vacuity
+  configs break, and every counterexample config names the AC-MG case that replays it.
+- [ ] AC-MG-12 - INV-METHOD-01 is in `CONSTITUTION.md` as enforced; README, REFERENCE, the devloop SKILL, the
+  `uscha-status` skill and the changelog say what the engine does (repo rule 2); `hooks.json` and the installer register
+  the Stop hook and keep the PreToolUse guard.
+- [ ] AC-MG-13 - `method_guard.ignore` is not an invisible kill switch: a change to ANY key of the `method_guard` block
+  against the base branch (`ignore`, `exit_ttl_h`, `mode`) is listed as `config_changed` in `drift --json` and as a
+  `method_guard.<key> changed on this branch` line in `readiness` (text and JSON), `pr-gate` and the PR guard's message;
+  a block the base already had, or an equal one, lists nothing, and a project with no block keeps its payload.
+- [ ] AC-MG-14 - `drift --json` carries `mode_lowered` in every mode (`off` included); a `method_guard.mode` that is not
+  `block` is a visible line (`mode_notice`) in `readiness`, `drift`, `pr-gate` and the PR guard's message wherever the base
+  stands, a mode committed straight onto the base branch included; the default says nothing; a block that carries `ignore`
+  with no base branch to compare is listed as `base_unknown`, and deleting a block lists nothing; reading the block keeps
+  the drift read inside AC-MG-10's git-launch ceiling.
+- [ ] AC-MG-15 - a ledger that carries `method_exits` or drift events and no `integrity` key is flagged
+  (`integrity_missing` in `readiness` text and JSON, `drift --json`, `pr-gate` and the PR guard's message); an intact
+  ledger, and an older ledger with neither record, are not; the REFERENCE says the checksum is not a secret.
+- [ ] AC-MG-16 - the PreToolUse guard also blocks an engine `method-exit` command that removes the agent marker (`env -u`,
+  `env -i`, `env --unset`, `unset`, an assignment of `CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT`) or whose flag the shell
+  assembles (a dollar sign or a backtick in any token after the verb); a plain `--requested-by agent` and unrelated
+  `env` / `unset` commands pass; the remaining limits (a copied engine, `python -c`, `xargs`) are in
+  the hook docstring and the REFERENCE (reads the repo root: UNMEASURED from an extracted kit).
+- [ ] AC-MG-19 - what the guard is not watching is always on screen: a non-empty `method_guard.ignore` or a non-default
+  `exit_ttl_h` is a base-independent `config_notice` naming the effective values in `readiness` (text and JSON), `drift
+  --json`, `pr-gate` and the PR guard's message, an `ignore` committed straight onto the base branch included; the defaults,
+  written out or not, say nothing.
+- [ ] AC-MG-20 - the PreToolUse guard reads a verb the shell builds as `method-exit` intent: in a segment that runs the
+  engine, any later token holding a dollar sign or a backtick (`$M`, `${M:-method}-exit`, `$(echo method-exit)`) is
+  scanned for `--confirm` / a `--requested-by` other than `agent`, counts as `method-exit` for marker removal, and is refused
+  when it is assembled with another built token; marker removal is read past an option argument (`env -C DIR -u
+  CLAUDECODE`) and in PowerShell (`$env:CLAUDECODE=`, `Remove-Item Env:CLAUDECODE`); a lone `$VAR` in another engine verb
+  passes; `config_changed.text` is never empty; the REFERENCE names the signal-1 quiet spots that stay limits (reads the repo
+  root: UNMEASURED from an extracted kit).
+- [ ] AC-MG-17 - signal 1 does not use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
+  `generated`, `testdata` and `coverage` counts, tracked or untracked and not ignored; a git-ignored directory, Markdown
+  and a `method_guard.ignore` path still do not.
+- [ ] AC-MG-18 - SPEC, ACCEPTANCE, REFERENCE, the changelog and ADR-069 state what the performance gate measures (the
+  git-launch ceiling, the wall net, the observed end-to-end time) and no longer promise a fixed time; ADR-069 carries the
+  dated amendment of 2026-12-01; the REFERENCE names `config_changed`, `mode_notice` and `integrity_missing` (reads the
+  repo root: UNMEASURED from an extracted kit).

@@ -24,7 +24,7 @@ evidence-classed, content-addressed, and promoted to the contract only by a per-
 human verdict (ADR-013).**
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.22.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.23.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -80,6 +80,10 @@ below.
   loop's `loop_count`), use the measured number — never keep a parallel tally of your own.
 - `<target>` — the artifact this turn feeds (`SPEC`, `ADR-003`, `ACCEPTANCE`, `LEDGER`,
   `RECEIVED`, ...). Drop `→ <target>` only when the turn genuinely feeds none.
+
+**While an exit from the method is open (ADR-069, kit 2.23.0)** -- `drift --json` reports `exit` (`OFF-METHOD`) -- the
+breadcrumb reads `[uscha · OFF-METHOD · reverse-discovery · <step> → <target>]`, so the operator never mistakes a deliberate exit for
+the method. An exit the human has not confirmed suspends nothing; say so.
 
 **Close with the close block ONCE, when the skill finishes** — not on every turn. Ending
 without it is a defect, even when the phase converged cleanly:

@@ -85,3 +85,11 @@ readiness until a human `--resolve`s it.
   file, `.gitleaksignore`, `.gitleaks.toml`, `.osv-scanner.toml` / `osv-scanner.toml`), is named in the `pr-gate` output and in the PR
   message the guard asks for. The human reviewer of the PR is the check that is out of the agent's reach.
   *(Introduced with ADR-068; rewritten to claim exactly this in 2.22.0.)*
+
+- **INV-METHOD-01 — The agent does not leave the method without an exit a human confirmed; every drift from
+  the method is measured and visible.** *(Introduced with ADR-069, decided 2026-11-30; enforced since 2.23.0.
+  What enforces it: `drift` measures the signals, the Claude Code `Stop` hook stops the first attempt to end a turn over
+  blocking drift and the engine records `drift_ignored` on the second, `method-exit` needs a human's confirmation to
+  suspend that block, and a PreToolUse hook plus the engine keep the agent from confirming its own exit. Best-effort and
+  text-based, like the other guards: it makes the silent exit a recorded, visible act; it is not a sandbox, and it
+  advises only, outside Claude Code.)*

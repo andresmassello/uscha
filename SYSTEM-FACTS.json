@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 70,
+    "count": 74,
     "list": [
       "bench",
       "bench-curate",
@@ -50,6 +50,8 @@
       "dashboard",
       "discover",
       "doctor",
+      "drift",
+      "drift-record",
       "escalate",
       "execution-policy",
       "facts",
@@ -66,6 +68,8 @@
       "lang-compare",
       "log-gate",
       "log-step",
+      "method-exit",
+      "method-resume",
       "model-check",
       "operability",
       "oscillation",
@@ -102,5 +106,5 @@
       "waste-check"
     ]
   },
-  "version": "2.22.0"
+  "version": "2.23.0"
 }
