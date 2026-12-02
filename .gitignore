@@ -32,6 +32,9 @@ QA-LEDGER*.json.recovery-*
 !/uscha-kit/tests/fixtures/uscha-top/*/QA-LEDGER.json
 REBUILD-BASELINE.json
 .claude/settings.local.json
+# agent worktrees: the engine walks untracked directories only a local rule hides, so a worktree here
+# reads as hundreds of changed code files (measured: 787) -- committed, because only a committed .gitignore hides a file from the floor
+.claude/worktrees/
 
 # statusline: regenerated each Stop hook (like mirador.html)
 .claude/uscha-progress.json
