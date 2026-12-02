@@ -289,4 +289,4 @@ literal verb passes. Every form AC-MG-06, -16 and -20 blocked stays blocked (AC-
   `method-exit` and `floor-exception` (ADR-070's per-tool exception): `--confirm`, a `--requested-by` other than exactly
   `agent`, a flag or verb the shell assembles, and a removed agent marker are refused for both (AC-MG-23, smoke T214).
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 511 checks · 0 fail; acceptance 803/804.
