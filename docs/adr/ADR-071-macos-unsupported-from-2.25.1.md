@@ -30,7 +30,7 @@ line.
    ubuntu-latest/py3.13 and windows-latest/py3.8. The matrix variables are renamed `GRID_FULL` and `GRID_REDUCED`, because
    `SIX` and `THREE` would now be false names.
 2. **The claims go with the cells.** README, CONTRIBUTING, SECURITY, CLAUDE.md, `docs/CROSS-PLATFORM.md`, the site and
-   `llms.txt` say that macOS was measured up to 2.24.0 and is unsupported since 2.25.1 (rule 2: under-claim). A line that
+   `llms.txt` say, where they name the last measurement, that macOS was measured up to 2.25.0 (whose tag was red on it) and is unsupported since 2.25.1 (rule 2: under-claim). A line that
    merely describes how a tool behaves on macOS stays.
 3. **Nothing that works is removed.** The darwin branch of `install-uscha.py`, the `open` fallback and its T108 tests stay;
    they are not a promise of support. No `os` block is added to `package.json`, and `mktemp` is not fixed.

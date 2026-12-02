@@ -153,11 +153,11 @@ itself.
   temp dir with `ignore_errors=True` and call it cleaned (Windows leaves it behind): `_suite_tmp.rmtree_robust` in tests, `_rmtree_robust`
   in the engine. A block run alone (outside the suite) still uses the system temp, as before.
 
-- **The smoke suite should still parse under bash 3.2** — the one macOS ships (2007, GPLv3). macOS was measured up to 2.24.0 and is unsupported since 2.25.1 (ADR-071): **no CI cell measures bash 3.2 any more**, so these are writing rules kept on purpose, guarded by the static checks (AC-PJ-03, `bash -n`), not by a run.
+- **The smoke suite should still parse under bash 3.2** — the one macOS ships (2007, GPLv3). macOS was measured up to 2.25.0 (whose tag was red on it) and is unsupported since 2.25.1 (ADR-071): **no CI cell measures bash 3.2 any more**, so these are writing rules kept on purpose, guarded by the static checks (AC-PJ-03, `bash -n`), not by a run.
   Inside a `VAR=$(... <<'PY' ... PY )` block, a **literal `'` or `"` in a Python character
   class** (e.g. `['"]`) makes bash 3.2 hunt for a matching quote to the end of the file and die
   with `unexpected EOF while looking for matching`. Bash 4/5 (Linux, git-bash) parse it fine, so
-  it is invisible locally — until 2.24.0 only the macOS CI cell caught it. Write the quotes as `\x27` /
+  it is invisible locally — until 2.25.0 only the macOS CI cell caught it. Write the quotes as `\x27` /
   `\x22`. Same family: **no backticks in comments inside those heredocs** — the shell runs them
   as command substitution and silently truncates the code. Also same family, paid for on
   2026-08-01: **a literal `${` inside those heredocs** (e.g. matching the GitHub Actions
@@ -172,7 +172,7 @@ itself.
   delimiter word (`PYX = ...`) ends the heredoc there. Never begin a line with `PY` in those
   blocks; `bash -n` catches it. A text scanner for this is NOT worth writing — the
   obvious one flags every `d["key"]` subscript in the suite (211 false positives when tried);
-  the macOS cell was the measurement until 2.24.0.
+  the macOS cell was the measurement until 2.25.0.
 
 - **Windows 8.3 short paths break path comparison in CI, not locally** (paid for on
   2026-08-02). A temp dir under a username longer than 8 chars is reported in short form

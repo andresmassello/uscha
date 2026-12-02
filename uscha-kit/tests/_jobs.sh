@@ -17,7 +17,7 @@
 # that left no result file, or an unreadable one, is one FAIL that names the unit, never a
 # silently shorter sum.
 #
-# bash 3.2 only (the macOS CI cell): no `wait -n`, no associative arrays, no mapfile/readarray,
+# bash 3.2 only (no CI cell runs it since 2.25.1; AC-PJ-03 is the guard): no `wait -n`, no associative arrays, no mapfile/readarray,
 # no case-modifying expansions. The running set is counted from per-unit `.done` markers AND
 # the launch pid: a unit whose `.done` is missing but whose wrapper process is gone (SIGKILL,
 # OOM) counts as finished, so the throttle can never spin on a corpse (2.8.1). Lists are

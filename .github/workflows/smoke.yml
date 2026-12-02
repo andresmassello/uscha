@@ -3,17 +3,17 @@ name: smoke
 # Cross-platform validation. The audit that motivated this (docs/CROSS-PLATFORM.md) was
 # STATIC -- nobody had run the suite on a real Linux or macOS box. Per the kit's own
 # doctrine, "cross-platform" is a claim until it is MEASURED. This is that measurement for
-# Linux and Windows. macOS was measured up to 2.24.0 and is unsupported since 2.25.1 (ADR-071):
+# Linux and Windows. macOS was measured up to 2.25.0 and is unsupported since 2.25.1 (ADR-071):
 # no macOS cell runs here, and no doc claims one. A red cell here is a real finding, not a flake.
 
 # Was MANUAL-ONLY for a day (2026-07-25): the account ran out of Actions minutes and every push
 # produced a run that died in 6s with "recent account payments have failed" -- six red cells that
 # measured NOTHING, which is worse than no signal because a red grid reads like a real failure.
 # The repo is PUBLIC as of 2026-07-26, so standard runners are free again and the matrix is back
-# on every push. (macOS cells ran from then until 2.24.0 and were dropped in 2.25.1, ADR-071.)
+# on every push. (macOS cells ran from then until 2.25.0 and were dropped in 2.25.1, ADR-071.)
 
 # TWO cells on a branch push or PR, FOUR on a tag or a manual dispatch (ADR-071; six and three until
-# 2.24.0, when two macOS cells were part of each). Four cells of a ~35-minute suite on every push is
+# 2.25.0, when two macOS cells were part of each). Four cells of a ~35-minute suite on every push is
 # a lot of measurement to buy the same answer twice: the grid exists for the failure that is
 # INVISIBLE outside it -- 8.3 short paths under `runneradmin` on Windows -- plus the 3.8-vs-3.9+
 # interpreter split. The reduced grid keeps one cell for each: ubuntu/3.13 (the reference cell) and

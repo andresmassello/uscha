@@ -11,8 +11,8 @@ floor, the per-run suite temp root, the ritual-safe floor) ships in it.
   -- ubuntu-latest/py3.13 and windows-latest/py3.8. Both macOS cells are gone; the matrix variables are `GRID_FULL` and
   `GRID_REDUCED` (were `SIX` / `THREE`). `publish.yml`, `tools/release.py`, `CLAUDE.md` and `docs/CROSS-PLATFORM.md` say
   four and two; the gate logic is unchanged and still fails closed.
-- **Claims.** README, CONTRIBUTING, SECURITY, `site/` and `llms.txt` say macOS was measured up to 2.24.0 and is
-  unsupported since 2.25.1.
+- **Claims.** README, CONTRIBUTING, SECURITY, `site/` and `llms.txt` say macOS is unsupported since 2.25.1;
+  where they name the last measurement it is 2.25.0, whose tag was red on both macOS cells.
 - **Given up, said out loud.** bash 3.2 and the user temp-dir behaviour of a macOS `mktemp` are no longer measured. The
   bash 3.2 writing rules in `CLAUDE.md` stay; the static checks (AC-PJ-03, `bash -n`) stay.
 - **Why 2.25.0 went red.** AC-TM-01 found three bare `mktemp -d` directories outside the suite root on macOS, where

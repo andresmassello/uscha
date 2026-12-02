@@ -115,7 +115,7 @@
       "col": 1,
       "type": "cloud",
       "label": "CI en el tag",
-      "sublabel": "smoke de 6 celdas",
+      "sublabel": "smoke de 4 celdas",
       "width": 118,
       "tag": "rojo = espera"
     },

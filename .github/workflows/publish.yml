@@ -93,7 +93,7 @@ jobs:
       # narration). When such a run exists it is cited as the receipt and the suite is not
       # repeated here (~30 min saved per release, decided 2026-08-18).
       #
-      # Since 1.97.0 a branch push runs TWO cells and a tag runs FOUR (smoke.yml; THREE and SIX until 2.24.0), so "a smoke
+      # Since 1.97.0 a branch push runs TWO cells and a tag runs FOUR (smoke.yml; THREE and SIX until 2.25.0), so "a smoke
       # run for this SHA" is no longer one thing: the same commit carries the 2-cell run from
       # the push to main AND the 4-cell run from the tag. This step selects the TAG's run by
       # `head_branch` -- for a tag-triggered or tag-dispatched run GitHub records the tag name

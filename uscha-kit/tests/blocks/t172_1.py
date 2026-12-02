@@ -401,7 +401,7 @@ def measure():
         for f in sorted(os.listdir(wfd)):
             if f != "smoke.yml" and "USCHA_JOBS" in read(os.path.join(wfd, f)):
                 probs.append("workflow %s sets USCHA_JOBS" % f)
-        # teeth: drop the pin, then pin a second cell, then pin the reduced grid
+        # teeth: drop the pin, pin a second cell, put a macOS cell back
         pinned_cell = DQ + "jobs" + DQ + ":" + DQ + "1" + DQ
         if text.count(pinned_cell) != 1:
             probs.append("the probe anchor (the jobs field) is gone: update the probe")
@@ -411,7 +411,13 @@ def measure():
                         DQ + "os" + DQ + ":" + DQ + "windows-latest" + DQ + "," + DQ + "python" + DQ
                         + ":" + DQ + "3.13" + DQ,
                         DQ + "os" + DQ + ":" + DQ + "windows-latest" + DQ + "," + DQ + "python" + DQ
-                        + ":" + DQ + "3.13" + DQ + "," + pinned_cell, 1)}
+                        + ":" + DQ + "3.13" + DQ + "," + pinned_cell, 1),
+                    # same cell count, so only the macOS check can see it
+                    "macOS cell in the full grid": text.replace(
+                        DQ + "os" + DQ + ":" + DQ + "windows-latest" + DQ + "," + DQ + "python" + DQ
+                        + ":" + DQ + "3.13" + DQ,
+                        DQ + "os" + DQ + ":" + DQ + "macos-latest" + DQ + "," + DQ + "python" + DQ
+                        + ":" + DQ + "3.13" + DQ, 1)}
             for label, mut in muts.items():
                 if mut == text or not workflow_problems(mut):
                     probs.append("the workflow judge stays green on a copy: %s" % label)

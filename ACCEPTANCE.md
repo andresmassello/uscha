@@ -1846,7 +1846,7 @@ mode line, a probe against v2.8.1 and the docs that describe all of it.
   to that environment is caught by the same walk. Without the script (an extracted kit) this reads
   UNMEASURED.
 - [ ] AC-PD-05 - the full grid of `.github/workflows/smoke.yml` (parsed from its embedded JSON)
-  has four cells (six until 2.24.0; no macOS cell since 2.25.1, ADR-071) and exactly one carries a `jobs` field, ubuntu-22.04/py3.8 with `"1"` (pinned in 2.10.1: `ubuntu-latest` became 26.04, which has no Python 3.8 build); the
+  has four cells (six until 2.25.0; no macOS cell since 2.25.1, ADR-071) and exactly one carries a `jobs` field, ubuntu-22.04/py3.8 with `"1"` (pinned in 2.10.1: `ubuntu-latest` became 26.04, which has no Python 3.8 build); the
   reduced grid keeps two cells (`ubuntu`/3.13 and `windows`/3.8) with only `os` and `python`, and neither grid carries a macOS cell; the suite step takes the value from
   `matrix.jobs` and exports `USCHA_JOBS` only when it is non-empty; no other workflow sets
   `USCHA_JOBS`; copies with the pin removed and with a second cell pinned both go red. Without the

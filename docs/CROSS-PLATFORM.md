@@ -1,9 +1,9 @@
 # Cross-platform support — audit (measured)
 
-Status: **done for Linux and Windows — measured, not narrated. macOS was measured up to 2.24.0
+Status: **done for Linux and Windows — measured, not narrated. macOS was measured up to 2.25.0
 and is unsupported since 2.25.1 (ADR-071, the owner's decision).** Linux and Windows each run
 the full smoke suite on the CI matrix: **two cells on a branch push or PR, all four on a tag or a
-manual dispatch** (the table under *The measurement* says which cells and why). Until 2.24.0 the
+manual dispatch** (the table under *The measurement* says which cells and why). Until 2.25.0 the
 grid also had two macOS cells (three and six cells in all); they are gone, and so is every claim
 that rested on them: no CI cell measures macOS or bash 3.2 any more. This document is the audit
 trail of getting there — kept as the record of what was found and fixed, not an open roadmap; the
@@ -21,7 +21,7 @@ split, and the smoke suite's platform-gated fixtures.
 
 The real work was **three narrow seams and one missing measurement** — all now closed. The
 measurement came first, because — by the kit's own rule — *cross-platform stays narrated until
-the suite runs green on Linux and macOS.* It did, on every push, until 2.24.0; since 2.25.1 the
+the suite runs green on Linux and macOS.* It did up to 2.24.0; the v2.25.0 tag was red on both macOS cells, and since 2.25.1 the
 claim is Linux and Windows only — two cells on a branch, all four on a tag.
 
 ## The measurement (do this first)
@@ -29,7 +29,7 @@ claim is Linux and Windows only — two cells on a branch, all four on a tag.
 `.github/workflows/smoke.yml` runs the smoke suite on `ubuntu` / `windows` × Python `3.8` (the
 declared floor) and `3.13` — the full four on a tag or a manual dispatch, a two-cell subset on a
 branch push or PR (see the next section for which two and why; `macos-latest` cells were part of it
-until 2.24.0). The audit below is **static** — nobody has executed the suite on a real Linux or macOS
+until 2.25.0). The audit below is **static** — nobody has executed the suite on a real Linux or macOS
 box. CI turns the audit's hypotheses into facts, surfaces anything the static read missed, and
 gives every fix below a red-to-green signal to build against. **Start here, then fix #1–#3 with
 evidence in hand.**
@@ -44,7 +44,7 @@ be discovered from a checks list:
 | push to a branch, pull request | **2** | `ubuntu`/3.13, `windows`/3.8 |
 | tag `v*`, manual dispatch | **4** | the full `ubuntu`/`windows` × `3.8`/`3.13` grid |
 
-(Until 2.24.0 these were 3 and 6, with `macos`/3.13 in the reduced set and `macos`/3.8 + 3.13 in the full one.)
+(Until 2.25.0 these were 3 and 6, with `macos`/3.13 in the reduced set and `macos`/3.8 + 3.13 in the full one.)
 
 A full grid of a ~35-minute suite on every push bought the same answer several times — which is why
 the grid was reduced in 1.97.0, and not why it exists in the first place. The grid exists
@@ -124,7 +124,7 @@ a real macOS runner rather than reasoning about macOS.
 |---|---|---|
 | Windows | CI matrix (py3.8 + py3.13) + native local runs | **measured, 393/393** |
 | Linux | CI matrix (py3.8 + py3.13) + real Ubuntu 22.04 via WSL (Python 3.10, Node 24) | **measured, 393/393** |
-| macOS | CI matrix (py3.8 + py3.13) on real `macos-latest` runners, up to 2.24.0 | **measured, 393/393 at the time; unsupported since 2.25.1 (ADR-071), no longer measured** |
+| macOS | CI matrix (py3.8 + py3.13) on real `macos-latest` runners, up to 2.25.0 (that tag was red on both) | **measured, 393/393 at the time; unsupported since 2.25.1 (ADR-071), no longer measured** |
 
 **Local verification still works and is still worth running** — it is faster than a push and it
 caught real defects while CI was down: `bash uscha-kit/tests/smoke-engine.sh` natively, and
@@ -207,7 +207,7 @@ mechanism and make both paths agree.
    the `.py` runs on the engine's own Python (always present), only the `.ps1` needs
    `powershell`/`pwsh`. A healthy `.py` install now reads OK on every OS; a plugin `.ps1`
    install on Linux without pwsh now warns *honestly* (that gap is finding #1). Regression:
-   smoke **T97** — a `.py`-registered hook reads OK, and the CI Linux/macOS runners (no
+   smoke **T97** — a `.py`-registered hook reads OK, and the CI Linux runners (and macOS, up to 2.25.0; no
    powershell) are the negative control proving it needs none.
 3. **Statusline `python` → per-OS resolution (#3)** — resolve `python3`-first on non-Windows,
    matching `bin/uscha.js` and `workbench-doctor.sh`. Restores the feature on stock macOS/Linux.

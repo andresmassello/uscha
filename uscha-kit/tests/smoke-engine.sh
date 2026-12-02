@@ -4094,7 +4094,7 @@ else FAIL=$((FAIL+1)); echo "  FAIL $T109"; fi
 
 echo "== T108 (1.53.1): the macOS branch is EXECUTED from any OS (the kit's only darwin code) =="
 # The whole kit branches win32-vs-POSIX except for exactly one thing, duplicated: the darwin
-# arm of _open_best_effort. Since the CI matrix went manual, macOS is UNMEASURED -- but this
+# arm of _open_best_effort. macOS is UNMEASURED since 2.25.1 (ADR-071) -- but this
 # arm does not need a Mac to be exercised: patch sys.platform, stub the syscall, and RUN it.
 # That turns the kit's only mac-specific line from "never executed" into "executed every run",
 # on every OS. It is NOT a substitute for a real macOS run (the doc still says UNMEASURED);
@@ -4411,7 +4411,7 @@ echo "== T171 (ADR-053): the parallel suite is EQUIVALENT to the serial one -- U
 # 2.8.1 adds AC-PJ-08 (a unit killed from outside never stalls the throttle) and AC-PJ-09 (a
 # SIGTERM to a parallel run cleans up after itself; serial installs no trap), each with teeth.
 # 2.9.0 moved the ritual and CI claims out of AC-PJ-01 into T172 (AC-PD-04 and AC-PD-05).
-# The bash under test is the bash running this suite -- on the macOS cell that is bash 3.2.
+# The bash under test is the bash running this suite -- bash 3.2 has no CI cell since 2.25.1.
 T171_BASH="$(cygpath -m "$BASH" 2>/dev/null || printf '%s' "$BASH")"
 T171=$(pyin "$KIT" "$ROOT" "$T171_BASH" < "$KIT/tests/blocks/t171_1.py"
 )
@@ -4494,7 +4494,7 @@ pj_t176() {
 echo "== T176 (ADR-059, 2.13.0): a design with state and rules is model-checked -- and the decision to model or not is written down =="
 # tools/model-check.py is repo-level (never shipped). This block drives its two halves without
 # Java: `check` over temp fixture repos, and `run` with a stub TLC (--tlc-cmd) so the verdict
-# comparison, the trace, the limit and the jar pin are measured on all six cells. The REAL TLC run
+# comparison, the trace, the limit and the jar pin are measured on every cell. The REAL TLC run
 # of the repo's manifests is the CI `models` job, which blocks the publish (AC-MC-08).
 T176=$(pyin "$KIT" < "$KIT/tests/blocks/t176_1.py"
 )
