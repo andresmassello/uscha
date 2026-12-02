@@ -60,7 +60,7 @@ def fixture():
     d = tmp("uscha-rl-")
     # the three write-protocol patterns (ADR-065) are in this repo real .gitignore; the fixture mirrors it,
     # or the lock a ritual command creates would enter the evidence commit (I6)
-    write(d, ".gitignore", ".uscha-release-state.json" + NL + "__pycache__/" + NL + "QA-LEDGER*.json.lock" + NL
+    write(d, ".gitignore", ".uscha-release-state.json" + NL + "__pycache__/" + NL + ".uscha/" + NL + "QA-LEDGER*.json.lock" + NL
           + "QA-LEDGER*.json.*.tmp" + NL + "QA-LEDGER*.json.recovery-*" + NL)
     write(d, "uscha-kit/VERSION", "uscha-kit 1.0.0" + NL)
     for rel, obj in (("uscha-kit/uscha.config.json", {"version": "1.0.0"}),
@@ -98,7 +98,8 @@ def fixture():
     # a stand-in that prints the two count lines and writes a JUnit report whose bytes change
     # every run (a timestamp), the way the real acceptance emitter does
     write(d, "uscha.config.json", json.dumps({
-        "project": "rl", "defaults": {"acceptance_file": "ACCEPTANCE.md"},
+        "project": "rl", "defaults": {"acceptance_file": "ACCEPTANCE.md",
+                                      "qa_tools_external": ["judgment-day", "improve"]},
         "repos": [{"name": "uscha", "path": ".", "type": "python",
                    "test_command": [sys.executable.replace(chr(92), "/"), "fake-suite.py"]}],
         "integration": {"enabled": False}}, indent=2) + NL)
@@ -119,6 +120,17 @@ def fixture():
           + "'<testsuite tests=" + chr(34) + "1" + chr(34) + " timestamp=" + chr(34)
           + "%r" + chr(34) + "><testcase name=" + chr(34) + "t" + chr(34)
           + "/></testsuite>' % time.time())" + NL
+          # 2.25.0 (ADR-070): READY, the seal and pr-ready ask for the completion floor over the FINAL code, and the
+          # ritual commits the bump (code) as X before the suite runs: the stand-in suite, which runs on X, is where
+          # a project that reviews at that point records the three passes (a report each, born after review-start)
+          + "import json, subprocess, sys" + NL
+          + "Q = [sys.executable, 'uscha-kit/.claude/skills/uscha-devloop/qa_ledger.py']" + NL
+          + "for tool in ('code-review', 'judgment-day', 'improve'):" + NL
+          + "    rv = json.loads(subprocess.run(Q + ['review-start', '--repo', 'uscha', '--tool', tool, '--iteration', '1', '--json'], capture_output=True, text=True).stdout)['id']" + NL
+          + "    os.makedirs(os.path.join('.uscha', 'reviews'), exist_ok=True)" + NL
+          + "    rep = os.path.join('.uscha', 'reviews', tool + '-' + rv + '.md')" + NL
+          + "    open(rep, 'w').write('# report ' + tool + ' ' + rv + chr(10) * 2 + 'Scope: the fixture diff, read end to end, with the callers of every changed function and the tests that cover them. Every finding below names its file:line and a reproduction.' + chr(10) * 2 + 'reported: 0, gated (BLOCKER+CRITICAL+HIGH): 0' + chr(10))" + NL
+          + "    subprocess.run(Q + ['log-step', '--repo', 'uscha', '--tool', tool, '--iteration', '1', '--reported', '0', '--gated-reported', '0', '--review', rv, '--findings', rep], capture_output=True, text=True)" + NL
           + "print('RESULT: 7 ok " + DOT + " 0 fail')" + NL
           + "print('ACCEPTANCE: 5/5 criteria measured green')" + NL)
     sh(d, sys.executable, os.path.join(d, "uscha-kit", ".claude", "skills", "uscha-devloop",

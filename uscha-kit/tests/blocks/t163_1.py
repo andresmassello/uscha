@@ -2,7 +2,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar, run_py
-from _witness import witness
+from _witness import witness, ready_repo
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 # the release before corpus-run: its engine must show the absence (AC-CO-09).
 PREV_TAG = "v2.1.0"
@@ -283,6 +283,8 @@ def measure():
 
     # --- AC-CO-07: the CONTROL PAIR -- pass caps nothing, fail caps <=65 ---------------------
     d = project(TWO, defaults={"readiness_weights": WEIGHTS})
+    for r_ in TWO:
+        ready_repo(ENG, d, "L.json", r_["name"], r_["path"])      # 2.25.0: complete, so a 65 cap is told apart from the floor's 49
     corpus(d, ["--repo", "backend-api", "--corpus", "all-green.jsonl",
                "--threshold", "90", "--ac", "AC-FIELD-01"])
     green = ready_json(d)

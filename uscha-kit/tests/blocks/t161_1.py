@@ -250,7 +250,7 @@ def measure():
                 eng(d, rstep_argv(ENG, d, ["log-step", "--ledger", "L.json", "--repo", repo,
                                            "--tool", "t%d" % i, "--iteration", "1",
                                            "--fixed", "0", "--files-changed", "0",
-                                           "--tests-passed", "yes"]))
+                                           "--tests-passed", "true"]))
         if kind is not None:
             eng(d, ["log-gate", "--ledger", "L.json", "--repo", "backend-api", "--iteration",
                     "1", "--kind", kind, "--verdict", "fail", "--note", "n"] + list(extra or []))
@@ -339,7 +339,7 @@ def measure():
     d = monorepo()
     eng(d, ["log-step", "--ledger", "L.json", "--repo", "backend-api", "--tool", "code-review",
             "--iteration", "1", "--reported", "3", "--fixed", "3", "--files-changed", "2",
-            "--tests-passed", "yes"])
+            "--tests-passed", "true"])
     led = os.path.join(d, "L.json")
     old = read_json(led)
     r = eng(d, ["init", "--out", "L.json", "--add-repo", "web-app", "--path", "web-app",
@@ -398,7 +398,7 @@ def measure():
     d = monorepo()
     eng(d, ["log-step", "--ledger", "L.json", "--repo", "backend-api", "--tool", "code-review",
             "--iteration", "1", "--reported", "3", "--fixed", "3", "--files-changed", "2",
-            "--tests-passed", "yes"])
+            "--tests-passed", "true"])
     before = json.loads(eng(d, ["readiness", "--ledger", "L.json", "--json"]).stdout)
     eng(d, ["init", "--out", "L.json", "--add-repo", "web-app", "--path", "web-app",
             "--type", "node"])

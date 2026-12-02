@@ -2,7 +2,7 @@ import io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, qf_norm
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INST = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.17.1"
@@ -42,7 +42,8 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
-    return (p.returncode, p.stdout.replace("--- security: not declared\n", ""), p.stderr)   # 2.22.0: the security readiness line
+    # 2.22.0: the security readiness line; 2.25.0: the floor's own lines
+    return (p.returncode, qf_norm(p.stdout.replace("--- security: not declared\n", "")), p.stderr)
 
 
 def cfg_path(d):

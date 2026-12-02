@@ -42,6 +42,10 @@ it removes that marker (`env -u`, `env -i`, `env --unset`, `unset`, or an assign
 CLAUDE_CODE_ENTRYPOINT anywhere in the command) or when a flag is assembled by the shell (a flag token holding `$` or a
 backtick, such as `--${X}confirm`, `${X}irm`, `$ARGS`, `$(echo --confirm)`; the check is on any token after the
 verb, so a reason that holds a dollar sign is refused too -- write it without one).
+A verb the shell builds counts only at the VERB position (2.25.0): the first token after the engine word that is not an
+option and not the value of a bare option (`--cwd DIR`) -- `$M`, `${M:-method}-exit`, `$(echo method-exit)`. A `$` or a
+backtick in a later argument of another literal verb (`facts --check $(cat list)`, `test-run --repo $REPO`) passes. The
+human-only verbs are the one constant `HUMAN_ONLY_VERBS`; a verb added there gets every rule above.
 
 Both layers are text, not a sandbox. What remains, named: a COPIED engine (a file that is not named qa_ledger or uscha
 and does not look like the engine to this reader), `python -c` / `node -e` that execs the engine, `xargs` or `find
@@ -276,6 +280,10 @@ def block(msg):
 METHOD_TAG = "BLOCKED by ADR-069 (uscha method guard)"
 ENGINE_WORDS = {"uscha", "uscha.cmd", "uscha.exe", "uscha.js"}
 CONFIRM_FLAG, REQUESTED_FLAG = "--confirm", "--requested-by"
+# The engine verbs that are HUMAN acts: ONE list. Every verb named here gets the same rules (`--confirm`, a
+# `--requested-by` other than `agent`, a flag the shell assembles, a removed agent marker). A new human-only verb
+# is added HERE and nowhere else. `floor-exception` is ADR-070's per-tool quality-floor exception (2.25.0).
+HUMAN_ONLY_VERBS = ("method-exit", "floor-exception")
 
 
 def _engine_like(token):
@@ -306,15 +314,46 @@ def _engine_idx(seg):
     return None
 
 
+def _human_verb_idx(seg):
+    """Index of the first human-only verb (HUMAN_ONLY_VERBS) in a segment, or None."""
+    for i, t in enumerate(seg):
+        if t in HUMAN_ONLY_VERBS:
+            return i
+    return None
+
+
+# The engine's options that take a VALUE. After one of them the next token is its value, never the verb; after any other
+# option (`--json`, `--check`) the next literal token is the verb (or a later argument), so a bare flag cannot hide it.
+ENGINE_VALUE_OPTIONS = ("--ledger", "--cwd", "--repo", "--config")
+
+
 def _built_verb(seg):
-    """A segment that runs the engine with no literal `method-exit` but a token the shell builds after the engine word:
-    the verb may be `$M`, `${M:-method}-exit`, `$(echo method-exit)`. Counted as method-exit intent."""
+    """A segment that runs the engine with no literal human-only verb whose VERB POSITION the shell builds: the verb
+    may be `$M`, `${M:-method}-exit`, `$(echo method-exit)`. Counted as method-exit intent. The verb position is the
+    first token after the engine word that is not an option and not the value of a value-taking option (`--cwd DIR`):
+    a built token there is the verb (or may be). A bare flag (`--json`) does not hide the verb that follows it, and a
+    `$` in a LATER argument of a literal verb (`facts --check $(cat list)`, `test-run --repo $REPO`) is an ordinary
+    argument and passes."""
     i = _engine_idx(seg)
-    return i is not None and "method-exit" not in seg and any(_built(t) for t in seg[i + 1:])
+    if i is None or _human_verb_idx(seg) is not None:
+        return False
+    takes_value = False
+    for t in seg[i + 1:]:
+        if takes_value:
+            takes_value = False                 # the value of `--cwd`, built or not: not the verb
+            continue
+        if _built(t):
+            return True
+        if t.startswith("-"):
+            takes_value = "=" not in t and t in ENGINE_VALUE_OPTIONS
+            continue
+        return False                            # a literal verb: the arguments after it are not read as the verb
+    return False
 
 
 def _method_exit_seg(seg):
-    if "method-exit" in seg and any(_engine_like(t) for t in seg[:seg.index("method-exit")]):
+    i = _human_verb_idx(seg)
+    if i is not None and any(_engine_like(t) for t in seg[:i]):
         return True
     return _built_verb(seg)
 
@@ -365,24 +404,30 @@ def _method_exit_args(seg):
     """The human-act request inside one command segment, or None."""
     if not _method_exit_seg(seg):
         return None
-    if "method-exit" in seg and any(_engine_like(t) for t in seg[:seg.index("method-exit")]):
-        args = seg[seg.index("method-exit") + 1:]
+    vi = _human_verb_idx(seg)
+    if vi is not None and any(_engine_like(t) for t in seg[:vi]):
+        verb = seg[vi]
+        args = seg[vi + 1:]
         built = _assembled(args)
         if built:
-            return "method-exit with a flag the shell assembles (%r)" % built
-    else:                                   # the verb itself is built: scan everything after the engine word
+            return "%s with a flag the shell assembles (%r)" % (verb, built)
+    else:                                   # the verb itself is built: whatever follows, the verb is not read
         args = seg[_engine_idx(seg) + 1:]
         many = [t for t in args if _built(t)]
-        if len(many) > 1 or any(t.startswith("-") or t.endswith("$") or "`" in t for t in many):   # `$(` leaves a bare dollar
-            return "an engine command whose verb and arguments the shell assembles (%r)" % many[-1]
+        return "an engine command whose verb the shell assembles (%r)" % (many[0] if many else "?")
+    verb = seg[vi] if vi is not None else "method-exit"
     for i, t in enumerate(args):
         if _flag_is(t, CONFIRM_FLAG, 3):
-            return "method-exit --confirm"
+            return "%s --confirm" % verb
         if _flag_is(t, REQUESTED_FLAG, 5):
             value = t.split("=", 1)[1] if "=" in t else (args[i + 1] if i + 1 < len(args) else "")
             if value.strip().lower() != "agent":
-                return "method-exit with --requested-by %r" % value
+                return "%s with --requested-by %r" % (verb, value)
     return None
+
+
+def _holds_verb(text):
+    return any(v in text for v in HUMAN_ONLY_VERBS)
 
 
 def method_exit_intent(command, depth=0):
@@ -392,22 +437,22 @@ def method_exit_intent(command, depth=0):
         tokens = _tokens(command)
     except ValueError:
         low = (command or "").lower()
-        if "method-exit" in low and ("--conf" in low or re.search(r"--req\w*[ =]+(?!agent\b)", low)):
+        if any(v in low for v in HUMAN_ONLY_VERBS) and ("--conf" in low or re.search(r"--req\w*[ =]+(?!agent\b)", low)):
             return "an unparseable method-exit command"
         return None
     segs = list(_segments(tokens))
-    nested = any(" " in t and "method-exit" in t and ("qa_ledger" in t or "uscha" in t) for t in tokens)
+    nested = any(" " in t and _holds_verb(t) and ("qa_ledger" in t or "uscha" in t) for t in tokens)
     if nested or any(_method_exit_seg(sg) for sg in segs):
         how = _env_tamper(tokens)
         if how:
-            return "method-exit with the agent marker removed (%s)" % how
+            return "a human-only verb with the agent marker removed (%s)" % how
     for seg in segs:
         hit = _method_exit_args(seg)
         if hit:
             return hit
         if depth < 3:
             for t in seg:
-                if " " in t and "method-exit" in t:
+                if " " in t and _holds_verb(t):
                     hit = method_exit_intent(t, depth + 1)
                     if hit:
                         return hit
@@ -468,9 +513,10 @@ def main():
     if name.lower() in SHELL_TOOLS:
         human_act = method_exit_intent(tool_input.get("command"))
         if human_act:
-            print("%s: %s is a HUMAN act -- the agent may only request an exit (`method-exit --reason \"...\" "
-                  "--requested-by agent`), which suspends nothing until a human confirms it in their own terminal "
-                  "(`method-exit --confirm <ID> --by <NAME>`)." % (METHOD_TAG, human_act), file=sys.stderr)
+            print("%s: %s is a HUMAN act -- the agent may only request an exit or an exception (`method-exit --reason "
+                  "\"...\" --requested-by agent`, `floor-exception --repo R --tool T --reason \"...\" --requested-by "
+                  "agent`), which suspends nothing until a human confirms it in their own terminal (`<verb> --confirm "
+                  "<ID> --by <NAME>`)." % (METHOD_TAG, human_act), file=sys.stderr)
             return 2
         intent, cwd = bash_intent(tool_input.get("command"), cwd)
     else:

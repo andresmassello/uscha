@@ -1,7 +1,7 @@
 import contextlib, glob, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, qf_norm, findings_file
 root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
@@ -50,7 +50,7 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 def mask(text):
     # the dashboard stamps the second it was produced: the one clock in these outputs
     return re.sub("(?s)" + chr(34) + "generated" + chr(34) + ": " + chr(34) + ".*?" + chr(34),
-                  "GENERATED", text, count=1)
+                  "GENERATED", qf_norm(text), count=1)     # 2.25.0 (ADR-070): minus the floor's own additions
 
 
 def load(path, name):
@@ -181,8 +181,8 @@ def app_fixture(rtype, big):
         except (ValueError, KeyError):
             BAD.append("review-start " + t)
             continue
-        p = q(d, "log-step", "--repo", "app", "--tool", t, "--iteration", "1", "--gated-reported", "0",
-              "--files-changed", "0", "--tests-passed", "true", "--review", rv)
+        p = q(d, "log-step", "--repo", "app", "--tool", t, "--iteration", "1", "--reported", "0", "--gated-reported", "0",
+              "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
         if p.returncode != 0:
             BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
     return d

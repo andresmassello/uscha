@@ -19,7 +19,7 @@ shape.** Your job is to interrogate until there is a shared system shape, and to
 the documents as you go — not to ask the human to design the system for you.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.24.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.25.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -251,6 +251,15 @@ answer.
     and on risk profiles C/D/E a missing one is a BLOCKER, so a project that defers them
     cannot reach `pr-ready`. Two field projects discovered all four in their last week; the
     question costs one minute here.
+13. **Model question (ADR-070) -- when you write EACH ADR, if the project declares
+    `model_check.from_adr`** in its `uscha.config.json` and the ADR's number is at or above it. Ask,
+    with your recommended answer: *does this decision have state and rules an agent could walk around
+    (a lifecycle, a gate, a quota, concurrent writers)?* The ADR records it in its frontmatter:
+    `model: required` with `model_manifest: docs/<feature>/models/models.json` (a model written BEFORE
+    the code -- see `uscha-adr-refine` step 9 for what the manifest declares), or
+    `model: not-needed -- <reason>`; if YOU write `not-needed`, mark it `(origin: agent)` until the
+    human confirms. `qa_ledger.py model-check` reads the field without Java and `readiness` names what
+    is missing. A project that declares no `from_adr` is not asked.
 
 ## Files to write (lazily, inline)
 

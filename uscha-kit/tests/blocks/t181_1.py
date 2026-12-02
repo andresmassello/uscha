@@ -2,7 +2,8 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, findings_file, qf_norm
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.16.1"
 NL, DQ = chr(10), chr(34)
@@ -208,7 +209,10 @@ def passes(d, repo, s=None, it=1, tests=True, review=True):
         must(r, "review-start %s" % s)
         must(q(d, "log-step", "--repo", repo, "--tool", CR, "--iteration", str(it), "--reported",
                "0", "--gated-reported", "0", "--tests-passed", "true", "--review",
-               rec.get("id", "RV-?"), *sl_args(s)), "log-step %s" % s)
+               rec.get("id", "RV-?"), "--findings", findings_file(d, CR, rec.get("id", "RV-?")), *sl_args(s)),
+             "log-step %s" % s)
+        if tests:
+            floor_complete(ENG, d, led(s) if s else "QA-LEDGER.json", repo, ENV)   # 2.25.0 (ADR-070)
         return rec
     return {}
 
@@ -309,12 +313,12 @@ def measure():
         rec = pj(q(d, "review-start", "--repo", "backend-api", "--tool", CR, "--iteration", "2",
                    "--json"))
         keys216 = {"id", "repo", "tool", "iteration", "at", "tree", "deferred_sha256", "defers",
-                   "closed_by"}
+                   "closed_by", "findings_before", "floor_tree"}   # 2.25.0 (ADR-070): two keys on a review record
         argvs = (["readiness"], ["readiness", "--json"],
                  ["phase", "--repo", "backend-api", "--require", "pr-ready"],
                  ["phase", "--repo", "backend-api", "--json"],
                  ["converged", "--repo", "backend-api"])
-        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout for a in argvs)
+        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "")) == qf_norm(q(d, *a, eng=pe).stdout) for a in argvs)
         res["AC-SL-01"] = bool(len(BAD) == mark and same and set(rec) == keys216)
         why["AC-SL-01"] = "same=%s keys=%r bad=%r" % (same, sorted(set(rec) ^ keys216),
                                                       BAD[mark:][:2])
@@ -490,6 +494,7 @@ def measure():
     i1, i2 = integrate(d, "s1"), integrate(d, "s2")
     snap(d, "integrate")
     must(q(d, "test-run", "--repo", "backend-api"), "test-run")
+    floor_complete(ENG, d, "QA-LEDGER.json", "backend-api", ENV, include_order=True)   # 2.25.0: the floor on the merged tree
     clean_ready = mphase(d)
     d2 = mono("carry-changed", MD_TWO, tiers=T_QK)
     converge(d2, d2, "s1", {RP + "src/auth/login.py": "v = 1"})
@@ -504,8 +509,10 @@ def measure():
                "--json"))
     scope = rec.get("scope") or []
     must(q(d2, "log-step", "--repo", "backend-api", "--tool", CR, "--iteration", "1", "--reported",
-           "0", "--gated-reported", "0", "--tests-passed", "true", "--review", rec.get("id", "RV-?")),
+           "0", "--gated-reported", "0", "--tests-passed", "true", "--review", rec.get("id", "RV-?"),
+           "--findings", findings_file(d2, CR, rec.get("id", "RV-?"))),
          "log-step")
+    floor_complete(ENG, d2, "QA-LEDGER.json", "backend-api", ENV)   # 2.25.0: judgment-day and improve on the merged tree
     after_review = mphase(d2)
     d3 = mono("carry-off", MD_TWO)
     converge(d3, d3, "s1", {RP + "src/auth/login.py": "v = 1"})
@@ -543,6 +550,7 @@ def measure():
     passes(d, "backend-api", tests=False, review=True)
     slice_tests_only = mphase(d)
     must(q(d, "test-run", "--repo", "backend-api"), "test-run")
+    floor_complete(ENG, d, "QA-LEDGER.json", "backend-api", ENV)   # 2.25.0: the floor on the integration commit
     with_suite = mphase(d)
     res["AC-SL-10"] = bool(len(BAD) == mark and i1.returncode == 0 and i2.returncode == 0
                            and slice_tests_only.returncode == 1 and with_suite.returncode == 0)

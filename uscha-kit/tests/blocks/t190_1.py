@@ -490,7 +490,9 @@ def case09():
         csig[tag] = (ct.returncode, dirty_values(d))
     live = os.path.isfile(plog(cx)) and not os.path.exists(os.path.join(cy, ".uscha"))
     unignored = "?? .uscha/" in sh(cx, "git", "status", "--porcelain").stdout
-    oks.append(live and unignored and csig["x"] == csig["y"] == (0, [False]))
+    # 2.25.0 (ADR-070): the seal's exit code also reads the completion floor, so it is the SAME with and without the
+    # profiler (what this case measures), not 0
+    oks.append(live and unignored and csig["x"] == csig["y"] and csig["x"][1] == [False])
     notes.append("clean pair live=%s unignored=%s x=%s y=%s" % (live, unignored, csig["x"], csig["y"]))
     mod = load("prof09")
     lp = os.path.join(cx, "QA-LEDGER.json")

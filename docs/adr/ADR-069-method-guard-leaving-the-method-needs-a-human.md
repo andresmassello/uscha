@@ -48,7 +48,9 @@ Options considered:
 
    "Code" for signal 1 is any tracked file, or untracked and not ignored, changed after the stamp, except
    Markdown, the method's own artifacts (ledger, ACCEPTANCE, ADRs, CONSTITUTION) and the paths the project
-   lists in `method_guard.ignore`. A turn that only touches docs is not blocked.
+   lists in `method_guard.ignore`. A turn that only touches docs is not blocked. (Amended by ADR-070, 2.25.0 round 2:
+   `uscha.config.json` is code -- it carries the test command -- and the acceptance file is excluded only when it is
+   Markdown; the ledger and its `.uscha/` are compared by path, see ADR-070.)
 2. **A turn cannot end over blocking drift (Claude Code `Stop` hook).** With blocking drift and no confirmed
    exit, the first attempt to end the turn is blocked and the agent is told what is missing. A second attempt in
    the same turn passes, and the engine records a `drift_ignored` event, shown by `readiness` and `uscha-status`

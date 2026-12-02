@@ -109,17 +109,17 @@ def measure():
     # --- AC-FW-04: ONE gated list, and the writer reaches the CANONICAL side of it ---------
     # Parsed the way tools/release.py parses it, by importing release.py's own function -- a
     # second copy of that list here would be the very thing the single-list change removed.
-    # The section split is the load-bearing part: `site/docs/*` is build output that
+    # The section split is the load-bearing part: `site/docs/*` was build output that
     # site/sync-docs.sh deletes and regenerates, so a rewrite that lands only there is undone by
-    # the next deploy. Every deployed path must therefore have its canonical twin in the list.
+    # the next deploy. Since 2.25.0 it is not committed and not listed (AC-FW-09/10 hold that);
+    # a deployed path under it would still need its canonical twin in the list.
     spec = importlib.util.spec_from_file_location("uscha_release_for_t153",
                                                   os.path.join(root, "tools", "release.py"))
     rel = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel)
     sections = rel.facts_gated_sections() or {"canonical": [], "deployed": []}
     gated = rel.facts_check_files() or []
-    need = ("docs/paper/uscha-paper.tex", "site/docs/paper/uscha-paper.tex",
-            "site/docs/paper/uscha-paper.html")
+    need = ("docs/paper/uscha-paper.tex", "docs/paper/uscha-paper.html")
     missing = [f for f in need if f not in gated]
     absent = [f for f in gated if not os.path.isfile(os.path.join(root, f))]
     # a deployed copy is written only because its source is written too

@@ -3,6 +3,9 @@
 __pycache__/
 *.pyc
 
+# build output (2.25.0): regenerated from docs/ by site/sync-docs.sh, which the Cloudflare Pages build runs
+site/docs/
+
 # local agent/session artifacts
 .atl/
 .tmp-openai-docs-cache/

@@ -34,7 +34,7 @@ def write(path, body):
 TMPS = []
 
 
-def fixture(git=True, with_report=True):
+def fixture(git=True, with_report=True, floor=True):
     d = tempfile.mkdtemp(prefix="uscha-fr-")
     TMPS.append(d)
     os.makedirs(os.path.join(d, "src"))
@@ -57,7 +57,7 @@ def fixture(git=True, with_report=True):
     if not with_report:
         return d
     eng(d, "init", "--config", "c.json", "--out", "L.json")
-    witness(ENG, d, "L.json", "app")   # 2.10.0: born of a recorded test-run
+    witness(ENG, d, "L.json", "app", floor=floor)   # 2.10.0: born of a recorded test-run
     return d
 
 
@@ -208,6 +208,9 @@ else:
             # 2.10.0: the advisory contradiction line is new and advisory; it is dropped here
             elif ": advisory contradiction: " in ln:
                 continue
+            # 2.25.0 (ADR-070): the one line the completion floor adds to every readiness
+            elif ln.startswith("--- completion floor"):
+                continue
             out.append(ln)
         return "\n".join(out)
 
@@ -223,7 +226,7 @@ else:
             and no_clock(o.stdout) == no_clock(n.stdout))
     # the no-git half: the same fixture this block drives, with its work tree removed, so the
     # engine reaches rule (b) and finds no git to answer with
-    d6 = fixture()
+    d6 = fixture(floor=False)      # the guard against the 1.92.0 engine reads a ledger with no witnessed review
     shutil.rmtree(os.path.join(d6, ".git"), ignore_errors=True)
     redate_source(d6)
     o, n = pair(d6, "readiness", "--ledger", "L.json")

@@ -1,7 +1,7 @@
 import contextlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, qf_norm, findings_file
 root = os.path.dirname(kit)
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.18.1"
@@ -44,7 +44,7 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 def sig(p):
     # the dashboard stamps the second it was produced; that one field is the only clock in the
     # output of the four commands, so it is masked and everything else is compared byte for byte
-    return (p.returncode, re.sub("(?s)" + chr(34) + "generated" + chr(34) + ": " + chr(34) + ".*?" + chr(34), "GENERATED", p.stdout, count=1), p.stderr)
+    return (p.returncode, re.sub("(?s)" + chr(34) + "generated" + chr(34) + ": " + chr(34) + ".*?" + chr(34), "GENERATED", qf_norm(p.stdout), count=1), p.stderr)     # 2.25.0 (ADR-070): minus the floor's own additions
 
 
 def git_show(ref_path):
@@ -89,8 +89,8 @@ def fixture():
             except (ValueError, KeyError):
                 BAD.append("review-start %s %s" % (r, t))
                 continue
-            p = q(d, "log-step", "--repo", r, "--tool", t, "--iteration", "1", "--gated-reported", "0",
-                  "--files-changed", "0", "--tests-passed", "true", "--review", rv)
+            p = q(d, "log-step", "--repo", r, "--tool", t, "--iteration", "1", "--reported", "0", "--gated-reported", "0",
+                  "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
             if p.returncode != 0:
                 BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
     return d
@@ -136,7 +136,17 @@ def n_of(calls, word):
 def measure():
     d = fixture()
     BASE = len(BAD)
-    ceilings = {"phase": (6, 9), "readiness": (9, 12), "dashboard": (9, 12)}
+    # 2.25.0 (ADR-070): the completion floor reads the tree once more per repo (the git toplevel and HEAD, the diff and the
+    # status against a stamp) -- a constant, not a growth with files or gates; the ceilings moved by what it measured.
+    # 2.25.0 round 3 (ADR-070, AC-QF-40): ONE more launch per git work tree for the index flags (`git ls-files -v`, shared by
+    # every configured repo in the tree; `git status` cannot print them), so the clean ceilings moved by exactly one and the
+    # dirty ones by one where they were at the measured value (phase dirty has room): (7, 9) -> (8, 9), (10, 14) -> (11, 15),
+    # (12, 15) -> (13, 16)
+    # 2.25.0 round 4 (ADR-070, AC-QF-56): ONE more launch per read, the `git cat-file --batch` of the committed .gitignore files (the
+    # flags and the untracked listing are the SAME `git ls-files`, and the content hashes are computed in the engine, so a dirty tree
+    # costs nothing more): the clean ceilings moved by exactly one again, the dirty ones did not: (8, 9) -> (9, 9), (11, 15) -> (12, 15),
+    # (13, 16) -> (14, 16)
+    ceilings = {"phase": (9, 9), "readiness": (12, 15), "dashboard": (14, 16)}
     got = {}
     for tag in ("clean", "dirty"):
         if tag == "dirty":
@@ -156,8 +166,8 @@ def measure():
             name, c_clean, lim[0], c_dirty, lim[1], BAD[:2])
     # dashboard runs the readiness inside it: it costs what readiness costs, not half as much again
     res["AC-PF-11"] = bool(res["AC-PF-11"]
-                           and got[("clean", "dashboard")][0] <= got[("clean", "readiness")][0] + 1
-                           and got[("dirty", "dashboard")][0] <= got[("dirty", "readiness")][0] + 1)
+                           and got[("clean", "dashboard")][0] <= got[("clean", "readiness")][0] + 2
+                           and got[("dirty", "dashboard")][0] <= got[("dirty", "readiness")][0] + 2)
     # --- AC-PF-12: the state questions are asked once per repo: git status and the toplevel / HEAD
     # rev-parse (2 per repo) are bounded by the number of repos, for all three commands.
     bad12 = [(k, v[1], v[2]) for k, v in got.items()
@@ -207,11 +217,11 @@ def measure():
         rc5, out5, _c, _m = run_inproc(d, PHASE, mod)
         want4, want5 = q(d, "readiness", "--json", eng=old), q(d, *PHASE, eng=old)
         res["AC-PF-14"] = bool(len(BAD) == BASE and out1 and out2 != out1 and out4 != out2
-                               and (rc4, out4) == (want4.returncode, want4.stdout)
+                               and (rc4, qf_norm(out4)) == (want4.returncode, qf_norm(want4.stdout))
                                and (rc5, out5) == (want5.returncode, want5.stdout)
                                and getattr(mod, "_GIT_READS", None) is None)
         why["AC-PF-14"] = ("edit seen=%s test-run seen=%s readiness-equal=%s phase-equal=%s scope-closed=%s bad=%r"
-                           % (out2 != out1, out4 != out2, out4 == want4.stdout, out5 == want5.stdout,
+                           % (out2 != out1, out4 != out2, qf_norm(out4) == qf_norm(want4.stdout), out5 == want5.stdout,
                               getattr(mod, "_GIT_READS", None) is None, BAD[:2]))
     # --- AC-PF-15: the scope is one command. Open for phase / readiness / dashboard / converged,
     # CLOSED for readiness --record and for every command that writes or runs the test command; a

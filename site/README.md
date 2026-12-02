@@ -34,5 +34,5 @@ python -m http.server 8788 --directory site
 
 ## Deploy (Cloudflare Pages)
 
-- Build command: `bash site/sync-docs.sh` (or none if `site/docs/` is committed fresh)
+- Build command: `bash site/sync-docs.sh` (`PYTHON=python3 bash site/sync-docs.sh` on Cloudflare Pages; `site/docs/` is not committed since 2.25.0)
 - Output directory: `site`

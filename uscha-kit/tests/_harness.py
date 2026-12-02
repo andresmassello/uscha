@@ -363,6 +363,54 @@ def run_q_prof(d, *argv, eng, env, prof=None):
     return _sp([sys.executable, eng] + list(argv), cwd=d, env=env, timeout=240, stdin=subprocess.DEVNULL)
 
 
+QF_JSON_KEYS = ('completion', 'verdict', 'advisories', 'cap_key')
+
+
+def qf_norm(text):
+    """2.25.0 (ADR-070): the output of an engine from before the quality floor, against the output of this one, differs
+    by the floor's own additions only: the `--- completion floor` line and the `completion` / `verdict` / `advisories` /
+    `cap_key` keys of `readiness --json`. Drop exactly those from `text` (JSON re-dumped as the engine dumps it) so the
+    "unchanged since vX" guards keep measuring what they measured."""
+    def clean(o):
+        if isinstance(o, dict):
+            return dict((k, clean(v)) for k, v in o.items() if k != 'deferred_basis')
+        if isinstance(o, list):
+            return [clean(x) for x in o if not (isinstance(x, str) and x.startswith('completion gate:'))]
+        return o
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return ''.join(ln for ln in text.splitlines(True)
+                       if not ln.startswith('--- completion floor') and 'completion gate:' not in ln)
+    if isinstance(doc, dict):
+        for k in QF_JSON_KEYS:
+            doc.pop(k, None)
+    return json.dumps(clean(doc), indent=2, ensure_ascii=False) + '\n'
+
+
+def findings_body(tool, rid, reported=0, gated=0):
+    """The minimal report a real pass carries (ADR-070 amendment of 2026-12-02): a header, a scope, one heading per finding
+    and the counts line that agrees with the step's --reported / --gated-reported."""
+    # unique bytes per call: two ledgers can share one .uscha/reviews directory, and a byte-identical report is a copy
+    out = '# fixture report %s %s (%s)\n\n' % (tool, rid, os.urandom(4).hex())
+    out += ('Scope: the fixture diff, read end to end, with the callers of every changed function and the tests that '
+            'cover them. Every finding below names its file:line and a reproduction, and the counts line agrees with '
+            'what was logged.\n\n')
+    for i in range(int(reported)):
+        out += '## FX-%02d -- MEDIUM -- fixture finding %d\nEvidence: file:line and the command that reproduces it.\n\n' % (i + 1, i + 1)
+    return out + 'reported: %d, gated (BLOCKER+CRITICAL+HIGH): %d\n' % (int(reported), int(gated))
+
+
+def findings_file(d, tool, rid, reported=0, gated=0):
+    """2.25.0 (ADR-070): the report a QA pass produced, written AFTER `review-start` under .uscha/reviews/ beside the
+    ledger (d is the ledger's directory) -- what `log-step --findings` takes. Returns its path."""
+    p = os.path.join(d, '.uscha', 'reviews', '%s-%s.md' % (tool, rid))
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with io.open(p, 'w', encoding='utf-8', newline='') as fh:
+        fh.write(findings_body(tool, rid, reported, gated))
+    return p
+
+
 def read_ledger(d):
     with io.open(os.path.join(d, 'QA-LEDGER.json'), encoding='utf-8') as fh:
         return json.load(fh)

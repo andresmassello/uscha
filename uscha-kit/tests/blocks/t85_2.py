@@ -20,6 +20,13 @@ def run(*args):
 sys.path.insert(0, str(engine.parents[3] / "tests"))
 from _witness import prepare as _witness_prepare
 from _witness import rstep_argv as _rstep_argv
+from _witness import floor_complete as _floor_complete
+
+
+def floor(ledger, name):
+    """2.25.0 (ADR-070): pr-ready also asks for the completion floor; this block measures staleness, so it gives the repo
+    the judgment-day and improve passes the floor wants (code-review's was logged by the block)."""
+    _floor_complete(str(engine), os.getcwd(), str(ledger), name, None)
 
 
 def witnessed(ledger, name):
@@ -58,6 +65,7 @@ def check_layout(root, name, repo_type, source_rel, report_rel):
         "log-step", "--ledger", str(ledger), "--repo", name, "--tool", "code-review",
         "--iteration", "1", "--gated-reported", "0", "--files-changed", "0"]))
     assert result.returncode == 0, (name, "log-step", result.stdout, result.stderr)
+    floor(ledger, name)
     result = run("phase", "--ledger", ledger, "--repo", name,
                  "--require", "pr-ready")
     assert result.returncode == 0, (name, "fresh pr-ready", result.stdout, result.stderr)
@@ -114,6 +122,7 @@ def check_report_only_compatibility(root):
     ):
         result = run(*args)
         assert result.returncode == 0, (name, args[0], result.stdout, result.stderr)
+    floor(ledger, name)
     latest = json.loads(ledger.read_text(encoding="utf-8"))["repos"][name]["snapshots"][-1]["tests"]
     assert latest["freshness"]["status"] == "unknown-no-sources", latest
     result = run("phase", "--ledger", ledger, "--repo", name,

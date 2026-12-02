@@ -30,6 +30,8 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py escalate    --repo backend-api --reason "cap hit without convergence"
   qa_ledger.py resolve-escalation --repo backend-api --human NAME --note "how it was closed"
   qa_ledger.py pr-gate     [--cwd DIR]          # read-only: the PR hook's verdict
+  qa_ledger.py floor-exception --repo R --tool T --reason TEXT --requested-by NAME   # ADR-070: per tool, human-only
+  qa_ledger.py release-bump --version X.Y.Z [--version-path P]... [--facts-path P] [--claims-path P]...   # ADR-070: what the ritual rewrote
   qa_ledger.py security-scan [--json]           # ADR-068: run the declared secret / dependency scanners
   qa_ledger.py pr-opened-not-ready --repo backend-api --requested-by NAME --note "..."
   qa_ledger.py summary     [--json]
@@ -276,7 +278,7 @@ _SHORT_WRITERS = frozenset((
     "pr-opened-not-ready", "confirm-deferral", "fastpath-eval", "spec-drift", "operability",
     "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
     "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
-    "method-exit", "method-resume", "drift-record"))
+    "method-exit", "method-resume", "drift-record", "floor-exception", "release-bump"))
 _LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
                            "security-scan"))
 
@@ -475,13 +477,13 @@ def _land(path, command, record, body):
 _FOOTPRINT_RX = re.compile(r"^QA-LEDGER[^/]*\.json\.(?:lock|recovery-[^/]+|[^/.][^/]*\.tmp)$")
 
 
-def _is_ledger_footprint(path, ledger_path=None):
+def _is_ledger_footprint(path, ledger_path=None, anchored=False):
     """Is this path (as git names it) the write protocol's own footprint -- the lock, a tmp or a recovery
     file beside a ledger? It is never tree content: an untracked lock is not a dirty tree, not review
     content, not a change. A project whose .gitignore predates 2.19.0 does not list it, so the engine
     keeps it out of every tree measurement itself (ADR-065 decision 7)."""
     name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    if ".uscha" in path.replace("\\", "/").rstrip("/").split("/"):    # ADR-067: the profiler's directory
+    if not anchored and ".uscha" in path.replace("\\", "/").rstrip("/").split("/"):    # ADR-067: the profiler's directory
         return True
     if _FOOTPRINT_RX.match(name):
         return True
@@ -3300,6 +3302,36 @@ def _witness_inventory_read(repo_path, rtype):
     return inv
 
 
+def _rmtree_robust(path, attempts=4):
+    """`shutil.rmtree` that does not leave the directory behind in silence (2.25.0): a read-only file is made writable and
+    removed, and a file a process still holds (Windows: a scanner or a JVM closing) is retried a few times. Returns True
+    when the directory is gone; never raises. The temp directories the engine makes (model-check, security-scan, the
+    coverage map, the clean-room) were removed with `ignore_errors=True`, which on Windows left them in %TEMP% for good."""
+    def _force(func, target, _exc):
+        # the usual POSIX cause of a failed unlink is the PARENT directory's mode; a symlink is never chmod-ed through
+        # (chmod follows it to something outside the tree being removed)
+        try:
+            parent = os.path.dirname(target)
+            if parent and not os.path.islink(parent):
+                os.chmod(parent, 0o700)
+            if not os.path.islink(target):
+                os.chmod(target, 0o700)
+            func(target)
+        except OSError:
+            pass
+    for i in range(attempts):
+        if not os.path.lexists(path):
+            return True
+        try:
+            shutil.rmtree(path, onerror=_force)
+        except OSError:
+            pass
+        if not os.path.lexists(path):
+            return True
+        _sleep(0.1 * (i + 1))
+    return not os.path.lexists(path)
+
+
 def _kill_tree(proc):
     try:
         if os.name == "nt":
@@ -4319,7 +4351,10 @@ def cmd_review_start(args):
            "iteration": args.iteration, "at": _now(),
            "tree": _review_stamp(path, rtype, args.ledger),
            "deferred_sha256": _deferred_sha(path, args.ledger),
-           "defers": sorted(_defers_scan(path, args.ledger)[0]), "closed_by": None}
+           "defers": sorted(_defers_scan(path, args.ledger)[0]), "closed_by": None,
+           # ADR-070: what .uscha/reviews held when the window opened, and the code the floor sees now
+           "findings_before": _qf_inventory(_qf_reviews_dir(args.ledger)),
+           "floor_tree": _qf_stamp(ledger, args.ledger, args.repo) if args.repo != "integration" else None}
     if rt is not None:
         # ADR-062: the tier and the scope this review is handed, assigned by the engine
         if tier_rec["current"] is not None:
@@ -4742,6 +4777,9 @@ def cmd_test_run(args):
     sys.stdout.flush()
     before = _witness_inventory(path, rtype, fresh=True)
     tree = _tree_stamp(path, rtype)
+    # ADR-070 round 2: `uscha.config.json` and every other non-source file the floor counts as code is part of "the code the tests ran
+    # on" -- the floor's own stamp (commit + content of every changed code path) rides on the run, as it does on a review
+    floor_tree = _qf_stamp(ledger, args.ledger, name) if name != "integration" else None
     org = _evidence_origin(path)
     started = _now()
     code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
@@ -4772,7 +4810,7 @@ def cmd_test_run(args):
         "repo": name, "started_at": started, "ended_at": _now(), "wall_ms": wall_ms,
         "command": cmd, "command_origin": origin, "shell": shell,
         "platform": sys.platform, "commit": org.get("commit"), "dirty": org.get("dirty"),
-        "tree": tree, "exit_code": code, "status": status,
+        "tree": tree, "floor_tree": floor_tree, "exit_code": code, "status": status,
         "reports": born, "unchanged": unchanged,
         # 2.20.2: what a wall_ms is comparable against -- the suite's parallelism switch as the run saw it
         # (USCHA_JOBS, or "default") and the machine's cores. Older records carry neither.
@@ -5295,11 +5333,31 @@ def _effective_qa_external(frozen_cfg, ledger_path, config=QA_LIVE_CONFIG):
 
 
 def cmd_log_step(args):
+    # ADR-070 amendment of 2026-12-02, round 2: a step that did not SAY how many findings its report holds has nothing to agree
+    # with the report's counts line; it is recorded (the number is 0) but never counts as a real pass at completion
+    reported_stated = getattr(args, "reported", None) is not None
+    if not reported_stated:
+        args.reported = 0
     ledger = _load(args.ledger)
     _slice_after_guard(args, ledger, "log-step")
     node = _repo_node(ledger, args.repo)
     _validate_iteration(node, args.tool, args.iteration)
     _validate_log_step_counts(args)
+    # ADR-070 decision 2.3: --tests-passed is true or false and nothing else (`485` used to read as false in silence)
+    claim_txt = str(args.tests_passed).strip().lower()
+    if claim_txt not in ("true", "false"):
+        print("[qa_ledger] log-step REFUSED: --tests-passed must be true or false (got %s); the verdict itself comes "
+              "from the last witnessed `test-run` (ADR-070)" % ascii(args.tests_passed), file=sys.stderr)
+        sys.exit(2)
+    deferred_ids = None
+    if getattr(args, "deferred_ids", None) is not None:
+        deferred_ids = [x.strip() for x in args.deferred_ids.split(",") if x.strip()]
+        if (len(deferred_ids) != args.deferred or len(set(deferred_ids)) != len(deferred_ids)
+                or any(not re.match(r"^[A-Za-z0-9_.:/@+-]+$", x) for x in deferred_ids)):
+            print("[qa_ledger] log-step REFUSED: --deferred-ids must name exactly --deferred (%d) DISTINCT ids "
+                  "[A-Za-z0-9_.:/@+-]; got %r (ADR-070)" % (args.deferred, deferred_ids), file=sys.stderr)
+            sys.exit(2)
+        deferred_ids = sorted(deferred_ids)
     # ADR-060: a gated step names its finding ids -- exactly --gated-reported distinct ones.
     # Refused before anything is written; WITHOUT ids the step is recorded, and its debt can
     # close only by a fix (gated_ids: None).
@@ -5367,7 +5425,7 @@ def cmd_log_step(args):
         "fixed": args.fixed,
         "deferred": args.deferred,
         "suppressed": args.suppressed,
-        "tests_passed": _to_bool(args.tests_passed),
+        "tests_passed": claim_txt == "true",
         "files_changed": args.files_changed,
         "fingerprint": fp,
         "finding_ids": ids,
@@ -5378,6 +5436,19 @@ def cmd_log_step(args):
         "note": args.note,
         "source": res["source"],
     }
+    # ADR-070 decision 2.3: with a witnessed test-run the verdict is the run's; a claim of green over a red run is
+    # recorded as red, and a claim of red stays red (a pessimistic claim lowers nothing it should not)
+    _runs = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == args.repo]
+    if _runs:
+        verdict = _runs[-1].get("status") == "PASSED"
+        record["tests_source"] = "test-run %s" % _runs[-1].get("id")
+        if (claim_txt == "true") != (verdict and claim_txt == "true"):
+            record["tests_claimed"] = True
+        record["tests_passed"] = verdict and claim_txt == "true"
+    else:
+        record["tests_source"] = "claimed"
+    if deferred_ids is not None:
+        record["deferred_ids"] = deferred_ids
     if res["sha256"]:
         record["source_sha256"] = res["sha256"]
     if res.get("root"):
@@ -5421,6 +5492,13 @@ def cmd_log_step(args):
         rv["closed_by"] = record["n"]
     else:
         record["unwitnessed"] = rv_problem
+    # ADR-070 decision 2.1: the report this pass produced, born inside its review window (or the reason it does not count)
+    _finfo, _fprob = _qf_findings(ledger, args.ledger, rv, getattr(args, "findings", None),
+                                  args.reported if reported_stated else None, args.gated_reported)
+    if _finfo is not None:
+        record["findings"] = _finfo
+    else:
+        record["findings_problem"] = _fprob
     node["iterations"].append(record)
     ledger["steps"].append({"n": record["n"], "at": record["at"], "kind": "qa-step",
                             "repo": args.repo, "tool": args.tool,
@@ -5437,6 +5515,8 @@ def cmd_log_step(args):
           # witnessed steps name their review; an unwitnessed one prints exactly what 2.10 printed
           # (the human-approved devloop-entry golden pins stdout AND stderr of a clean one)
           + (" review=%s" % rv["id"] if rv is not None else ""))
+    if getattr(args, "findings", None) and _finfo is None:
+        print("[qa_ledger] step #%s: --findings did not count: %s (ADR-070)" % (record["n"], _fprob), file=sys.stderr)
     if repeats:
         print("[qa_ledger] repeat: %s -- already logged by %s -- a repeat, not new yield (ADR-062)"
               % (", ".join("%s (step #%s)" % (x, n) for x, n in repeats), args.tool))
@@ -6747,6 +6827,7 @@ PHASES = ["plan", "build", "qa", "escalated", "pr-ready"]
 
 def _derive_phase(ledger, name, node, k, qa_order):
     """(estado, evidencia[]) — computado del ledger, jamas self-reported."""
+    k = _tpc(ledger)       # ADR-070: the cycle width is the frozen config's, never a flag
     open_esc = [e for e in ledger.get("escalations", [])
                 if e.get("repo") == name and not e.get("resolved_at")]
     if open_esc:
@@ -6892,6 +6973,13 @@ def _derive_phase(ledger, name, node, k, qa_order):
     if _mks and _mks["mode"] == "gate" and _mks["problems"]:
         reasons.extend("model-check: " + p for p in _mks["problems"][:4])
         conv = False
+    if conv and tests_measured_green and not tests_red and blk == 0 and name != "integration":
+        # ADR-070: pr-ready is a completion -- the floor over the final code, green tests on it, a corpus that
+        # ran, no unconfirmed agent decision. Costs git reads only at the moment it would otherwise say pr-ready.
+        _qfc = _qf_completion(ledger, _LAST_LEDGER_PATH, [name])
+        if _qfc["reasons"]:
+            reasons.extend(_qfc["reasons"])
+            conv = False
     if conv and tests_measured_green and not tests_red and blk == 0:
         evidence = ["clean agent cycle", "green tests (measured)",
                     "0 open BLOCKER/CRITICAL"]
@@ -6961,6 +7049,7 @@ def cmd_phase(args):
 
 def _pr_ready_verdict(ledger, name, k=3):
     """(ok, state, evidence, spike) -- exactly what `phase --require pr-ready` decides."""
+    k = _tpc(ledger)
     node = _repo_node(ledger, name)
     qa_order = ledger["config"].get("defaults", {}).get("qa_tools_order")
     state, evidence = _derive_phase(ledger, name, node, k, qa_order)
@@ -7704,11 +7793,11 @@ def cmd_model_check(args):
             ran += 1
             tag = "%s: %s" % (_mk_rel(root, path), c.get("cfg"))
             meta = tempfile.mkdtemp(prefix="uscha-tlc-")
-            cmd = base_cmd + ["-config", c["cfg"]] + (
-                [] if args.tlc_cmd else ["-metadir", meta]) + [m.get("module", "")]
             t0 = _mk_time.time()
             r, timed_out = None, False
             try:
+                cmd = base_cmd + ["-config", c["cfg"]] + (
+                    [] if args.tlc_cmd else ["-metadir", meta]) + [m.get("module", "")]
                 r = subprocess.run(cmd, cwd=base, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                    errors="replace", timeout=args.timeout)
@@ -7723,7 +7812,7 @@ def cmd_model_check(args):
                 unmeasured = True
                 continue
             finally:
-                shutil.rmtree(meta, ignore_errors=True)
+                _rmtree_robust(meta)
             elapsed = _mk_time.time() - t0
             want = _mk_norm_expect(c.get("expect"))
             if timed_out:
@@ -7783,7 +7872,8 @@ def cmd_converged(args):
     ledger = _load(args.ledger)
     node = _repo_node(ledger, args.repo)
     qa_order = ledger["config"].get("defaults", {}).get("qa_tools_order")
-    ok, reasons = _converged(node, args.tools_per_cycle, qa_order,
+    _tpc_note(args, ledger)
+    ok, reasons = _converged(node, _tpc(ledger), qa_order,
                              _evidence_live(ledger, args.repo))
     if args.json:
         print(json.dumps({"repo": args.repo, "verdict": "CONVERGED" if ok else "NOT-CONVERGED",
@@ -10089,7 +10179,9 @@ def _sec_run_one(name, cmd, cwd, timeout, tops, fpkey, tmp_root):
         return rec, findings
     finally:
         rec["wall_ms"] = int((time.time() - started) * 1000)
-        shutil.rmtree(out_dir, ignore_errors=True)          # the report may hold the plaintext secret
+        if not _rmtree_robust(out_dir):                     # the report may hold the plaintext secret
+            print("[qa_ledger] security-scan: could NOT remove %s -- it may hold a secret in plaintext; delete it yourself"
+                  % out_dir, file=sys.stderr)
 
 
 def cmd_security_scan(args):
@@ -10308,7 +10400,7 @@ def cmd_golden_coverage(args):
             files.append(rel)
         files = sorted(set(files))
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        _rmtree_robust(tmp)
 
     if not files:
         print("[qa_ledger] the run measured no source file inside %s - refusing to record "
@@ -10441,7 +10533,7 @@ def cmd_cleanroom(args):
         if record["ok"] or not keep:
             git("worktree", "remove", "--force", target)
             git("worktree", "prune")
-            shutil.rmtree(wt, ignore_errors=True)
+            _rmtree_robust(wt)
             # VERIFY the removal instead of assuming it. rmtree(ignore_errors=True) and a
             # discarded git return code can both fail in silence -- typically on Windows,
             # where a handle the caller's command left open blocks removal.
@@ -14218,7 +14310,7 @@ def _unspell(token):
 
 _CLAIM_PATTERNS = (
     # (fact key path, regex over one line, needs-context substring or None)
-    ("version", r"v(\d+\.\d+\.\d+)", "kit"),
+    ("version", r"\bv(\d+\.\d+\.\d+)", "kit"),
     ("version", r"uscha-kit\s+v?(\d+\.\d+\.\d+)", None),
     # `_GAP` rather than a plain space since 2.2.0: the site's stat tiles put the count in one
     # element and its noun in the next (`<div class="v">52</div><div class="k">engine
@@ -14562,6 +14654,7 @@ def cmd_resolve_escalation(args):
 
 def _tool_rollup(ledger):
     tools = {}
+    deferred_ids, unnamed = {}, {}
     scopes = list(ledger["repos"].items()) + [("integration", ledger["integration"])]
     for _name, node in scopes:
         for s in node["iterations"]:
@@ -14572,10 +14665,20 @@ def _tool_rollup(ledger):
             agg["reported"] += s.get("reported") or 0
             agg["gated_reported"] += s.get("gated_reported") or 0
             agg["fixed"] += s.get("fixed") or 0
-            agg["deferred"] += s.get("deferred") or 0
+            # ADR-070 decision 3.5: a finding deferred in pass 1 and again in pass 2 is ONE finding. A pass that names
+            # its deferred ids contributes them to a set; a pass that does not contributes only its largest count (a
+            # lower bound: without an identity, distinct cannot be told, and a sum would count the same finding again)
+            if isinstance(s.get("deferred_ids"), list):
+                deferred_ids.setdefault(t, set()).update((_name, x) for x in s["deferred_ids"])
+            else:
+                unnamed[t] = max(unnamed.get(t, 0), s.get("deferred") or 0)
             agg["suppressed"] += s.get("suppressed") or 0
             agg["passes"] += 1
     for t, a in tools.items():
+        a["deferred"] = max(len(deferred_ids.get(t, ())), unnamed.get(t, 0))
+        a["deferred_basis"] = ("ids" if t in deferred_ids and not unnamed.get(t)
+                               else "unnamed counts, a lower bound (no ids)" if t not in deferred_ids
+                               else "ids and unnamed counts: the larger, a lower bound")
         a["fixed_pct"] = round(a["fixed"] / a["reported"] * 100, 1) if a["reported"] else None
     return tools
 
@@ -15388,7 +15491,7 @@ def cmd_dashboard(args):
     }
 
     qa_order_d = (cfg.get("defaults") or {}).get("qa_tools_order")
-    k_d = getattr(args, "tools_per_cycle", 3)
+    k_d = _tpc(ledger)
     loops = []
     for name, rnode in ledger.get("repos", {}).items():
         phase_d, _ = _derive_phase(ledger, name, rnode, k_d, qa_order_d)
@@ -16127,6 +16230,56 @@ def _git_read_key(repo_path, argv):
     return None
 
 
+# ADR-070 amendment of 2026-12-02, round 4: EVERY git read the engine makes goes through `_seal_git` / `_git_cmd` / `_git_env`, so none
+# of them trusts what an agent with a shell can write. What is overridden, and why (each entry has a reproduction in T221, AC-QF-54):
+#   * the environment: every `GIT_*` variable but `GIT_TRACE*` is dropped (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY,
+#     GIT_CONFIG_*, GIT_EXEC_PATH, GIT_NAMESPACE... redirect what git looks at); `GIT_NO_REPLACE_OBJECTS=1` (a replace ref makes a
+#     commit or tree read as other bytes);
+#   * `--work-tree=<the directory holding .git, found by walking up on the file system>` (`core.worktree` in the repo config otherwise
+#     points git at a clean copy: `-c core.worktree=` does not override it, the command-line option does);
+#   * `--ignore-submodules=none` on `status` and `diff` (`submodule.<name>.ignore` and `diff.ignoreSubmodules` hide a moved gitlink);
+#   * `core.trustctime=true`, `core.checkStat=default` (a config that stops git comparing ctime lets a same-size edit with the mtime
+#     put back pass for unchanged where the platform has a ctime).
+# Looked at and LEFT OUT because no reproduction showed it matters: core.fsmonitor (the hook did not run on the Windows box),
+# core.untrackedCache (a restored directory mtime did not hide a new file), core.ignoreStat (an edit without `git add` still shows;
+# `git add` set no assume-unchanged bit). core.excludesFile and the other ignore sources are not overridden because the engine's own
+# untracked listing never reads them. Residual, named: git's stat check itself (a tracked file edited with size AND mtime put back is
+# invisible where git does not compare ctime -- Windows -- whatever the flags), a replaced git binary or PATH, and a clean/smudge
+# filter for what `git status` reports (the hashes use `--no-filters`, the candidate list still comes from git).
+_GIT_HARD = ("-c", "core.trustctime=true", "-c", "core.checkStat=default")
+
+
+def _git_top(repo_path):
+    """The directory holding `.git` (a directory or a linked work tree's file), found by walking up the file system, never by asking
+    git (`core.worktree` would answer with whatever the repo config says). None outside any repository."""
+    p = os.path.abspath(repo_path)
+    while True:
+        if os.path.exists(os.path.join(p, ".git")):
+            return p
+        q = os.path.dirname(p)
+        if q == p:
+            return None
+        p = q
+
+
+def _git_cmd(repo_path, argv):
+    """`["git", ...]` for `argv` with the overrides above. `status` and `diff` get `--ignore-submodules=none` after the subcommand."""
+    argv = list(argv)
+    i = 0
+    while i < len(argv) and argv[i].startswith("-"):
+        i += 2 if argv[i] == "-c" else 1
+    if i < len(argv) and argv[i] in ("status", "diff"):
+        argv.insert(i + 1, "--ignore-submodules=none")
+    top = _git_top(repo_path)
+    return ["git"] + list(_GIT_HARD) + (["--work-tree=" + top] if top else []) + argv
+
+
+def _git_env():
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_TRACE"))
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
 def _seal_git(repo_path, *argv):
     """One git read for the seal, or None. Same OSError posture as `_evidence_origin`:
     git absent, or a repo path that does not exist, is an ordinary state of the world and
@@ -16135,8 +16288,8 @@ def _seal_git(repo_path, *argv):
     if key is not None and key in _GIT_READS:
         return _GIT_READS[key]
     try:
-        r = subprocess.run(["git"] + list(argv), cwd=repo_path, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(_git_cmd(repo_path, argv), cwd=repo_path, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", env=_git_env())
     except OSError:
         return None
     if r.returncode != 0:
@@ -16404,6 +16557,7 @@ def cmd_check_terminado(args):
         print("[qa_ledger] check-terminado: UNMEASURED — no readable ledger, no seal.")
         sys.exit(2)
     sealed = _sealed_state(ledger, args.ledger)
+    sealed = _qf_seal(ledger, args.ledger, sealed)      # ADR-070: SEALED means intact, fresh AND green
     sec = _security_state(ledger, args.ledger)
     if sec is not None and sec["mode"] == "gate":       # ADR-068: advisory mode leaves the seal alone
         sealed = dict(sealed, security={"state": sec["state"], "terminado": sec["terminado"]})
@@ -16548,7 +16702,7 @@ def cmd_top(args):
     # rounding cap, so no renderer is the place it happens. An UNMEASURED seal (`ok is
     # None` -- no git) does NOT cap: absence of measurement is not evidence of a break, and
     # capping on it would put an unearned 99 on every non-git tree.
-    sealed = _sealed_state(ledger, args.ledger)
+    sealed = _qf_seal(ledger, args.ledger, _sealed_state(ledger, args.ledger))      # ADR-070: the same seal check-terminado reads
     if sealed.get("ok") is False and pct >= 100:
         pct = 99
     measured = done + fail
@@ -16640,11 +16794,19 @@ def _escapes_by_layer(ledger):
 
 def cmd_readiness(args):
     ledger = _load(args.ledger)
+    # configured repo paths are relative to the project root, not to wherever this ran from (as `pr-gate` does): a
+    # `readiness --ledger <abs>` from a directory that is not a git tree must read the project's git, not "no git"
+    args.ledger = os.path.abspath(args.ledger)
+    if args.acceptance:
+        args.acceptance = os.path.abspath(args.acceptance)
+    if os.path.isdir(os.path.dirname(args.ledger)):
+        os.chdir(os.path.dirname(args.ledger))
     defaults = ledger["config"].get("defaults", {})
     weights = {**DEFAULT_WEIGHTS, **defaults.get("readiness_weights", {})}
     caps = {**DEFAULT_CAPS, **defaults.get("readiness_caps", {})}
     zero_at = defaults.get("static_gate_zero_at", DEFAULT_STATIC_ZERO_AT)
-    k = args.tools_per_cycle
+    _tpc_note(args, ledger)
+    k = _tpc(ledger)
     threshold = defaults.get("coverage_threshold", 60)
     severity_gate = defaults.get("severity_gate", ["BLOCKER", "CRITICAL", "HIGH"])
     discovery_intake = _discovery_intake(ledger)
@@ -16846,11 +17008,28 @@ def cmd_readiness(args):
         caps_active.append((f"golden required: no approved golden in "
                             f"{', '.join(golden_missing_repos)}",
                             GOLDEN_REQUIRED_CEILING, "golden_required"))
+    # ADR-070: READY is a completion. The floor over the final code, green tests on it, a corpus that ran and no
+    # unconfirmed agent decision cap the score at an ENGINE ceiling (NOT READY); nothing in the config moves it.
+    _ready_root = os.path.dirname(os.path.abspath(args.ledger)) or os.getcwd()
+    # the seal's cap check (`_readiness_cap`) asks for the cap OTHER than the completion floor it already computed itself:
+    # it passes the hidden --cap-only flag to its child, which then skips the floor, answers with the cap alone and prints no verdict
+    _cap_only = getattr(args, "cap_only", False) and getattr(args, "json", False) and not getattr(args, "record", False)
+    if not _cap_only:
+        _field = _corpus_field(ledger)
+        _ao = _agent_origin_report(_ready_root, acc_path if acc_found else None)
+        _comp = _qf_completion(ledger, args.ledger, ao=_ao, field=_field)
+        if _comp["reasons"]:
+            caps_active.append((_qf_cap_label(_comp), QF_CEILING, "completion"))
     final, cap_reason = _apply_caps(raw, caps_active)
     cap_key = next((c[2] for c in caps_active if c[0] == cap_reason), None)
+    if _cap_only:
+        print(json.dumps({"cap_only": True, "cap_reason": cap_reason, "cap_key": cap_key}))
+        return
     cap_source = None
     if cap_reason:
-        if cap_key == "golden_required":
+        if cap_key == "completion":
+            cap_source = "engine floor (ADR-070)"
+        elif cap_key == "golden_required":
             # provenance is three-way for the golden cap: profile-origin vs explicit config
             profile = defaults.get("risk_profile")
             from_profile = "golden_required" in (defaults.get("_risk_profile_keys") or [])
@@ -16973,7 +17152,6 @@ def cmd_readiness(args):
     # lifecycle (ADR-040): advisory, and CONDITIONAL like fast_path/spec_drift -- a project
     # that declares no lifecycle: block keeps the exact prior payload and the exact prior
     # text. Speaking only when it matters is the anti-ceremony rule applied to itself.
-    _ready_root = os.path.dirname(os.path.abspath(args.ledger)) or os.getcwd()
     _lc = _lifecycle_for(_ready_root)
     if _lc["declared"]:
         out["lifecycle"] = _lc
@@ -16984,7 +17162,6 @@ def cmd_readiness(args):
     # declares no corpus and ran none keeps the exact prior payload and the exact prior text.
     # The `field` DIMENSION and its weight are deliberately NOT here: adding one moves every
     # existing project's score, and that is its own ADR.
-    _field = _corpus_field(ledger)
     if _field:
         out["field"] = _field
     # smoke (ADR-047): conditional for the same reason. A failing smoke ALREADY blocks
@@ -16993,8 +17170,6 @@ def cmd_readiness(args):
     _smoke = _smoke_report(ledger)
     if _smoke:
         out["smoke"] = _smoke
-    _ao = _agent_origin_report(_ready_root,
-                               acc_path if acc_found else None)
     if _ao["n_unconfirmed"] or _ao["confirmed"]:
         out["agent_origin"] = {"unconfirmed": _ao["unconfirmed"],
                                "confirmed": _ao["confirmed"],
@@ -17013,13 +17188,61 @@ def cmd_readiness(args):
     _mgs = _mg_status(ledger, args.ledger)             # ADR-069: conditional -- an exit open, an event outstanding, a mode lowered
     if _mgs is not None:
         out["method_guard"] = _mgs
+    # ADR-070 decision 3.4: the operability note is measured NOW, not the one a past `operability` run stored
+    _op_gate = bool(_resolved_defaults(ledger.get("config") or {})[0].get("operability.gate"))
+    _recomp = {}
+    for _rn, _rnode in ledger["repos"].items():
+        _rec = _latest_static_by_tool(_rnode).get("gate:operability")
+        if _rec and _rec.get("note"):
+            try:
+                _v, _note = _operability_verdict(_operability_report(ledger, _rn, args.ledger), _op_gate)
+            except (SystemExit, OSError):
+                continue
+            _recomp[_rn] = {"verdict": _v, "note": _note, "stored": _rec.get("note"), "stale": _note != _rec.get("note")}
+    # ADR-070 decision 3.3: the advisories are counted, so a bare READY says there are none
+    _advisories = []
+    for _rn, _r in sorted(repos.items()):
+        _f = _r["facts"]
+        for _key, _text in (("contradiction", "the evidence contradicts itself"),
+                            ("gated_deferred_not_fixed", "gated finding(s) deferred, not fixed"),
+                            ("debts_closed_without_tree", "debt(s) closed without a comparable tree"),
+                            ("untyped_deferrals", "debt(s) closed by an untyped deferral"),
+                            ("steps_predate_reviews", "QA step(s) predate witnessed reviews")):
+            if _f.get(_key):
+                _advisories.append({"id": _key, "repo": _rn, "text": _text})
+    for _rn, _o in sorted(_recomp.items()):
+        if _o["verdict"] != "pass":
+            _advisories.append({"id": "operability", "repo": _rn, "text": _o["note"]})
+    for _g in out["gates"]:
+        if _g.get("advisory") and not _g["blocking"] and _g["tool"] != "gate:operability":
+            _advisories.append({"id": "gate:" + str(_g["tool"]), "repo": _g["repo"], "text": "an advisory gate record"})
+    # ADR-070 round 3: a path the release record excuses is excused only while that is IN the verdict, not on a line beside it
+    for _ex in _comp.get("excused") or []:
+        _advisories.append({"id": "release-excuse", "repo": None,
+                            "text": "release %s (%s) excuses a version value or claim token in %d path(s)"
+                                    % (_ex["id"], _ex["version"], len(_ex["paths"]))})
+    _mks = _mk_status(ledger, args.ledger)
+    for _a in (_mks or {}).get("advisories") or []:
+        _advisories.append({"id": "model", "repo": None, "text": _a})
+    for _rn in stalled_repos:
+        _advisories.append({"id": "stall", "repo": _rn, "text": "gated findings flat or rising"})
+    _verdict = (out["status"] if not (out["status"] == "READY" and _advisories) else
+                "READY · %d advisor%s open" % (len(_advisories), "y" if len(_advisories) == 1 else "ies"))
     if args.json:
+        if _verdict != out["status"]:
+            # a READY over an open advisory says so in EVERY mode (AC-QF-24); when the verdict is the status itself the
+            # default payload keeps the shape the human-approved entry golden pins (adding the key there needs a re-approval)
+            out["verdict"] = _verdict
+        if getattr(args, "verbose", False):
+            # opt-in: the rest of the floor's payload; the cap's NAME is already in `cap_reason` in every mode
+            out["verdict"] = _verdict
+            out["advisories"], out["cap_key"], out["completion"] = _advisories, cap_key, _comp
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return
 
     cap_str = (f"  (capped at {int(final)}: {cap_reason} — umbral {cap_source})"
                if cap_reason else "")
-    print(f"READINESS: {out['score']}/100 — {out['status']}{cap_str}")
+    print(f"READINESS: {out['score']}/100 — {_verdict}{cap_str}")
     # % TERMINADO que el kit puede firmar: criterios cerrados por test verde /
     # total (MEDIDO, no el ratio de checkboxes). Solo con trazabilidad AC-n;
     # sin ella no hay % honesto que mostrar. Informativo: jamas gatea (kit 1.28.0).
@@ -17204,8 +17427,12 @@ def cmd_readiness(args):
     if _ao["n_unconfirmed"]:
         print(f"--- origin: {_ao['n_unconfirmed']} agent-origin item(s) unconfirmed"
               f"   (spec-check names them)")
+    # ADR-070: the completion floor, one line per repo -- each tool, MEASURED or ASSUMED, and the tests
+    for _ln in _qf_lines(_comp):
+        print(_ln)
+    for _note in _comp["notes"]:
+        print("  · " + _note)
     # ADR-061: the models, only for a project that declared model_check.from_adr
-    _mks = _mk_status(ledger, args.ledger)
     if _mks and (_mks["problems"] or _mks["advisories"]):
         _frm = ("from ADR-%03d" % _mks["from_adr"]) if _mks["from_adr"] else "no boundary"
         print(f"--- models ({_mks['mode']}, {_frm}): {len(_mks['problems'])} problem(s)"
@@ -17245,7 +17472,9 @@ def cmd_readiness(args):
         _label = "operability" if len(_ops) == 1 else "operability %s" % _rname
         _state = (" (advisory)" if _op.get("advisory")
                   else " (gate: FAIL)" if (_op.get("gated_reported") or 0) else " (gate)")
-        print(f"--- {_label}: {_op['note']}{_state}")
+        _rc = _recomp.get(_rname)
+        print(f"--- {_label}: {_rc['note'] if _rc else _op['note']}{_state}"
+              + (f" -- measured now; the stored record said: {_op['note']}" if _rc and _rc["stale"] else ""))
     # ADR-068: the security gate's own line (one line when nothing is declared)
     if _sec is None:
         print("--- security: not declared")
@@ -21469,7 +21698,9 @@ def build_parser():
     pl.add_argument("--repo", required=True)
     pl.add_argument("--tool", required=True)
     pl.add_argument("--iteration", type=int, required=True)
-    pl.add_argument("--reported", type=int, default=0)
+    pl.add_argument("--reported", type=int, default=None,
+                    help="how many findings the tool reported (0 when omitted -- but a step that omits it never counts as a "
+                         "real pass at completion: say the number, ADR-070)")
     pl.add_argument("--gated-reported", type=int, default=0)
     pl.add_argument("--gated-ids", default=None,
                     help="the ids of the gated findings, comma-separated, exactly "
@@ -21482,7 +21713,15 @@ def build_parser():
     pl.add_argument("--fixed", type=int, default=0)
     pl.add_argument("--deferred", type=int, default=0)
     pl.add_argument("--suppressed", type=int, default=0)
-    pl.add_argument("--tests-passed", default="true")
+    pl.add_argument("--tests-passed", default="true",
+                    help="true or false (anything else is refused); with a witnessed test-run the verdict is the "
+                         "run's (ADR-070)")
+    pl.add_argument("--findings", default=None,
+                    help="the report this pass produced, a file under .uscha/reviews/ that was born after "
+                         "review-start (ADR-070): a pass counts at completion only with it")
+    pl.add_argument("--deferred-ids", dest="deferred_ids", default=None,
+                    help="the ids of the deferred findings, comma-separated, exactly --deferred of them: they are "
+                         "counted distinct across passes (ADR-070)")
     pl.add_argument("--files-changed", type=int, default=0)
     pl.add_argument("--fingerprint", default=None,
                     help="comma-separated stable finding IDs for oscillation detection")
@@ -21585,6 +21824,33 @@ def build_parser():
     pme.add_argument("--by", default=None)
     pme.set_defaults(func=cmd_method_exit)
 
+    pfe = sub.add_parser("floor-exception", help="ADR-070: record an exception to the completion floor for ONE tool "
+                         "(--requested-by agent: it counts for nothing until a human confirms) or confirm one "
+                         "(--confirm ID --by NAME: a human act); a later code commit invalidates it like a pass. "
+                         "LIMIT: the human-only rule is enforced only where the agent marker (CLAUDECODE) and the Claude "
+                         "Code PreToolUse hook exist; on Codex and pi nothing stops an agent from naming a human "
+                         "(the same limit as ADR-069's method-exit)",
+                         allow_abbrev=False)
+    add_ledger(pfe)
+    pfe.add_argument("--repo", default=None)
+    pfe.add_argument("--tool", default=None)
+    pfe.add_argument("--reason", default=None)
+    pfe.add_argument("--requested-by", dest="requested_by", default=None)
+    pfe.add_argument("--confirm", default=None, metavar="ID")
+    pfe.add_argument("--by", default=None)
+    pfe.set_defaults(func=cmd_floor_exception)
+
+    prb = sub.add_parser("release-bump", help="ADR-070: record the project-relative paths a release ritual just rewrote "
+                         "(version files, the derived facts file, files of published claims), so the completion floor does "
+                         "not read a version value or a claim token in exactly those paths as a code change",
+                         allow_abbrev=False)
+    add_ledger(prb)
+    prb.add_argument("--version", required=True)
+    prb.add_argument("--version-path", dest="version_path", action="append", default=[])
+    prb.add_argument("--facts-path", dest="facts_path", action="append", default=[])
+    prb.add_argument("--claims-path", dest="claims_path", action="append", default=[])
+    prb.set_defaults(func=cmd_release_bump)
+
     pmr = sub.add_parser("method-resume", help="ADR-069: end the exit that is open and list the drift accumulated "
                          "while it was in force")
     add_ledger(pmr)
@@ -21653,14 +21919,14 @@ def build_parser():
     pph.add_argument("--require", default=None, choices=PHASES,
                      help="exit 1 unless the DERIVED state equals this "
                           "(merge gate: --require pr-ready)")
-    pph.add_argument("--tools-per-cycle", type=int, default=3)
+    pph.add_argument("--tools-per-cycle", type=int, default=None)
     pph.add_argument("--json", action="store_true")
     pph.set_defaults(func=cmd_phase)
 
     pv = sub.add_parser("converged", help="advisory convergence check")
     add_ledger(pv)
     pv.add_argument("--repo", required=True)
-    pv.add_argument("--tools-per-cycle", type=int, default=3)
+    pv.add_argument("--tools-per-cycle", type=int, default=None)
     pv.add_argument("--json", action="store_true")
     pv.set_defaults(func=cmd_converged)
 
@@ -22140,8 +22406,9 @@ def build_parser():
                          "overrides config.defaults.acceptance_file")
     pr.add_argument("--section", default=None,
                     help="only count checkboxes under headings matching this text")
-    pr.add_argument("--tools-per-cycle", type=int, default=3)
+    pr.add_argument("--tools-per-cycle", type=int, default=None)
     pr.add_argument("--json", action="store_true")
+    pr.add_argument("--cap-only", dest="cap_only", action="store_true", help=argparse.SUPPRESS)    # the seal's child (ADR-070)
     pr.add_argument("--record", action="store_true",
                     help="append the current readiness score to the ledger's "
                          "readiness_history (opt-in; feeds the mirador time-lapse). "
@@ -22169,7 +22436,7 @@ def build_parser():
     pdash.add_argument("--acceptance", default=None,
                        help="acceptance task list (markdown); overrides config default")
     pdash.add_argument("--section", default=None)
-    pdash.add_argument("--tools-per-cycle", type=int, default=3)
+    pdash.add_argument("--tools-per-cycle", type=int, default=None)
     pdash.add_argument("--adr-dir", default="docs/adr",
                        help="directory globbed for ADR markdown (mirador ADR panel)")
     pdash.add_argument("--json", action="store_true")
@@ -22681,7 +22948,18 @@ MG_SHOWN = 8                 # paths named per item
 MG_NOTE_MAX = 500
 MG_EVENT_KINDS = ("drift_ignored", "guard_error")
 _MG_DOC_EXT = (".md", ".markdown")
-_MG_ARTIFACTS = {"uscha.config.json", "constitution.md"}
+# The method's own artifacts, never code for signal 1 or the floor. `uscha.config.json` is NOT one since 2.25.0 (ADR-070 amendment of
+# 2026-12-02, round 2): it carries the test command the green tests depend on, so changing it after a pass is changing code. The acceptance
+# file is excused only when it is Markdown (`_mg_artifact_set`); constitution.md is Markdown already.
+_MG_ARTIFACTS = {"constitution.md"}
+
+
+def _mg_artifact_set(rel_acc):
+    """`_MG_ARTIFACTS` plus the acceptance file, but only a Markdown one: `acceptance_file: a.py` is source code."""
+    arts = set(_MG_ARTIFACTS)
+    if rel_acc and rel_acc.lower().endswith(_MG_DOC_EXT):
+        arts.add(rel_acc)
+    return arts
 _MG_TEST_PATH_RX = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|[^/]_test\.[a-z]+$|\.(test|spec)\.[a-z]+$"
                               r"|(Test|Tests|IT)\.(java|kt|cs|scala|groovy)$")
 _MG_TEST_DEF_RX = re.compile(r"\bdef test_|@Test\b|\[Fact\]|\[Test\]|#\[test\]|\bfunc Test[A-Z]|\b(it|test|describe)\s*\(")
@@ -22798,26 +23076,406 @@ def _mg_item(signal, ident, text, paths=None, blocking=False):
     return item
 
 
-def _mg_is_code(path, ledger_path, artifacts, ignore, skip):
-    """Is a changed path CODE for signal 1: anything git lists (tracked, or untracked and not ignored) but Markdown, the
-    method's own artifacts, the ledger's write footprint, the run's own `.uscha` state, one the run itself wrote, or a
-    `method_guard.ignore` glob. The engine's shared skip list (bin, out, build, vendor, generated, testdata, coverage...)
-    is NOT used here: those directories hold code too, and what a repo does not want counted it git-ignores or lists in
-    `method_guard.ignore` (whose changes are traced, see `_mg_trace`)."""
+_USCHA_STATE = ("profile.jsonl", "profile.jsonl.1", ".gitignore")      # .gitignore: the directory's self-ignore (it hides nothing: only a committed one is read)
+
+
+def _mg_ledger_rel(work, ledger_path):
+    """The ledger's path as git names it (relative to `work`), or None when it sits outside the work tree. Without a work tree
+    to compare with, the ledger is taken to be at the root of the tree the paths are relative to."""
+    if not ledger_path:
+        return None
+    if not work:
+        return os.path.basename(ledger_path)
+    return _seal_rel(work, os.path.abspath(ledger_path))
+
+
+_SEC_DIR_RX = re.compile(r"^" + re.escape(_SEC_TMP_PREFIX) + r"\d+-[a-z0-9_]{8}$")      # mkdtemp(prefix="sec-tmp-<pid>-")
+
+
+def _uscha_dir_is_ours(parts, lrel):
+    """Is `parts` (a path as git names it, split on `/`) state the ENGINE writes in the `.uscha` directory beside the ledger:
+    a pass report (`reviews/<name>.md`, one level deep, ADR-070), the profiler's log with its one rotated generation (ADR-067),
+    and the report of a secret scan in its own `sec-tmp-<pid>-<8 random>/report.json` (ADR-068)? (The directory ignores itself,
+    so its other files are never listed -- but it may predate that ignore, so these exact shapes stay non-code without it.)
+    Anything else under it, and a `.uscha` anywhere else (`src/.uscha/x.py`), is an ordinary path: code (ADR-070 amendments of
+    2026-12-02, rounds 2 and 3)."""
+    if lrel is None or ".uscha" not in parts[:-1]:
+        return False
+    k = parts.index(".uscha")
+    if parts[:k] != lrel.split("/")[:-1]:
+        return False
+    rest = parts[k + 1:]
+    if len(rest) == 1:
+        return rest[0] in _USCHA_STATE
+    if rest[0] == "reviews":
+        return len(rest) == 2 and rest[1].lower().endswith(".md")
+    return len(rest) == 2 and rest[1] == "report.json" and _SEC_DIR_RX.match(rest[0]) is not None
+
+
+def _ledger_footprint_exact(path, lrel):
+    """Is `path` the write protocol's own footprint BESIDE THE ONE LEDGER (its lock, its tmp, its recovery file, with exactly
+    the names the engine gives them: `tempfile.mkstemp`'s 8 random characters of [a-z0-9_] for the tmp)?
+    `QA-LEDGER.json.recovery-x.py`, `QA-LEDGER.json.Evil.tmp` and a file named like the ledger elsewhere are not."""
+    if lrel is None or not path.startswith(lrel + "."):
+        return False
+    rest = path[len(lrel) + 1:]
+    return rest == "lock" or bool(_SEC_TMP_RX.match(rest)) or bool(_SEC_RECOVERY_RX.match(rest))
+
+
+_NOREL = object()
+
+
+def _mg_is_code(path, ledger_path, artifacts, ignore, skip, work=None, lrel=_NOREL):
+    """Is a changed path CODE for signal 1 and the floor: anything git lists (tracked, or untracked and not ignored) but Markdown,
+    the method's own artifacts, the ledger itself and its exact write footprint, the engine's own state under the `.uscha`
+    beside the ledger, one the run itself wrote, or a `method_guard.ignore` glob. The engine's shared skip list (bin, out,
+    build, vendor, generated, testdata, coverage...) is NOT used here: those directories hold code too, and what a repo does
+    not want counted it git-ignores or lists in `method_guard.ignore` (whose changes are traced, see `_mg_trace`). `work` is the
+    work tree the path is relative to: with it the ledger and its `.uscha` are compared by path, never by name. `lrel` is the
+    ledger's path as git names it (`_mg_ledger_rel`): a caller that classifies many paths computes it ONCE and passes it (two
+    `realpath` calls per path used to be the price of a long list)."""
     low = path.lower()
     if low.endswith(_MG_DOC_EXT) or path in skip or path in artifacts:
         return False
-    parts = path.split("/")
-    if ".uscha" in parts[:-1]:
+    if lrel is _NOREL:
+        lrel = _mg_ledger_rel(work, ledger_path)
+    if lrel is not None and (path == lrel or _ledger_footprint_exact(path, lrel)):
         return False
-    name = parts[-1]
-    if name.startswith("QA-LEDGER") and ".json" in name:
+    if _uscha_dir_is_ours(path.split("/"), lrel):
         return False
-    if _is_ledger_footprint(path, ledger_path):
-        return False
-    if any(low.startswith(a) for a in ("docs/adr/",)):
+    if low.startswith("docs/adr/") and low.endswith(".md"):
         return False
     return not any(_mg_glob(g, path) for g in ignore)
+
+
+_GIT_FLAG_TAGS = "hSs"        # `git ls-files -v`: h = assume-unchanged, S = skip-worktree, s = both
+_UNTRACKED_CAP = 200000       # entries the engine will walk in untracked directories before it answers "cannot list" (fails closed)
+_LS_FLAG_RX = re.compile(r"(?:\A|\x00)([hSs]) ([^\x00]+)")
+_LS_OTHER_RX = re.compile(r"(?:\A|\x00)\? ([^\x00]+)")
+_LS_IGNORE_RX = re.compile(r"(?:\A|\x00)[HhSsMK] ((?:[^\x00]*/)?\.gitignore)(?=\x00|\Z)")
+
+
+def _git_cat_batch(work, specs, buffered=False):
+    """{spec: bytes | None} for `<rev>:<path>` / blob-id specs, read by ONE hardened `git cat-file --batch` (None = missing); None when
+    git cannot run. A spec with a newline is never asked (it would split the request): it reads as missing. `buffered` adds
+    `--buffer` (same answer): the one read of the committed .gitignore files carries it, so a launch count can tell it from the batch
+    that reads the old bytes of a moved release file (AC-QF-16)."""
+    ask = [x for x in specs if "\n" not in x]
+    out = dict((x, None) for x in specs)
+    if not ask:
+        return out
+    try:
+        r = subprocess.run(_git_cmd(work, ["cat-file", "--batch"] + (["--buffer"] if buffered else [])), cwd=work,
+                           input=("\n".join(ask) + "\n").encode("utf-8"),
+                           capture_output=True, env=_git_env())
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    buf, pos = r.stdout, 0
+    for spec in ask:
+        nl = buf.find(b"\n", pos)
+        if nl < 0:
+            break
+        head = buf[pos:nl].split()
+        if len(head) == 3 and head[1] == b"blob":
+            try:
+                size = int(head[2])
+            except ValueError:
+                return None
+            out[spec] = buf[nl + 1:nl + 1 + size]
+            pos = nl + 1 + size + 1
+        else:
+            pos = nl + 1
+    return out
+
+
+def _git_hash_paths(work, paths, write=False):
+    """{path: blob id} for files of `work`, by ONE hardened `git hash-object --no-filters --stdin-paths` (`-w` stores the blobs): the
+    bytes ON DISK, never what a clean filter prints (round 4, JD4R-03). None when git cannot do it."""
+    if not paths:
+        return {}
+    argv = ["hash-object"] + (["-w"] if write else []) + ["--no-filters", "--stdin-paths"]
+    try:
+        r = subprocess.run(_git_cmd(work, argv), cwd=work, input="\n".join(paths) + "\n", capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=_git_env())
+    except OSError:
+        return None
+    shas = r.stdout.split()
+    return dict(zip(paths, shas)) if r.returncode == 0 and len(shas) == len(paths) else None
+
+
+def _blob_id(data, hexlen):
+    h = hashlib.sha1() if hexlen == 40 else hashlib.sha256()
+    h.update(b"blob %d\0" % len(data))
+    h.update(data)
+    return h.hexdigest()
+
+
+def _hash_files(work, paths, hexlen):
+    """{path: blob id of the bytes ON DISK} computed here, with no git launch, or None when a file cannot be read. A path that is not a
+    file reads "deleted". The same bytes `git hash-object --no-filters` stamps, so a stamp and a comparison agree under `autocrlf`
+    (the working file is hashed as it is on both sides) and a CRLF-only edit of code is a change (AC-QF-20)."""
+    raw = {}
+    for p in paths:
+        fp = os.path.join(work, p)
+        if not os.path.isfile(fp):
+            raw[p] = "deleted"
+            continue
+        try:
+            with open(fp, "rb") as fh:
+                raw[p] = _blob_id(fh.read(), hexlen)
+        except OSError:
+            return None
+    return raw
+
+
+# ---- the committed .gitignore, evaluated by the engine itself ---------------------------------------------------------------
+# Only a .gitignore that is COMMITTED (its content in HEAD) may hide an untracked file from the floor. `.git/info/exclude`,
+# `core.excludesFile`, the user-level ignore file, an untracked .gitignore (self-hiding with `*`) and a locally modified one are all
+# agent-writable and are never read. git cannot be asked to do this itself (it reads the work tree's files), so the matcher below
+# reads the committed text (ONE `git cat-file --batch`) and applies git's documented rules: comments, `!`, a trailing `/` (directories
+# only), a slash makes a pattern anchored to its .gitignore's directory, `*` `?` `[...]`, `**/` `/**` `/**/`, `\` escapes, a deeper
+# .gitignore wins over a shallower one, the last matching line wins, and nothing below an ignored directory is ever re-included.
+# Case is matched exactly (git's core.ignorecase would also match other case): that can only show MORE files. T221 (AC-QF-57)
+# compares it with `git ls-files -o --exclude-standard` over 28 paths and 14 rule shapes.
+def _ig_translate(pat):
+    out, i, n = [], 0, len(pat)
+    while i < n:
+        c = pat[i]
+        if c == "\\" and i + 1 < n:
+            out.append(re.escape(pat[i + 1]))
+            i += 2
+        elif c == "*":
+            if i + 1 < n and pat[i + 1] == "*":
+                before = i == 0 or pat[i - 1] == "/"
+                after = i + 2 >= n or pat[i + 2] == "/"
+                if before and after:
+                    if i + 2 >= n:
+                        out.append(".*")
+                        i += 2
+                    else:
+                        out.append("(?:.*/)?")
+                        i += 3
+                    continue
+                out.append("[^/]*")
+                i += 2
+            else:
+                out.append("[^/]*")
+                i += 1
+        elif c == "?":
+            out.append("[^/]")
+            i += 1
+        elif c == "[":
+            j = i + 1
+            if j < n and pat[j] in "!^":
+                j += 1
+            if j < n and pat[j] == "]":
+                j += 1
+            while j < n and pat[j] != "]":
+                j += 1
+            if j >= n:
+                out.append(re.escape(c))
+                i += 1
+            else:
+                body = pat[i + 1:j]
+                neg = body[:1] in ("!", "^")
+                body = body[1:] if neg else body
+                out.append("[" + ("^" if neg else "") + body.replace("\\", "\\\\") + "]")
+                i = j + 1
+        else:
+            out.append(re.escape(c))
+            i += 1
+    return "".join(out)
+
+
+def _ig_compile(text):
+    """[(regex, negated, dir_only, anchored)] in file order for one .gitignore's text."""
+    rules = []
+    for line in text.split("\n"):
+        line = line.rstrip("\r")
+        if not line or line.startswith("#"):
+            continue
+        while line.endswith(" ") and not line.endswith("\\ "):
+            line = line[:-1]
+        neg = line.startswith("!")
+        if neg:
+            line = line[1:]
+        dironly = line.endswith("/")
+        if dironly:
+            line = line[:-1]
+        if not line:
+            continue
+        anchored = "/" in line
+        if line.startswith("/"):
+            line = line[1:]
+        try:
+            rules.append((re.compile(_ig_translate(line)), neg, dironly, anchored))
+        except re.error:
+            continue
+    return rules
+
+
+class _IgMatcher(object):
+    def __init__(self, rules):
+        self.rules, self.memo = rules, {}
+
+    def ignored(self, parts, isdir):
+        n = len(parts)
+        for i in range(n):
+            d = True if i < n - 1 else isdir
+            key = (tuple(parts[:i + 1]), d)
+            if key not in self.memo:
+                self.memo[key] = self._one(parts, i, d)
+            if self.memo[key]:
+                return True
+        return False
+
+    def _one(self, parts, i, isdir):
+        for k in range(i, -1, -1):
+            rs = self.rules.get("/".join(parts[:k]))
+            if not rs:
+                continue
+            rel = "/".join(parts[k:i + 1])
+            for rx, neg, dironly, anch in reversed(rs):
+                if dironly and not isdir:
+                    continue
+                if rx.fullmatch(rel if anch else parts[i]):
+                    return not neg
+        return False
+
+
+def _git_listing(work):
+    """(flagged {path: tag}, untracked entries (directories end with `/`), tracked .gitignore paths) of the WHOLE work tree, or None:
+    ONE `git ls-files -c -o -v` launch per work tree per command. `-o` without an exclude option applies NO ignore source at all, and
+    `--directory` stops at an untracked directory (a dependency tree is one entry, never walked by git; the engine walks only what
+    the committed .gitignore does not prune). The flags are what `git status` and `git diff` TRUST (assume-unchanged, skip-worktree)."""
+    def compute():
+        r = _seal_git(work, "-c", "core.quotepath=false", "ls-files", "-c", "-o", "-v", "-z", "--full-name", "--directory",
+                      "--no-empty-directory")
+        if r is None:
+            return None
+        out = r.stdout
+        return (dict((m.group(2), m.group(1)) for m in _LS_FLAG_RX.finditer(out)),
+                tuple(m.group(1) for m in _LS_OTHER_RX.finditer(out)),
+                tuple(m.group(1) for m in _LS_IGNORE_RX.finditer(out)))
+    return _scope_memo(("listing", os.path.abspath(work)), compute, lambda v: v, keep_none=False)
+
+
+def _git_untracked_all(work):
+    """frozenset of every untracked file of the work tree (work-tree relative, `/`) that no COMMITTED .gitignore hides, or None when it
+    cannot be listed. Untracked directories are walked here (a nested git repository is walked like any other directory: its files
+    are named one by one, never recorded as a directory); a directory the committed rules prune is never entered."""
+    def compute():
+        listing = _git_listing(work)
+        if listing is None:
+            return None
+        _flagged, others, igfiles = listing
+        rules = {}
+        if igfiles:
+            got = _git_cat_batch(work, ["HEAD:" + p for p in igfiles], buffered=True)
+            if got is None:
+                return None
+            for p in igfiles:
+                data = got.get("HEAD:" + p)
+                if data is not None:
+                    rules[p.rsplit("/", 1)[0] if "/" in p else ""] = _ig_compile(data.decode("utf-8", "replace"))
+        m = _IgMatcher(rules)
+        out, budget = set(), [_UNTRACKED_CAP]
+        for ent in others:
+            if not ent.endswith("/"):
+                if not m.ignored(ent.split("/"), False):
+                    out.add(ent)
+                continue
+            stack = [ent.rstrip("/")]
+            while stack:
+                d = stack.pop()
+                if m.ignored(d.split("/"), True):
+                    continue
+                try:
+                    entries = list(os.scandir(os.path.join(work, d)))
+                except OSError:
+                    continue
+                for e in entries:
+                    if e.name == ".git":
+                        continue
+                    budget[0] -= 1
+                    if budget[0] < 0:
+                        return None
+                    rel = d + "/" + e.name
+                    try:
+                        isdir = e.is_dir(follow_symlinks=False)
+                    except OSError:
+                        isdir = False
+                    if isdir:
+                        stack.append(rel)
+                    elif not m.ignored(rel.split("/"), False):
+                        out.add(rel)
+        return frozenset(out)
+    return _scope_memo(("untracked", os.path.abspath(work)), compute, lambda v: v, keep_none=False)
+
+
+def _under(paths, work, path):
+    """`paths` (work-tree relative) that lie under the repo directory `path`."""
+    rel = _seal_rel(work, os.path.abspath(path))
+    if rel is None:
+        return frozenset()
+    return frozenset(paths) if rel in (".", "") else frozenset(x for x in paths if x.startswith(rel + "/"))
+
+
+def _git_untracked(path, work):
+    """The untracked files under `path` that no committed .gitignore hides (work-tree relative names), or None."""
+    every = _git_untracked_all(work)
+    return None if every is None else _under(every, work, path)
+
+
+def _git_skip_absent(path, work):
+    """Sorted skip-worktree paths under `path` that are not on disk: what a sparse checkout leaves out (their content cannot have
+    changed), and also what an agent that marks a file skip-worktree and deletes it looks like. The stamps keep a DIGEST of this list
+    (`_skip_digest`), never the list: a pass taken while it was X says nothing changed as long as it is still X; when it differs, the
+    paths are compared as deleted (a narrowed cone or a deletion drops the passes; a widened one does not). None if git cannot list."""
+    listing = _git_listing(work)
+    if listing is None:
+        return None
+    flagged = _under([p for p, t in listing[0].items() if t in "Ss"], work, path)
+    return sorted(p for p in flagged if not os.path.lexists(os.path.join(work, p)))
+
+
+def _skip_digest(names):
+    if not names:
+        return None
+    return {"n": len(names), "sha": hashlib.sha256("\n".join(names).encode("utf-8", "replace")).hexdigest()[:16]}
+
+
+def _skip_extra(base, absent):
+    """The absent skip-worktree paths a comparison must treat as candidates: none when the baseline's digest is the current one (or
+    the baseline never saw a work tree: the branch base, `"any"`), all of them otherwise (an older stamp with no digest, in a sparse
+    checkout, fails closed)."""
+    want = base.get("skip_absent") if isinstance(base, dict) else None
+    if want == "any" or not absent:
+        return []
+    return list(absent) if _skip_digest(absent) != want else []
+
+
+def _porcelain_tracked(text):
+    """`_porcelain_paths` for the lines that are NOT untracked (`??`) or ignored (`!!`): the engine lists those itself."""
+    return _porcelain_paths("\n".join(ln for ln in (text or "").splitlines() if not ln.startswith(("??", "!!"))))
+
+
+def _git_hidden_moves(path, work, rtype, listed=None):
+    """(paths, problem): the candidates `git status` and `git diff` cannot be trusted to name, which the floor and signal 1 compare by
+    CONTENT: every tracked path whose index entry says assume-unchanged or skip-worktree (one absent from disk and skip-worktree is a
+    sparse checkout's, see `_git_skip_absent`) and EVERY untracked file the committed .gitignore does not hide. Like any candidate
+    they are code only by `_mg_is_code` and moved only by a different blob. `rtype` and `listed` are kept for the callers' sake."""
+    listing = _git_listing(work)
+    if listing is None:
+        return None, "git ls-files failed (the index flags and the untracked files could not be listed)"
+    flagged = _under([p for p, t in listing[0].items()
+                      if t not in "Ss" or os.path.lexists(os.path.join(work, p))], work, path)
+    every = _git_untracked_all(work)
+    if every is None:
+        return None, "the untracked files could not be listed (git failed, or the untracked directories hold over %d entries)" % _UNTRACKED_CAP
+    return set(flagged) | set(_under(every, work, path)), None
 
 
 def _mg_code_moved(path, rtype, work, base, ledger_path, cfg, ledger, own_paths):
@@ -22834,29 +23492,25 @@ def _mg_code_moved(path, rtype, work, base, ledger_path, cfg, ledger, own_paths)
     st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
     if st is None:
         return {"moved": None, "names": set(), "problem": "git status failed"}
-    names = set(_git_path_list(d.stdout)) | set(_porcelain_paths(st.stdout))
-    cand = names | set(base.get("src_dirty") or {})
+    names = set(_git_path_list(d.stdout)) | set(_porcelain_tracked(st.stdout))
+    hidden, hproblem = _git_hidden_moves(path, work, rtype)
+    if hproblem:
+        return {"moved": None, "names": names, "problem": hproblem}
+    absent = _git_skip_absent(path, work)
+    if absent is None:
+        return {"moved": None, "names": names, "problem": "git ls-files failed (the sparse paths could not be listed)"}
+    cand = names | hidden | set(base.get("src_dirty") or {}) | set(_skip_extra(base, absent))
     acc = ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file") or "ACCEPTANCE.md"
-    artifacts = set(_MG_ARTIFACTS)
     rel_acc = _seal_rel(work, os.path.abspath(acc))
-    if rel_acc:
-        artifacts.add(rel_acc)
-    cand = sorted(p for p in cand if _mg_is_code(p, ledger_path, artifacts, cfg["ignore"], own_paths))
+    artifacts = _mg_artifact_set(rel_acc)
+    lrel = _mg_ledger_rel(work, ledger_path)
+    cand = sorted(p for p in cand if _mg_is_code(p, ledger_path, artifacts, cfg["ignore"], own_paths, work, lrel))
     if not cand:
         return {"moved": [], "names": names, "problem": None}
-    present = [p for p in cand if os.path.isfile(os.path.join(work, p))]
-    now = {p: "deleted" for p in cand}
-    if present:
-        try:
-            r = subprocess.run(["git", "hash-object", "--stdin-paths"], cwd=work, input="\n".join(present) + "\n",
-                               capture_output=True, text=True, encoding="utf-8", errors="replace")
-        except OSError:
-            return {"moved": None, "names": names, "problem": "git hash-object could not run"}
-        shas = r.stdout.split()
-        if r.returncode != 0 or len(shas) != len(present):
-            return {"moved": None, "names": names, "problem": "git hash-object failed"}
-        now.update(zip(present, shas))
-    return {"moved": [p for p in cand if _stamp_blob(path, base, p) != now[p]], "names": names, "problem": None}
+    hashed = _hash_files(work, cand, len(base["commit"]))
+    if hashed is None:
+        return {"moved": None, "names": names, "problem": "a candidate file could not be read"}
+    return {"moved": [p for p in cand if _stamp_blob(path, base, p) != hashed[p]], "names": names, "problem": None}
 
 
 def _mg_untagged_tests(work, moved):
@@ -22900,12 +23554,18 @@ def _mg_repo_drift(ledger, ledger_path, name, cfg, sealed):
     prefix = _repo_prefix(path)
     if runs:
         last = runs[-1]
-        stamp, since = last["tree"], "the last test-run (%s)" % last.get("id")
+        stamp, since = dict(last["tree"]), "the last test-run (%s)" % last.get("id")
+        ft = last.get("floor_tree")
+        if isinstance(ft, dict) and ft.get("commit") == stamp.get("commit"):
+            # the content of the changed non-source code (the config...) the run began on, so it is not "moved" against the commit
+            stamp["src_dirty"] = dict(stamp.get("src_dirty") or {}, **(ft.get("src_dirty") or {}))   # the floor's raw hashes win over the tree stamp's filtered ones
+            stamp["skip_absent"] = ft.get("skip_absent")
         own = set((prefix + "/" if prefix else "") + (x.get("path") if isinstance(x, dict) else str(x))
                   for x in (last.get("reports") or []) + (last.get("unchanged") or []))
     else:
         mb, _ref = base()
-        stamp, since, own = {"commit": mb or head, "src_dirty": {}}, "any witnessed test-run (none is recorded)", set()
+        stamp, since, own = ({"commit": mb or head, "src_dirty": {}, "skip_absent": "any"},
+                             "any witnessed test-run (none is recorded)", set())
     cm = _mg_code_moved(path, rtype, work, stamp, ledger_path, cfg, ledger, own)
     moved, problem = cm["moved"], cm["problem"]
     if problem:
@@ -22952,8 +23612,9 @@ def _mg_repo_drift(ledger, ledger_path, name, cfg, sealed):
         bnames = set(_git_path_list(bd.stdout if bd is not None else "")) | set(_porcelain_paths(st.stdout if st is not None else ""))
         acc = ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file") or "ACCEPTANCE.md"
         rel_acc = _seal_rel(work, os.path.abspath(acc))
-        arts = set(_MG_ARTIFACTS) | ({rel_acc} if rel_acc else set())
-        bcode = sorted(p for p in bnames if _mg_is_code(p, ledger_path, arts, cfg["ignore"], own))
+        arts = _mg_artifact_set(rel_acc)
+        lrel = _mg_ledger_rel(work, ledger_path)
+        bcode = sorted(p for p in bnames if _mg_is_code(p, ledger_path, arts, cfg["ignore"], own, work, lrel))
         if bcode:
             if rel_acc and os.path.isfile(os.path.join(work, rel_acc)) and rel_acc not in bnames:
                 out["items"].append(_mg_item(3, "acceptance-unchanged", "code changed on the branch while %s did not"
@@ -23352,6 +24013,966 @@ def cmd_drift_record(args):
     _touch_event(ledger, args.kind.replace("_", "-"), None)
     _save(args.ledger, ledger)
     print("[qa_ledger] %s recorded%s" % (args.kind, ": " + note if note else ""))
+
+
+# --------------------------------------------------------------------------- #
+# ADR-070 (2.25.0): the quality floor at completion
+# --------------------------------------------------------------------------- #
+# Per loop nothing changes (`review_tiers`, `qa_tools_order` and the profile decide what runs per pass). At COMPLETION --
+# `readiness` READY, a `check-terminado` seal, `pr-gate` pr-ready -- every tool of the floor needs a REAL pass over the
+# branch's FINAL code, the last witnessed `test-run` must be green and have run on that code, and nothing may be capped.
+# The floor is the engine's: `QF_TOOLS` below, plus whatever the project adds to `qa_tools_order`; no config key and no
+# flag removes a tool or raises the ceiling. A pass is real when it was witnessed (`review-start` ... `log-step --review`)
+# AND carries a `--findings` report born inside that window (ADR-055/066: the engine observes `.uscha/reviews/` before
+# and after, never a clock); a code commit after it -- by the floor's OWN definition, `_mg_is_code` with an empty ignore
+# list -- invalidates it. A floor exception is per tool, human-only (the ADR-069 mechanism), and invalidated by a code
+# commit exactly like a pass. docs/quality-floor/models/QualityFloor.tla checked the rules; the AC-QF cases replay its
+# teeth against this code. A green model proves no violation of the model at its bounds, not that this code is right.
+QF_TOOLS = ("code-review", "judgment-day", "improve")
+QF_EXC_KEY = "floor_exceptions"
+QF_CEILING = 49                  # NOT READY; an engine constant, never read from defaults.readiness_caps
+QF_FINDINGS_MAX = 8 * 1024 * 1024
+QF_FINDINGS_MIN = 200            # a report below this is a stub, not a review (ADR-070 amendment of 2026-12-02)
+QF_COUNTS_RX = re.compile(r"^reported:\s*(\d+),\s*gated\s*\(BLOCKER\+CRITICAL\+HIGH\):\s*(\d+)\s*$", re.M)
+QF_ID_RX = re.compile(r"^[ \t]*(?:#{1,6}|[-*])[ \t]*\**([A-Z][A-Z0-9]{0,5}-\d{1,4})\b", re.M)
+RELEASE_KEY = "release_bumps"
+SEMVER_RX = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+QF_MEASURED_SOURCES = ("project-skill", "global-skill", "plugin")
+QF_ASSUMED_SOURCES = ("declared-external", "builtin-assumed")
+
+
+def _tpc(ledger):
+    """The cycle width of window-mode convergence: the config FROZEN in the ledger (defaults.tools_per_cycle), else 3.
+    No flag changes it (ADR-070 decision 2.4)."""
+    v = (((ledger or {}).get("config") or {}).get("defaults") or {}).get("tools_per_cycle")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else 3
+
+
+def _tpc_note(args, ledger):
+    given = getattr(args, "tools_per_cycle", None)
+    if given is not None and given != _tpc(ledger):
+        print("[qa_ledger] --tools-per-cycle %s is ignored: the cycle width is the config frozen in the ledger "
+              "(defaults.tools_per_cycle, else 3 -> %s) -- ADR-070" % (given, _tpc(ledger)), file=sys.stderr)
+
+
+def _qf_tools(ledger):
+    """The floor: the three engine tools, then any tool the project added to `qa_tools_order` (it joins the floor; a
+    project may raise it, never lower it)."""
+    tools = list(QF_TOOLS)
+    order = (((ledger or {}).get("config") or {}).get("defaults") or {}).get("qa_tools_order")
+    for t in order if isinstance(order, list) else []:
+        if isinstance(t, str) and t.strip() and t not in tools:
+            tools.append(t)
+    return tools
+
+
+def _qf_reviews_dir(ledger_path):
+    return os.path.join(os.path.dirname(os.path.abspath(ledger_path)), ".uscha", "reviews")
+
+
+def _qf_inventory(directory):
+    """{relpath: [sha256, st_ino, st_mtime_ns]} of the files under `directory` -- the before-observation `review-start`
+    records and `log-step` compares a report against (ADR-066's rule, one directory wide)."""
+    inv = {}
+    for dp, _dn, files in os.walk(directory):
+        for f in files:
+            full = os.path.join(dp, f)
+            try:
+                with open(full, "rb") as fh:
+                    data = fh.read(QF_FINDINGS_MAX + 1)
+            except OSError:
+                continue
+            ino, mt = _file_stat(full)
+            inv[os.path.relpath(full, directory).replace(os.sep, "/")] = [hashlib.sha256(data).hexdigest(), ino, mt]
+    return inv
+
+
+def _qf_all_steps(ledger):
+    for node in list((ledger.get("repos") or {}).values()) + [ledger.get("integration") or {}]:
+        for s in node.get("iterations") or []:
+            yield s
+
+
+def _qf_findings(ledger, ledger_path, rv, given, reported=None, gated=None):
+    """(info, None) for a report that counts, (None, reason) for one that does not (or none given)."""
+    if not given:
+        return None, "no --findings report: a pass counts at completion only with the report it produced"
+    if rv is None:
+        return None, "the step is unwitnessed (no review-start): a report cannot be born in a window nobody opened"
+    base = os.path.realpath(_qf_reviews_dir(ledger_path))
+    full = os.path.realpath(given)
+    try:
+        inside = os.path.commonpath([os.path.normcase(base), os.path.normcase(full)]) == os.path.normcase(base)
+    except ValueError:
+        inside = False
+    if not inside or os.path.normcase(full) == os.path.normcase(base):
+        return None, "the --findings report must live under .uscha/reviews/ next to the ledger (the engine observes that directory around each review)"
+    if not os.path.isfile(full):
+        return None, "the --findings report %s does not exist" % given
+    try:
+        with open(full, "rb") as fh:
+            data = fh.read(QF_FINDINGS_MAX + 1)
+    except OSError as exc:
+        return None, "the --findings report cannot be read (%s)" % exc
+    if len(data) > QF_FINDINGS_MAX:
+        return None, "the --findings report is larger than %d bytes" % QF_FINDINGS_MAX
+    if not data.strip():
+        return None, "the --findings report is empty"
+    sha = hashlib.sha256(data).hexdigest()
+    rel = os.path.relpath(full, base).replace(os.sep, "/")
+    if "/" in rel or not rel.lower().endswith(".md"):
+        return None, "the --findings report must be `.uscha/reviews/<name>.md`, one level deep (the one shape the floor's carve-out knows)"
+    before = rv.get("findings_before")
+    if not isinstance(before, dict):
+        return None, "the review began before findings were observed (a review-start older than 2.25.0): start it again"
+    was = before.get(rel)
+    ino, mt = _file_stat(full)
+    if was is not None and was[0] == sha and not (was[1] and ino and was[1] != ino) and was[2] == mt:
+        return None, "the report was already there, unchanged, when the review began: it was not born in the window"
+    if any(isinstance(v, list) and v and v[0] == sha for v in before.values()):
+        return None, "the report is byte-identical to a file that was already in .uscha/reviews/ when the review began: a copy is not born in this window"
+    if reported is None:
+        return None, ("the step did not state --reported (and --gated-reported): the report's counts line has nothing to agree "
+                      "with, so the pass is not a real one -- log it again with the counts")
+    shape = _qf_report_shape(data, reported, gated)
+    if shape:
+        return None, shape
+    for s in _qf_all_steps(ledger):
+        if (s.get("findings") or {}).get("sha256") == sha:
+            return None, "the report is byte-identical to the one step #%s carries: a copy is not born in this window" % s.get("n")
+    return {"path": ".uscha/reviews/" + rel, "sha256": sha, "bytes": len(data)}, None
+
+
+def _qf_report_shape(data, reported, gated):
+    """The minimal structure of a real report (ADR-070 amendment of 2026-12-02), or the reason it has none: a minimum size, a
+    counts line `reported: N, gated (BLOCKER+CRITICAL+HIGH): M` that agrees with the step's own --reported / --gated-reported,
+    and at least N finding ids (a heading or a bullet that starts with `XX-nn`) when N > 0. The check is SHAPE-ONLY: it raises
+    the cost of a fake report; it does not prove the review happened (the report is ATTESTED, not proven)."""
+    if len(data) < QF_FINDINGS_MIN:
+        return "the --findings report is %d bytes: a report is at least %d (a header, the scope, the findings and the counts line)" % (len(data), QF_FINDINGS_MIN)
+    text = data.decode("utf-8", "replace").replace("\r\n", "\n")
+    counts = QF_COUNTS_RX.findall(text)
+    if not counts:
+        return "the --findings report carries no counts line (`reported: N, gated (BLOCKER+CRITICAL+HIGH): M` as its own line)"
+    n, m = int(counts[-1][0]), int(counts[-1][1])
+    if n != reported or (gated is not None and m != gated):
+        return "the report's counts line says reported: %d, gated: %d but the step says --reported %s --gated-reported %s" % (n, m, reported, gated)
+    if n > 0 and len(set(QF_ID_RX.findall(text))) < n:
+        return "the report counts %d finding(s) but names fewer than %d finding ids (`## CR-01 ...` or `- JD-01 ...`)" % (n, n)
+    return None
+
+
+def _qf_real(step):
+    return bool(step.get("category", "agent") == "agent" and step.get("review") and not step.get("unwitnessed")
+                and not step.get("unverified") and isinstance(step.get("findings"), dict)
+                and step["findings"].get("sha256"))
+
+
+def _qf_dot_git(path):
+    """Whether a `.git` entry sits at `path` or above it: the repo has git, whatever the git binary answers now."""
+    cur = os.path.abspath(path)
+    while True:
+        if os.path.lexists(os.path.join(cur, ".git")):
+            return True
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return False
+        cur = parent
+
+
+def _qf_work(memo, path):
+    """(git toplevel | None, whether HEAD resolves), read once per repo per command: the floor's reads share it."""
+    key = ("work", os.path.abspath(path))
+    if key not in memo:
+        work = _repo_git_toplevel(path) if os.path.isdir(path) else None
+        head = _seal_git(path, "rev-parse", "HEAD") if work else None
+        memo[key] = (work, bool(work and head is not None and head.stdout.strip()))
+    return memo[key]
+
+
+def _qf_own(ledger, name, path, ledger_path=None, work=None):
+    """The report files the repo's test-runs wrote and the ledger file itself (whatever its name), as git names them:
+    the seal's footprint, never code."""
+    prefix = _repo_prefix(path)
+    own = set()
+    if ledger_path:
+        work = work or (_repo_git_toplevel(path) if os.path.isdir(path) else None)
+        rel = _seal_rel(work, os.path.abspath(ledger_path)) if work else None
+        if rel:
+            own.add(rel)
+    # every repo's runs, each with its own prefix: a nested repo's reports are the outer repo's footprint too
+    for r in ledger.get(TEST_RUNS_KEY) or []:
+        if isinstance(r, dict) and isinstance(r.get("repo"), str):
+            rp = _repo_prefix(_scope_entry(ledger, r["repo"]).get("path", ".")) if r["repo"] != name else prefix
+            for x in (r.get("reports") or []) + (r.get("unchanged") or []):
+                own.add((rp + "/" if rp else "") + (x.get("path") if isinstance(x, dict) else str(x)))
+    return own
+
+
+def _qf_artifacts(ledger, work):
+    acc = ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file") or "ACCEPTANCE.md"
+    return _mg_artifact_set(_seal_rel(work, os.path.abspath(acc)) if work else None)
+
+
+def _qf_stamp(ledger, ledger_path, name):
+    """{commit, src_dirty, scope: floor}: the commit and the content of every path git lists as changed that is CODE by
+    the floor's definition -- what a review or an exception looked at. None without a git work tree with a commit."""
+    entry = _scope_entry(ledger, name)
+    path = entry.get("path", ".")
+    if not os.path.isdir(path):
+        return None
+    work = _repo_git_toplevel(path)
+    head = _seal_git(path, "rev-parse", "HEAD") if work else None
+    if not work or head is None or not head.stdout.strip():
+        return None
+    st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
+    if st is None:
+        return None
+    hidden, hproblem = _git_hidden_moves(path, work, entry.get("type", "maven"))
+    absent = _git_skip_absent(path, work)
+    if hproblem or absent is None:
+        return None
+    arts, own = _qf_artifacts(ledger, work), _qf_own(ledger, name, path, ledger_path, work)
+    lrel = _mg_ledger_rel(work, ledger_path)
+    cand = sorted(p for p in set(_porcelain_tracked(st.stdout)) | hidden if _mg_is_code(p, ledger_path, arts, [], own, work, lrel))
+    present = [p for p in cand if os.path.isfile(os.path.join(work, p))]
+    dirty = dict((p, "deleted") for p in cand)
+    shas = _git_hash_paths(work, present, write=True)
+    if shas is None:
+        return None
+    dirty.update(shas)
+    stamp = {"commit": head.stdout.strip(), "src_dirty": dirty, "scope": "floor"}
+    if absent:
+        stamp["skip_absent"] = _skip_digest(absent)
+    return stamp
+
+
+def _qf_moved(ledger, ledger_path, name, stamp, memo):
+    """(code paths that differ now from `stamp`, problem) by the floor's own definition (an empty ignore list)."""
+    key = (name, json.dumps(stamp, sort_keys=True))
+    if key not in memo:
+        entry = _scope_entry(ledger, name)
+        path, rtype = entry.get("path", "."), entry.get("type", "maven")
+        work = _qf_work(memo, path)[0]
+        if not work:
+            memo[key] = (None, "no git work tree")
+        else:
+            memo[key] = _qf_code_moved(ledger, ledger_path, name, path, work, stamp, memo)
+    return memo[key]
+
+
+def _qf_code_moved(ledger, ledger_path, name, path, work, base, memo):
+    """`_mg_code_moved` with an empty ignore list (the floor's own definition), reading each git answer once per command:
+    the status of the tree, the diff against a commit and the content hashes are shared by every stamp it is asked about
+    (a repo with three passes and a test-run asks about four stamps and launches the same two git commands once)."""
+    skey, dkey = ("status", os.path.abspath(path)), ("diff", os.path.abspath(path), base["commit"])
+    if skey not in memo:
+        st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
+        memo[skey] = set(_porcelain_tracked(st.stdout)) if st is not None else None
+    if dkey not in memo:
+        d = _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", base["commit"], "--", ".")
+        memo[dkey] = set(_git_path_list(d.stdout)) if d is not None else None
+    if memo[dkey] is None:
+        return None, "the commit %s of the baseline is not reachable (rebased away and collected?)" % base["commit"][:8]
+    if memo[skey] is None:
+        return None, "git status failed"
+    hkey = ("hidden", os.path.abspath(path))          # per command, whatever the scope: one read for every stamp asked about
+    if hkey not in memo:
+        memo[hkey] = _git_hidden_moves(path, work, _scope_entry(ledger, name).get("type", "maven")) + (_git_skip_absent(path, work),)
+    hidden, hproblem, absent = memo[hkey]
+    if hproblem:
+        return None, hproblem
+    if absent is None:
+        return None, "git ls-files failed (the sparse paths could not be listed)"
+    arts, own = _qf_artifacts(ledger, work), _qf_own(ledger, name, path, ledger_path, work)
+    lrel = _mg_ledger_rel(work, ledger_path)
+    cand = sorted(p for p in (memo[dkey] | memo[skey] | hidden | set(base.get("src_dirty") or {}) | set(_skip_extra(base, absent)))
+                  if _mg_is_code(p, ledger_path, arts, [], own, work, lrel))
+    if not cand:
+        return [], None
+    hkey = ("hash", work, len(base["commit"]), tuple(cand))
+    if hkey not in memo:
+        memo[hkey] = _hash_files(work, cand, len(base["commit"]))
+    if memo[hkey] is None:
+        return None, "a candidate file could not be read"
+    now = memo[hkey]
+    moved = [p for p in cand if _stamp_blob(path, base, p) != now[p]]
+    if moved:
+        moved = _qf_content_moved(work, path, base, moved, now, memo, _qf_bumps(ledger, ledger_path, work, memo))
+    return moved, None
+
+
+# A path whose bytes differ from the stamp is still not a CODE change when the difference is only what the release
+# ritual wrote (ADR-070 amendments of 2026-12-01 and 2026-12-02 (rounds 1 and 2)). Which paths the ritual wrote is not guessed from their
+# names: `tools/release.py` records them in the ledger (`release-bump`, the RELEASE_KEY records) when it bumps, and ONLY those
+# paths are ever compared masked. A record is bound to the release step that took it: it carries the commit it was taken at
+# (`head`, shown by readiness) and the git blob of every recorded path AS THE RITUAL LEFT IT (`blobs`). A path is excused only
+# while its content is still exactly those bytes -- a later edit, however small, is code again -- and only for the difference
+# between a pass's stamp and those bytes. What is recorded is bounded at record time (`_rb_path_ok`: a version path is a VERSION
+# or a JSON file, the facts path is the one derived file at the root, a claims path is a document) and what is masked is
+# shape-limited: the top-level `version` of a JSON file (and the `version` of the entries of a top-level `plugins` list, a
+# marketplace manifest's own field) when it is a strict semver on BOTH sides; a VERSION file that holds a strict semver on both
+# sides; the engine's derived facts file with the same top-level shape; and, in a path recorded as a claims file, the claim tokens
+# `facts --write` rewrites. CRLF is normalised on both sides first. The stamp's blob (kept by `hash-object -w`) is read with ONE
+# `git cat-file --batch`, only for recorded paths that differ and still hold the recorded bytes; no file is hashed here. While a
+# record excuses at least one path, readiness lists it (`excused`). A project can add a path to a record; it cannot widen what a
+# mask accepts, so the widest thing a record can excuse is a version value or a claim token in a manifest or a document.
+_QF_MASK_MAX = 1024 * 1024
+RELEASE_KEEP = 16
+_RB_CLAIMS_EXT = (".md", ".html", ".htm", ".tex", ".txt")
+
+
+def _rb_path_ok(kind, rel, version_paths):
+    """None when `rel` (project-relative, forward slashes) is a path the record of `kind` may name, else the rule it breaks."""
+    low = rel.rsplit("/", 1)[-1].lower()
+    if kind == "version":
+        return None if rel.rsplit("/", 1)[-1] == "VERSION" or low.endswith(".json") else \
+            "a version path is a VERSION file or a JSON file"
+    if kind == "facts":
+        return None if rel == FACTS_FILE else "the facts path is the derived facts file at the project root (%s)" % FACTS_FILE
+    if low.endswith(_RB_CLAIMS_EXT) or (low.endswith(".json") and rel in version_paths):
+        return None
+    return "a claims path is a document (%s) or a JSON manifest that is also a version path" % " ".join(_RB_CLAIMS_EXT)
+
+
+def _qf_bumps(ledger, ledger_path, work, memo):
+    """{path as git names it: [{id, version, head, kinds, blob}]} for the paths the recorded releases rewrote (kinds: version,
+    facts, claims). A record without the bytes it was taken at, or a path its kind may not name, contributes nothing."""
+    key = ("bumps", work)
+    if key not in memo:
+        out, base = {}, os.path.dirname(os.path.abspath(ledger_path))
+        for rec in ledger.get(RELEASE_KEY) or []:
+            if not isinstance(rec, dict):
+                continue
+            paths = rec.get("paths") if isinstance(rec.get("paths"), dict) else {}
+            blobs = rec.get("blobs") if isinstance(rec.get("blobs"), dict) else {}
+            vers = set(x for x in paths.get("version") or [] if isinstance(x, str))
+            mine = {}
+            for kind in ("version", "facts", "claims"):
+                for rel in paths.get(kind) or []:
+                    if not isinstance(rel, str) or _rb_path_ok(kind, rel, vers) or not isinstance(blobs.get(rel), str):
+                        continue
+                    git_rel = _seal_rel(work, os.path.join(base, rel))
+                    if git_rel:
+                        mine.setdefault(git_rel, {"id": rec.get("id"), "version": rec.get("version"), "head": rec.get("head"),
+                                                  "kinds": set(), "blob": blobs[rel]})["kinds"].add(kind)
+            for git_rel, ent in mine.items():
+                out.setdefault(git_rel, []).append(ent)
+        memo[key] = out
+    return memo[key]
+
+
+def _qf_json_mask(obj, kinds):
+    if not isinstance(obj, dict) or "version" not in kinds:
+        return obj
+
+    def semver(v):
+        return isinstance(v, str) and SEMVER_RX.match(v) is not None
+    obj = dict(obj)
+    if semver(obj.get("version")):
+        obj["version"] = "#"
+    if isinstance(obj.get("plugins"), list):
+        obj["plugins"] = [dict(x, version="#") if isinstance(x, dict) and semver(x.get("version")) else x for x in obj["plugins"]]
+    return obj
+
+
+def _json_no_dup_keys(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen:
+            raise ValueError("duplicate key %r" % (k,))
+        seen[k] = v
+    return seen
+
+
+def _qf_json_loads(text):
+    """`json.loads` that REFUSES a duplicate key (ValueError): the mask re-dumps the parsed object, and a normalised duplicate would
+    let the value that parsing drops change unseen (round 3, JD3R-05)."""
+    return json.loads(text, object_pairs_hook=_json_no_dup_keys)
+
+
+def _qf_mask(rel, data, kinds):
+    """The text of `data` with what the ritual rewrites masked, or None when this file is never exempt (a nesting too deep for the JSON
+    parser is never exempt either: round 4, JD4R-06)."""
+    try:
+        return _qf_mask_text(rel, data, kinds)
+    except (RecursionError, MemoryError):
+        return None
+
+
+def _qf_mask_text(rel, data, kinds):
+    if len(data) > _QF_MASK_MAX:
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    text = text.replace("\r\n", "\n")
+    name = rel.rsplit("/", 1)[-1]
+    if "facts" in kinds and name == FACTS_FILE:     # derived by `facts --out`: the same top-level shape, any values
+        try:
+            obj = _qf_json_loads(text)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict) or not isinstance(obj.get("_derivation"), dict):
+            return None
+        return "facts:" + ",".join(sorted(obj))
+    if "version" in kinds and name == "VERSION":    # the whole file is one line: a strict semver, or `<word> <semver>`
+        lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
+        m = re.match(r"^(?:([A-Za-z][A-Za-z0-9_-]{0,40})[ \t]+)?(\S+)$", lines[0]) if len(lines) == 1 else None
+        return "VERSION:%s:#" % (m.group(1) or "") if m and SEMVER_RX.match(m.group(2)) else None
+    if name.lower().endswith(".json") and ("version" in kinds or "claims" in kinds):
+        try:
+            obj = _qf_json_loads(text)
+        except ValueError:
+            return None
+        text = json.dumps(_qf_json_mask(obj, kinds), sort_keys=True, indent=1, ensure_ascii=False)
+    if "claims" in kinds:
+        out = []
+        for line in text.split("\n"):
+            for _key, start, end, _tok in sorted(_iter_claims(line), key=lambda c: c[1], reverse=True):
+                line = line[:start] + "\x00" + line[end:]
+            out.append(line)
+        text = "\n".join(out)
+    return text
+
+
+def _qf_content_moved(work, path, base, moved, now, memo, bumps):
+    """`moved` without the RECORDED paths whose content is still the bytes the release step wrote and whose only difference from
+    the stamp is what the ritual writes (see above). The paths it excuses are noted in `memo` for readiness."""
+    cur, want, ents = {}, {}, {}
+    for p in moved:
+        es = [e for e in bumps.get(p) or [] if e["blob"] == now.get(p)]
+        if not es or now.get(p) == "deleted":
+            continue
+        try:
+            with open(os.path.join(work, p), "rb") as fh:
+                cur[p] = fh.read(_QF_MASK_MAX + 1)
+        except OSError:
+            continue
+        ents[p] = es
+        old = _stamp_blob(path, base, p)
+        if old != "deleted" and len(cur[p]) <= _QF_MASK_MAX:
+            want[p] = old
+    if not want:
+        return moved
+    need = sorted(set(b for b in want.values() if ("blob", work, b) not in memo))
+    if need:
+        got = _git_cat_batch(work, need) or {}
+        for b in need:
+            memo[("blob", work, b)] = got.get(b)
+    keep = []
+    for p in moved:
+        old = memo.get(("blob", work, want[p])) if p in want else None
+        kinds = set().union(*[e["kinds"] for e in ents[p]]) if p in ents else set()
+        a = _qf_mask(p, old, kinds) if old is not None and kinds else None
+        if a is None or a != _qf_mask(p, cur[p], kinds):
+            keep.append(p)
+        else:
+            e = ents[p][-1]
+            note = memo.setdefault(("excused",), {}).setdefault(e["id"], {"id": e["id"], "version": e["version"], "head": e["head"],
+                                                                         "paths": set()})
+            note["paths"].add(p)
+    return keep
+
+
+def _qf_shown(paths, n=3):
+    return ", ".join(paths[:n]) + (" (+%d)" % (len(paths) - n) if len(paths) > n else "")
+
+
+def _qf_exc_view(rec, ledger, ledger_path, name, memo):
+    """The state of one floor exception: pending (an agent asked, no human confirmed), in-force, or invalidated (code
+    changed after it was requested -- like a pass). A human's own request is confirmed by the request itself."""
+    human_origin = rec.get("origin") == "human" and _mg_human(rec.get("requested_by"))
+    by = rec.get("confirmed_by") if _mg_human(rec.get("confirmed_by")) else None
+    confirmed_by = rec.get("requested_by") if human_origin else by
+    state, why = ("in-force" if confirmed_by else "pending"), None
+    stamp = rec.get("tree")
+    if isinstance(stamp, dict):
+        moved, problem = _qf_moved(ledger, ledger_path, name, stamp, memo)
+        if problem or moved is None:
+            state, why = "invalidated", "cannot tell whether code changed since it was requested (%s)" % problem
+        elif moved:
+            state, why = "invalidated", "code changed after it was requested (%s)" % _qf_shown(moved)
+    return {"id": rec.get("id"), "tool": rec.get("tool"), "reason": rec.get("reason"), "requested_by": rec.get("requested_by"),
+            "origin": rec.get("origin"), "confirmed_by": confirmed_by, "state": state, "why": why}
+
+
+def _qf_kind(step):
+    src = (step or {}).get("source")
+    return "MEASURED" if src in QF_MEASURED_SOURCES else ("ASSUMED" if src in QF_ASSUMED_SOURCES else None)
+
+
+def _qf_git_why(path):
+    return "a .git exists here but git does not answer" if _qf_dot_git(path) else "the .git the stamp was taken in is gone"
+
+
+def _qf_repo(ledger, ledger_path, name, memo):
+    """The floor and the green-tests rule for ONE repo: {floor: {tool: {...}}, tests: {...}, reasons, notes}."""
+    node = ledger["repos"][name]
+    entry = _scope_entry(ledger, name)
+    path = entry.get("path", ".")
+    out = {"floor": {}, "tests": {}, "reasons": [], "notes": []}
+    git_ = []
+
+    def has_git():          # lazily: a repo with nothing to compare costs no git launch
+        if not git_:
+            git_.append(_qf_work(memo, path)[1])
+        return git_[0]
+    revs = dict((r.get("id"), r) for r in ledger.get(REVIEWS_KEY) or [] if isinstance(r, dict))
+    agent = [s for s in node.get("iterations") or [] if s.get("category", "agent") == "agent"]
+    excs = [r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+    for tool in _qf_tools(ledger):
+        steps = [s for s in agent if s.get("tool") == tool]
+        real = [s for s in steps if _qf_real(s)]
+        last = (real or steps or [None])[-1]
+        rec = {"state": "missing", "kind": _qf_kind(last), "step": (last or {}).get("n"), "review": None,
+               "exception": None, "reason": "%s never ran on the final tree" % tool}
+        if real:
+            s = real[-1]
+            rv = revs.get(s.get("review")) or {}
+            stamp = rv.get("floor_tree") if isinstance(rv.get("floor_tree"), dict) else rv.get("tree")
+            rec["review"] = s.get("review")
+            if not has_git() and isinstance(stamp, dict) and stamp.get("commit"):
+                # the pass was taken in a git work tree and git cannot be read NOW: "no git" is not "nothing changed"
+                rec.update(state="invalidated", reason="git cannot be read now (%s), so whether code changed after %s's last pass (%s, stamped at %s) cannot be told"
+                           % (_qf_git_why(path), tool, s.get("review"), str(stamp["commit"])[:8]))
+            elif not has_git():
+                rec.update(state="pass", reason=None)
+                note = "%s: no git work tree with a commit, so whether code changed after a pass cannot be measured" % name
+                if note not in out["notes"]:
+                    out["notes"].append(note)
+            elif not isinstance(stamp, dict):
+                rec.update(state="invalidated", reason="%s's review %s recorded no tree, so the final code cannot be compared with it" % (tool, s.get("review")))
+            else:
+                moved, problem = _qf_moved(ledger, ledger_path, name, stamp, memo)
+                if problem or moved is None:
+                    rec.update(state="invalidated", reason="cannot tell whether code changed after %s's last pass (%s): %s" % (tool, s.get("review"), problem))
+                elif moved:
+                    rec.update(state="invalidated", reason="%s's last pass (%s) predates a code change (%s)" % (tool, s.get("review"), _qf_shown(moved)))
+                else:
+                    rec.update(state="pass", reason=None)
+        elif steps:
+            why = steps[-1].get("findings_problem") or "no step carries a witnessed pass with a --findings report"
+            rec.update(state="unreal", reason="%s has no real pass over the final tree (step #%s: %s)" % (tool, steps[-1].get("n"), why))
+        if rec["state"] != "pass":
+            views = [_qf_exc_view(r, ledger, ledger_path, name, memo) for r in excs if r.get("tool") == tool]
+            live = [v for v in views if v["state"] == "in-force"]
+            if live:
+                rec.update(state="exception", exception=live[-1]["id"], reason=None, confirmed_by=live[-1]["confirmed_by"])
+            else:
+                pend = [v for v in views if v["state"] == "pending"]
+                if pend:
+                    rec["reason"] += "; exception %s is pending: no human confirmed it" % pend[-1]["id"]
+        if rec["reason"]:
+            out["reasons"].append(rec["reason"])
+        out["floor"][tool] = rec
+    runs = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+    t = {"state": "none", "run": None, "reason": None}
+    if not runs:
+        t["reason"] = "no witnessed test-run: run `qa_ledger.py test-run --repo %s`" % name
+    else:
+        last = runs[-1]
+        t["run"] = last.get("id")
+        if last.get("status") != "PASSED":
+            t.update(state="red", reason="the last witnessed test-run %s is %s: tests are not green" % (last.get("id"), last.get("status")))
+        elif not has_git() and isinstance(last.get("tree"), dict) and last["tree"].get("commit"):
+            t.update(state="older", reason="git cannot be read now (%s), so whether the last witnessed test-run %s ran on the final code cannot be told"
+                     % (_qf_git_why(path), last.get("id")))
+        elif not has_git():
+            t["state"] = "green"
+        elif not isinstance(last.get("tree"), dict):
+            t.update(state="older", reason="the last witnessed test-run %s recorded no tree, so it cannot be shown to have run on the final code" % last.get("id"))
+        else:
+            moved, problem = _qf_moved(ledger, ledger_path, name,
+                                       last["floor_tree"] if isinstance(last.get("floor_tree"), dict) else last["tree"], memo)
+            if problem or moved is None:
+                t.update(state="older", reason="cannot tell whether the last test-run %s ran on the final code: %s" % (last.get("id"), problem))
+            elif moved:
+                t.update(state="older", reason="the last witnessed test-run %s ran on older code (%s changed since): run `test-run` again" % (last.get("id"), _qf_shown(moved)))
+            else:
+                t["state"] = "green"
+    out["tests"] = t
+    if t["reason"]:
+        out["reasons"].append(t["reason"])
+    return out
+
+
+def _qf_completion(ledger, ledger_path, names=None, ao=None, field=None):
+    """The completion gate over the repos `names` (default: all): the floor, green tests on the final code, a declared
+    corpus that never ran, an unconfirmed `origin: agent` item. Pure: it prints nothing and writes nothing."""
+    ledger_path = ledger_path or DEFAULT_LEDGER
+    all_names = list((ledger.get("repos") or {}).keys())
+    names = [n for n in (names if names is not None else all_names) if n in all_names]
+    multi = len(all_names) > 1
+    memo = {}
+    field = _corpus_field(ledger) if field is None else field
+    out = {"ok": True, "reasons": [], "floor_tools": _qf_tools(ledger), "repos": {}, "notes": [],
+           "origin_unconfirmed": 0, "excused": []}
+    for n in names:
+        r = _qf_repo(ledger, ledger_path, n, memo)
+        if (field.get(n) or {}).get("state") == "UNMEASURED":
+            r["reasons"].append("a declared corpus was never run: `qa_ledger.py corpus-run --repo %s`" % n)
+        out["repos"][n] = r
+        out["reasons"] += ["completion gate: %s%s" % ("[%s] " % n if multi else "", x) for x in r["reasons"]]
+        out["notes"] += r["notes"]
+    issue = _qf_cap_timeout_issue(ledger)
+    if issue:
+        out["notes"].append(issue)
+    out["excused"] = [dict(v, paths=sorted(v["paths"])) for _k, v in sorted((memo.get(("excused",)) or {}).items(), key=lambda kv: str(kv[0]))]
+    if names:
+        if ao is None:
+            try:
+                root = os.path.dirname(os.path.abspath(ledger_path))
+                ao = _agent_origin_report(root, ((ledger.get("config") or {}).get("defaults") or {}).get("acceptance_file"))
+            except OSError:
+                ao = None
+        if ao and ao["n_unconfirmed"]:
+            out["origin_unconfirmed"] = ao["n_unconfirmed"]
+            out["reasons"].append("completion gate: %d unconfirmed origin: agent item(s): %s"
+                                  % (ao["n_unconfirmed"], _agent_origin_names(ao, 3)))
+    out["ok"] = not out["reasons"]
+    return out
+
+
+def _qf_cap_label(comp):
+    first = comp["reasons"][0]
+    return first + (" (+%d more)" % (len(comp["reasons"]) - 1) if len(comp["reasons"]) > 1 else "")
+
+
+def _qf_lines(comp):
+    """One readiness line per repo: each tool of the floor, MEASURED or ASSUMED, and the tests."""
+    lines = []
+    for n, r in comp["repos"].items():
+        bits = []
+        for tool, f in r["floor"].items():
+            kind = f.get("kind")
+            word = "pass" if f["state"] == "pass" else (
+                "exception %s (confirmed by %s)" % (f.get("exception"), f.get("confirmed_by")) if f["state"] == "exception"
+                else f["state"])
+            bits.append("%s %s%s" % (tool, word, " (%s)" % kind if kind else ""))
+        lines.append("--- completion floor%s: %s · tests %s%s" % (
+            " %s" % n if len(comp["repos"]) > 1 else "", " · ".join(bits), r["tests"]["state"],
+            " (%s)" % r["tests"]["run"] if r["tests"].get("run") else ""))
+    for e in comp.get("excused") or []:
+        lines.append("--- release excuse: %s (release %s, taken at %s) excuses a version value or claim token in %d path(s): %s -- "
+                     "the ritual's own rewrite, recorded by `release-bump`, not a code change"
+                     % (e["id"], e["version"], str(e.get("head") or "no git")[:8], len(e["paths"]), _qf_shown(e["paths"])))
+    return lines
+
+
+QF_CAP_TIMEOUT = 120             # seconds; defaults.readiness_cap_timeout_s (frozen in the ledger) replaces it, up to the maximum
+QF_CAP_TIMEOUT_MAX = 3600
+
+
+def _qf_cap_timeout(ledger):
+    """The wait for the cap child: `defaults.readiness_cap_timeout_s` of the config FROZEN in the ledger when it is a whole number
+    of seconds >= 1 (at most QF_CAP_TIMEOUT_MAX), else QF_CAP_TIMEOUT. No flag changes it; a timeout still fails closed."""
+    v = (((ledger or {}).get("config") or {}).get("defaults") or {}).get("readiness_cap_timeout_s")
+    if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+        return min(v, QF_CAP_TIMEOUT_MAX)
+    return QF_CAP_TIMEOUT
+
+
+def _qf_cap_timeout_issue(ledger):
+    """The line that says a `defaults.readiness_cap_timeout_s` is NOT used as written (round 3, CR3-03), or None: a value that is
+    not a whole number of seconds >= 1 is ignored (QF_CAP_TIMEOUT applies) and one over QF_CAP_TIMEOUT_MAX is clamped. It is read
+    from the config frozen in the ledger, so a project that fixed the live file sees it until it re-freezes."""
+    defaults = ((ledger or {}).get("config") or {}).get("defaults") or {}
+    if "readiness_cap_timeout_s" not in defaults:
+        return None
+    v = defaults["readiness_cap_timeout_s"]
+    if not (isinstance(v, int) and not isinstance(v, bool) and v >= 1):
+        return ("defaults.readiness_cap_timeout_s is %s, not a whole number of seconds from 1 to %d: it is ignored and the cap child "
+                "waits %d s" % (json.dumps(v), QF_CAP_TIMEOUT_MAX, QF_CAP_TIMEOUT))
+    if v > QF_CAP_TIMEOUT_MAX:
+        return "defaults.readiness_cap_timeout_s is %d: it is clamped to %d s" % (v, QF_CAP_TIMEOUT_MAX)
+    return None
+
+
+def _readiness_cap(ledger_path, timeout=None):
+    """(cap, error): cap is (label, key) of the readiness cap OTHER than the completion floor, or None; error is None, or
+    the reason the cap could not be read (a crash, a timeout, output that is not the cap): never a silent pass. A child
+    process, not a call into cmd_readiness: that command can write (--record), and a reader that reaches a writer is a
+    writer to everything that derives the set of writers from the source (AC-PF-30); the child writes nothing. It is asked
+    with the hidden `--cap-only` flag (never an environment variable: an exported one would change what an interactive
+    `readiness --json` prints): no second computation of the floor, no verdict, a bounded wait."""
+    entry = globals().get("_ENTRY") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "qa_ledger.py")
+    timeout = timeout or QF_CAP_TIMEOUT
+    try:
+        r = subprocess.run([sys.executable, entry, "readiness", "--ledger", ledger_path, "--json", "--cap-only"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=dict(os.environ, USCHA_PROFILE="0"), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None, ("readiness did not answer within %d s (defaults.readiness_cap_timeout_s raises the bound; the seal stays "
+                      "UNMEASURED until it answers)" % timeout)
+    except OSError as exc:
+        return None, "readiness could not be launched (%s)" % exc
+    if r.returncode != 0:
+        return None, "readiness exited %d" % r.returncode
+    try:
+        j = json.loads(r.stdout)
+    except ValueError:
+        return None, "readiness printed no JSON"
+    if not isinstance(j, dict) or j.get("cap_only") is not True:
+        return None, "readiness answered with something that is not its cap"
+    return ((j.get("cap_reason"), j.get("cap_key")) if j.get("cap_reason") else None), None
+
+
+def _qf_seal(ledger, ledger_path, sealed):
+    """`sealed` with the completion gate composed in (ADR-070 decision 3.1): SEALED means intact, fresh AND green. A
+    failing completion is a measured break. A seal that could not answer at all (UNMEASURED: no git work tree, no
+    snapshot, a snapshot older than its provenance) is returned as it is: exit 2 already says "not a yes", and the gate's
+    reasons would only crowd out the one that says why nothing was measured. The readiness cap is asked only when
+    nothing else already fails the seal, and a cap that cannot be read makes the seal UNMEASURED (never a pass)."""
+    if sealed.get("ok") is None:
+        return sealed
+    comp = _qf_completion(ledger, ledger_path)
+    extra = list(comp["reasons"])
+    for n, node in (ledger.get("repos") or {}).items():
+        if _tests_red(node):
+            extra.append("completion gate: the tests are red in the snapshot of %s" % n)
+    unread = None
+    if sealed.get("ok") is True and not extra:
+        cap, unread = _readiness_cap(ledger_path, _qf_cap_timeout(ledger))
+        if cap and cap[1] != "completion":
+            extra.append("completion gate: readiness is capped (%s)" % cap[0])
+    if unread and not extra:
+        out = dict(sealed)
+        issue = _qf_cap_timeout_issue(ledger)
+        out["reasons"] = list(sealed.get("reasons") or []) + ["completion gate: the readiness cap could not be read (%s)%s"
+                                                              % (unread, "; " + issue if issue else "")]
+        out["ok"] = None          # not a yes, not a measured break: exit 2
+        return out
+    if not extra:
+        return sealed         # the 2.10 / 2.11 shape, byte for byte, when the completion gate has nothing to add
+    out = dict(sealed)        # no new key: the reasons carry the gate, and the JSON keeps its 2.10 / 2.11 shape
+    out["reasons"] = list(sealed.get("reasons") or []) + extra
+    out["ok"] = False
+    return out
+
+
+def _rb_stamps(ledger, work):
+    """[(id, floor stamp)] of the last review of each tool and the last test-run of each repo that were taken in THIS work tree: a stamp
+    is resolved in ITS repo's work tree, another repo's commit does not exist here (round 4, CR4-03)."""
+    last = {}
+    for key, tag in ((REVIEWS_KEY, "RV"), (TEST_RUNS_KEY, "TR")):
+        for r in ledger.get(key) or []:
+            if isinstance(r, dict):
+                last[(tag, r.get("repo"), r.get("tool") if tag == "RV" else None)] = r
+    stamps, same = [], {}
+    for r in last.values():
+        ft = r.get("floor_tree")
+        if isinstance(ft, dict) and ft.get("commit") and isinstance(ft.get("src_dirty"), dict):
+            if r.get("repo") not in same:
+                rp = _scope_entry(ledger, r.get("repo")).get("path", ".")
+                top = _repo_git_toplevel(rp) if os.path.isdir(rp) else None
+                same[r.get("repo")] = bool(top) and os.path.realpath(top) == os.path.realpath(work)
+            if same[r.get("repo")]:
+                stamps.append((r.get("id"), ft))
+    return stamps
+
+
+def _rb_rebless(ledger, work, old, named, blobs):
+    """None, or the sentence that refuses a SAME-VERSION re-record (round 3, JD3R-02b). `old` is the record the new one would replace.
+    A path whose bytes now differ from what `old` recorded is a NEW excuse, and it is refused when the last review of any tool or the
+    last test-run of any repo (their `floor_tree`) saw that path in other bytes than it holds now: the change happened since a pass
+    stamped it, and a record taken now would excuse exactly that. A re-record cannot re-bless. A re-record of the bytes `old`
+    already holds (the ritual run again, an idempotent call) is accepted, and so is one whose passes were taken over the current
+    bytes. Residual: a byte-changing re-run of the ritual under standing passes is refused too (use a new pass or a new version)."""
+    old_blobs = old.get("blobs") if isinstance(old.get("blobs"), dict) else {}
+    stamps = _rb_stamps(ledger, work)
+    for rel, git_rel in named:
+        if old_blobs.get(rel) == blobs.get(rel):
+            continue
+        for rid, ft in stamps:
+            if _stamp_blob(work, ft, git_rel) != blobs.get(rel):
+                return ("%s was already recorded for release %s (%s) and %s saw %s in other bytes than it holds now: a re-record "
+                        "cannot re-bless a change since a pass stamped it -- run `test-run` and a new pass over the final code, or record a new version"
+                        % (old.get("id"), old.get("version"), old.get("at"), rid, rel))
+    return None
+
+
+def _rb_version_of(rel, data):
+    """The strict-semver version a version path holds (the value in a VERSION file, the top-level `version` of a JSON file), or None."""
+    try:
+        text = data.decode("utf-8").replace("\r\n", "\n")
+    except (UnicodeDecodeError, AttributeError):
+        return None
+    if rel.rsplit("/", 1)[-1] == "VERSION":
+        lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
+        v = lines[0].split()[-1] if len(lines) == 1 and lines[0].split() else None
+    else:
+        try:
+            obj = _qf_json_loads(text)
+        except (ValueError, RecursionError):
+            return None
+        v = obj.get("version") if isinstance(obj, dict) else None
+    return v if isinstance(v, str) and SEMVER_RX.match(v) else None
+
+
+def _rb_version_mismatch(base, work, moved, version):
+    """None, or the sentence that refuses a record naming a version path whose version value was CHANGED since a pass to something other
+    than `--version` (round 4, JD4R-05). `moved` is [(rel, git_rel, the blob a pass stamped)] for the version paths that moved since a
+    pass. A record names the release the files were bumped TO, so a version value changed after the passes cannot hide under a different
+    version string; a path whose version value did not change (a lockfile pin that moved) is not asked, and the mask decides it."""
+    old = _git_cat_batch(work, sorted(set(b for _r, _g, b in moved if b != "deleted"))) or {}
+    for rel, _g, blob in moved:
+        try:
+            with open(os.path.join(base, rel), "rb") as fh:
+                now = _rb_version_of(rel, fh.read(_QF_MASK_MAX + 1))
+        except OSError:
+            continue
+        was = _rb_version_of(rel, old.get(blob)) if old.get(blob) is not None else None
+        if now is not None and now != was and now != version:
+            return "%s holds version %s but the record says --version %s: record the version the release step wrote" % (rel, now, version)
+    return None
+
+
+def cmd_release_bump(args):
+    """Record the paths a release ritual rewrote (ADR-070 amendments of 2026-12-02 (rounds 1 and 2)): the engine stays generic -- it
+    keeps no list of file names -- and learns from the ritual itself which paths it wrote. Paths are relative to the project (the
+    ledger's directory); one that is absolute or leaves it is refused, and so is one its kind may not name (`_rb_path_ok`). The
+    record carries the commit it was taken at and the git blob of each path as the ritual left it, so it excuses exactly those
+    bytes and nothing written later. One record per release: a second call for the same version replaces the first. It writes
+    a `release_bump` event. Exit 2 refuses, nothing written."""
+    args.ledger = os.path.abspath(args.ledger)
+    ledger = _load(args.ledger)
+    if not SEMVER_RX.match(args.version or ""):
+        print("[qa_ledger] release-bump: --version %r is not a strict semver (X.Y.Z)" % args.version, file=sys.stderr)
+        sys.exit(2)
+    paths = {}
+    for kind, given in (("version", args.version_path), ("facts", args.facts_path), ("claims", args.claims_path)):
+        clean = []
+        for raw in given or []:
+            rel = (raw or "").replace("\\", "/")
+            if (not rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel) or ".." in rel.split("/")
+                    or rel in (".", "./")):
+                print("[qa_ledger] release-bump REFUSED: %r is not a path inside the project (relative to the ledger's "
+                      "directory, no `..`)" % raw, file=sys.stderr)
+                sys.exit(2)
+            clean.append(posixpath.normpath(rel))
+        paths[kind] = sorted(set(clean))
+    if not any(paths.values()):
+        print("[qa_ledger] release-bump needs at least one --version-path, --facts-path or --claims-path", file=sys.stderr)
+        sys.exit(2)
+    for kind in ("version", "facts", "claims"):
+        for rel in paths[kind]:
+            broken = _rb_path_ok(kind, rel, set(paths["version"]))
+            if broken:
+                print("[qa_ledger] release-bump REFUSED: --%s-path %s: %s (ADR-070)" % (kind, rel, broken), file=sys.stderr)
+                sys.exit(2)
+    base = os.path.dirname(args.ledger)
+    work = _repo_git_toplevel(base) if os.path.isdir(base) else None
+    head = _seal_git(base, "rev-parse", "HEAD") if work else None
+    head = head.stdout.strip() if head is not None and head.stdout.strip() else None
+    blobs, named = {}, []
+    if work and head:
+        rels = sorted(set(sum(paths.values(), [])))
+        named = [(rel, _seal_rel(work, os.path.join(base, rel))) for rel in rels if os.path.isfile(os.path.join(base, rel))]
+        named = [(rel, g) for rel, g in named if g]
+        if named:
+            shas = _git_hash_paths(work, [g for _r, g in named])
+            if shas is not None:
+                blobs = dict((rel, shas[g]) for rel, g in named)
+        stamps = _rb_stamps(ledger, work)
+        moved_since = []
+        for rel, g in named:
+            if rel in blobs and rel in paths["version"]:
+                saw = [_stamp_blob(work, ft, g) for _rid, ft in stamps]
+                saw = [x for x in saw if x != blobs[rel]]
+                if saw:
+                    moved_since.append((rel, g, saw[0]))
+        broken = _rb_version_mismatch(base, work, moved_since, args.version) if moved_since else None
+        if broken:
+            print("[qa_ledger] release-bump REFUSED: %s (ADR-070)" % broken, file=sys.stderr)
+            sys.exit(2)
+    if not blobs:
+        print("[qa_ledger] release-bump: no git work tree with a commit (or no recorded path exists): the record names paths "
+              "but carries no bytes, so it excuses nothing", file=sys.stderr)
+    recs = [r for r in ledger.get(RELEASE_KEY) or [] if isinstance(r, dict)]
+    mine = [r for r in recs if r.get("version") == args.version]
+    if mine and blobs:
+        broken = _rb_rebless(ledger, work, mine[0], [(rel, g) for rel, g in named if rel in blobs], blobs)
+        if broken:
+            print("[qa_ledger] release-bump REFUSED: %s (ADR-070)" % broken, file=sys.stderr)
+            sys.exit(2)
+    top = max([0] + [int(m.group(1)) for m in (re.match(r"^RB-(\d+)$", str(r.get("id", ""))) for r in recs) if m])
+    rid = mine[0].get("id") if mine and re.match(r"^RB-\d+$", str(mine[0].get("id", ""))) else "RB-%d" % (top + 1)
+    new = {"id": rid, "at": _now(), "version": args.version, "head": head, "paths": paths, "blobs": blobs}
+    recs = [r for r in recs if r.get("version") != args.version] + [new]
+    ledger[RELEASE_KEY] = recs[-RELEASE_KEEP:]
+    n = sum(len(v) for v in paths.values())
+    ledger.setdefault("events", []).append({"kind": "release_bump", "at": _now(),
+                                            "note": "%s: release %s rewrote %d path(s)" % (rid, args.version, n)})
+    _touch_event(ledger, "release-bump", rid)
+    _save(args.ledger, ledger)
+    print("[qa_ledger] %s recorded: release %s rewrote %d path(s) (%d version, %d facts, %d claims)"
+          % (rid, args.version, n, len(paths["version"]), len(paths["facts"]), len(paths["claims"])))
+
+
+def cmd_floor_exception(args):
+    """Record a floor exception for ONE tool (ADR-070 decisions 1 and 7), or confirm one. Mirrors `method-exit`: the agent
+    requests with `--requested-by agent` (origin: agent; it counts for nothing until a human confirms it from their own
+    terminal); a request under any other name is a human's, in force at once, and is refused in an agent's shell like
+    the confirmation. It binds to the code state when it was requested: a later code commit invalidates it like a
+    pass. Exit 2 refuses, nothing written."""
+    args.ledger = os.path.abspath(args.ledger)
+    ledger = _load(args.ledger)
+    if args.confirm:
+        example = "qa_ledger.py floor-exception --confirm %s --by <NAME>" % args.confirm
+        if not _mg_human(args.by):
+            print("[qa_ledger] floor-exception --confirm is a HUMAN act: it needs --by NAME (a name that is not `agent`). "
+                  "Run it in your own terminal:\n    %s" % example, file=sys.stderr)
+            sys.exit(2)
+        _mg_agent_refusal("floor-exception --confirm", example)
+        rec = next((r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict) and r.get("id") == args.confirm), None)
+        if rec is None:
+            print("[qa_ledger] floor-exception --confirm: no exception %s in the ledger" % args.confirm, file=sys.stderr)
+            sys.exit(2)
+        os.chdir(os.path.dirname(args.ledger))
+        view = _qf_exc_view(rec, ledger, args.ledger, rec.get("repo"), {})
+        if view["state"] != "pending":
+            print("[qa_ledger] floor-exception --confirm REFUSED: %s is %s%s -- only a pending request can be confirmed "
+                  "(a code commit invalidates one: ask again)" % (rec.get("id"), view["state"],
+                                                                  " (%s)" % view["why"] if view["why"] else ""), file=sys.stderr)
+            sys.exit(2)
+        rec["confirmed_by"], rec["confirmed_at"] = args.by.strip(), _now()
+        _touch_event(ledger, "floor-exception-confirmed", rec["id"], rec.get("repo"))
+        _save(args.ledger, ledger)
+        print("[qa_ledger] %s confirmed by %s -- %s/%s is excepted from the completion floor until the next code commit"
+              % (rec["id"], args.by.strip(), rec.get("repo"), rec.get("tool")))
+        return
+    if not (_has_word(args.requested_by) and _has_word(args.reason) and _has_word(args.repo) and _has_word(args.tool)):
+        print("[qa_ledger] floor-exception needs --repo R --tool T --reason TEXT and --requested-by NAME (`agent` when the "
+              "agent asks; a human's own name when a human does). To confirm one: --confirm <ID> --by NAME.", file=sys.stderr)
+        sys.exit(2)
+    agent = not _mg_human(args.requested_by)
+    if not agent:
+        _mg_agent_refusal("floor-exception with --requested-by %s" % args.requested_by,
+                          "qa_ledger.py floor-exception --repo %s --tool %s --reason \"...\" --requested-by %s"
+                          % (args.repo, args.tool, args.requested_by))
+    _repo_node(ledger, args.repo)
+    if args.tool not in _qf_tools(ledger):
+        print("[qa_ledger] floor-exception REFUSED: %s is not a tool of the completion floor (%s)"
+              % (args.tool, ", ".join(_qf_tools(ledger))), file=sys.stderr)
+        sys.exit(2)
+    os.chdir(os.path.dirname(args.ledger))
+    rid = "FE-%d" % (1 + len([r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict)]))
+    at = _now()
+    rec = {"id": rid, "repo": args.repo, "tool": args.tool, "reason": args.reason.strip(),
+           "requested_by": args.requested_by.strip(), "origin": "agent" if agent else "human", "requested_at": at,
+           "confirmed_by": None if agent else args.requested_by.strip(), "confirmed_at": None if agent else at,
+           "tree": _qf_stamp(ledger, args.ledger, args.repo)}
+    ledger.setdefault(QF_EXC_KEY, []).append(rec)
+    _touch_event(ledger, "floor-exception", rid, args.repo)
+    _save(args.ledger, ledger)
+    if agent:
+        print("[qa_ledger] %s recorded (origin: agent) -- it excepts NOTHING until a human confirms it, in their own "
+              "terminal: qa_ledger.py floor-exception --confirm %s --by <NAME>" % (rid, rid))
+    else:
+        print("[qa_ledger] %s recorded -- %s/%s is excepted from the completion floor until the next code commit "
+              "(%s asked)" % (rid, args.repo, args.tool, args.requested_by.strip()))
 
 
 # -- cycle: an explicit marker -------------------------------------------------------------------

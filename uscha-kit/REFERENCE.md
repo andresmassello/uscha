@@ -29,6 +29,7 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Profiler (ADR-067, 2.20.0) - where did this feature's time go?](REFERENCE.md#profiler-adr-067-2200---where-did-this-features-time-go)
 - [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
 - [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
+- [Quality floor (ADR-070, 2.25.0) - did the three quality tools review the code that ships?](REFERENCE.md#quality-floor-adr-070-2250---did-the-three-quality-tools-review-the-code-that-ships)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -923,20 +924,45 @@ and 2 block the end of a turn, 3 to 5 advise:
 | 5 | Five commits on the branch (a constant) and the repo is not SEALED | advises |
 
 *Code* (signal 1) is a tracked file, or an untracked one that git does not ignore, whose content differs from the run's
-stamp: so a commit of exactly the tested tree is not a change. It excludes Markdown, `uscha.config.json`, the
+stamp: so a commit of exactly the tested tree is not a change. It excludes Markdown, the
 ledger's own files, the run's `.uscha` state, the reports the run itself wrote and the `method_guard.ignore` globs (whose
 changes are traced, above). It does NOT use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
 `generated`, `testdata` or `coverage` counts when git tracks it or does not ignore it; a directory a repo does not want
 counted is git-ignored or listed in `method_guard.ignore`. With
 no witnessed run the baseline is the merge-base with the base branch (`origin/HEAD`, `origin/main`, `main`,
-`origin/master`, `master`; HEAD when none resolves). Limits, named: a non-source file that was already dirty when the
-run began has no recorded content, so it reads as moved until it is committed or listed in `method_guard.ignore`; a
+`origin/master`, `master`; HEAD when none resolves). `uscha.config.json` is code here (it carries the test command; the
+acceptance file only when it is not Markdown) -- ADR-070 round 2. Limits, named: a run recorded since 2.25.0 carries the floor's
+stamp (`floor_tree`: the commit plus the content of every changed code path, the config included), so a non-source file that was
+dirty when it began is not "moved"; one recorded before that, or with no floor stamp, has no recorded content for such a file, so it
+reads as moved until it is committed or listed in `method_guard.ignore`; a
 baseline commit that is gone (rebased away and collected) makes the signal block, naming it. Signal 2 asks whether the
 review's content stamp moved (`_review_moved`, as `phase` does), so a docs-only commit leaves a review current.
 
-**Signal 1's quiet spots that stay limits**, named: a git-ignored path after an honest `test-run` (git does not list
-it, so a change there is not seen); `.git/info/exclude` and `git update-index --skip-worktree` (the same, per clone,
-invisible to a reviewer); and code under `docs/adr/` (excluded as a method artifact).
+**Signal 1's quiet spots that stay limits**, named: a path the repo's COMMITTED `.gitignore` ignores after an honest `test-run` (the
+engine does not list it, so a change there is not seen); code under `docs/adr/` (excluded as a method artifact); and the residuals below.
+Since round 4 of the 2.25.0 reviews (ADR-070, owner decision A) signal 1 and the floor do NOT depend on what git is configured to see:
+they take their own listing of untracked files (`git ls-files -c -o -v`, one launch per read command, no ignore source applied; untracked directories are
+walked by the engine, a nested git repository like any other) and only a **committed `.gitignore`** (its text in HEAD, read with one
+`git cat-file --batch`) hides a file -- never `.git/info/exclude`, `core.excludesFile`, the user-level ignore file, an untracked
+`.gitignore` (even a self-hiding one with `*`) or a locally modified one. A file only your own global ignore hides (`.idea/`,
+`.DS_Store`), a tool cache that ignores itself (`.pytest_cache`, `.mypy_cache`, `.ruff_cache`) and an untracked artifact a test run
+rewrites (`.coverage`) therefore count as code: commit a `.gitignore` for them or list them in `method_guard.ignore` (signal 1; the floor's
+definition is immune to that key). One predicate decides what is code, hidden or visible (`bin/`, `vendor/`, `build/`, `pytest.ini`,
+`setup.cfg`, `tox.ini`...). Tracked files marked `--skip-worktree` or `--assume-unchanged` are compared by the bytes on disk, never by
+the index's stat cache; a skip-worktree path absent from disk is a sparse checkout's and is neither deleted code nor stamped (the stamp
+keeps a digest of that list: narrowing the cone after a pass drops it, and so does a PARTIAL widening; disabling the sparse checkout does not). Hashes are `git hash-object --no-filters`
+(stamp) and the same bytes computed in the engine (comparison), so a clean filter cannot normalise an edit away and committing the tested
+tree under `autocrlf` is no change. Every git read carries the hardened invocation: `GIT_*` dropped (but `GIT_TRACE*`),
+`GIT_NO_REPLACE_OBJECTS=1` (a replace ref over the stamped commit), `--work-tree` found on the file system (`core.worktree` points git
+at a clean copy and `-c core.worktree=` does not override it), `--ignore-submodules=none` (`submodule.<name>.ignore`),
+`core.trustctime=true`, `core.checkStat=default`. Left out because no reproduction showed it matters: `core.fsmonitor`,
+`core.untrackedCache`, `core.ignoreStat`. **Residual**, named: what a committed `.gitignore` hides; git's own stat check where the platform
+has no ctime (a tracked file edited with size AND mtime put back, on Windows); an agent that replaces the git binary or `PATH`; a clean
+filter for the files `git status` NAMES; `core.ignorecase` (the matcher is case-exact: it can only show more); a NEGATED committed
+`.gitignore` rule with a POSIX class (`![[:alpha:]]*.py`: the matcher does not know the class and can hide a file git shows); the release record (the
+engine cannot tell the ritual from an agent calling `release-bump`). Cost: one `git ls-files` plus one `git cat-file --batch` (none when
+the repo tracks no `.gitignore`) per read command; the content hashes of the comparison launch nothing, but each untracked file a committed
+`.gitignore` does not hide is read and hashed on every read and stamped one entry per file: ignore large generated trees in a committed file.
 
 **The exit.** `method-exit --reason "..." --requested-by agent` records `ME-n` with `origin: agent`; it suspends
 nothing until a human runs `method-exit --confirm ME-n --by NAME` in their own terminal. A request by any other name
@@ -989,3 +1015,132 @@ visibility for the deletion: a ledger that carries `method_exits` or drift event
 `integrity_missing` warning (`readiness` text and JSON, `drift --json`, `pr-gate`, the PR guard's message). The warning
 lasts until the next engine write re-stamps the file; a recomputed checksum is invisible, and `git log -p` of the ledger
 is the audit. INV-METHOD-01 in the constitution is this claim.
+
+## Quality floor (ADR-070, 2.25.0) - did the three quality tools review the code that ships?
+
+A field project reached `readiness` 100/100 READY and a SEALED `check-terminado` without `judgment-day` or `improve` ever
+running: the SKILL promised a default order the engine never applied, the per-cycle width was an agent flag, and the seal
+read integrity, not quality. Since 2.25.0 the **completion floor** is the engine's. Per loop nothing changes
+(`review_tiers`, `qa_tools_order` and the risk profile decide what runs per pass, cheap on purpose). At COMPLETION --
+`readiness` READY, a `check-terminado` seal, `phase --require pr-ready` / `pr-gate` -- each of `code-review`,
+`judgment-day` and `improve` (and any tool the project added to `qa_tools_order`: the project may raise the floor, never
+lower it) needs a **real pass over the final code**, and the last witnessed `test-run` must be green and have run on that
+code. Criteria AC-QF-01..12 (smoke T212); the design is model-checked (`docs/quality-floor/models/`, repo rule 12).
+
+**A real pass** is witnessed (`review-start` ... `log-step --review RV-n`) AND carries `--findings <file>`: the report
+that pass produced, a file under `.uscha/reviews/` next to the ledger. `review-start` records what that directory held
+(hash, file id, mtime); `log-step` accepts a report that was absent then, or whose bytes, file id or mtime changed, that is
+not empty and is not byte-identical to another pass's or to ANY file that directory held then -- the ADR-066 rule, never a
+comparison with a clock -- and has the minimal structure below, and stores
+its sha256 and size on the step (`findings`), or the reason it did not count (`findings_problem`, printed on stderr when
+`--findings` was given). A step whose tool was MISSING, an unwitnessed one and one without the report count for the loop
+and for nothing at completion. `.uscha/` is the profiler's directory: git-ignored by `init` and never tree content for
+the seal, the reviews or signal 1 (only `reviews/` and the profiler log, and only in the `.uscha/` beside the ledger: anything else in it is code). **The pass is ATTESTED, not proven, and the report check is
+shape-only.** A step that omits `--reported` is recorded (as 0) but never counts at completion: say the number. The structure (2.25.0 review fixes, ADR-070
+amendment of 2026-12-02): at least 200 bytes; one heading or bullet per finding that starts with its id (`## CR-01 ...`,
+`- JD-01 ...`), at least as many ids as `--reported`; and a counts line as its own line, `reported: N, gated
+(BLOCKER+CRITICAL+HIGH): M`, equal to the step's `--reported` and `--gated-reported` (`log-step` names the first rule a
+report breaks in `findings_problem`). Honest limit: this raises the cost of a fake report, it does not make one impossible --
+a determined agent can write a report of that shape without reviewing anything; it cannot do so without leaving a hashed file
+a human can open.
+
+**A code commit invalidates a pass.** The floor has its OWN definition, which no config widens: the commit changes a
+tracked file (or adds one git does not ignore) other than Markdown (`docs/adr/*.md` included; the acceptance file only when it is
+Markdown), the ledger itself (its path, not its name) and its lock/tmp/recovery files (exactly the names the engine gives them), the
+`.uscha/` beside the ledger (limited to what the engine writes there, see below) and the reports `test-run` wrote (so the release
+ritual's evidence commit, ledger and JUnit, is not code). **`uscha.config.json` is code** (since round 2 of the 2.25.0 reviews): it
+carries the test command "green" depends on. The carve-outs are exact: the ledger's tmp is `tempfile.mkstemp`'s 8 characters of
+`[a-z0-9_]` and the `.uscha/` beside it is `reviews/<name>.md` one level deep, the profiler log and the scan's own
+`sec-tmp-<pid>-<8>/report.json` (round 3); `src/.uscha/x.py`, `.uscha/reviews/evil.py`, `QA-LEDGER.json.Evil.tmp`, `QA-LEDGER.json.py`,
+`QA-LEDGER.json.recovery-x.py`, a `QA-LEDGER.json` in another directory and `docs/adr/helper.py` are code, for the floor and for
+ADR-069's signal 1 (one function, `_mg_is_code`). It reuses signal 1's predicate with an empty ignore list: `method_guard.ignore` keeps serving only ADR-069's turn
+block, so `docs/**` ignored there is still code here. `review-start` records the floor's own tree stamp (`floor_tree`:
+the commit plus the content of every changed code path), so a commit of exactly the reviewed tree is not a change.
+Without a git work tree a pass counts by existence and `readiness` says the final code cannot be measured **only when the
+pass never had git** (its stamp carries no commit). When the pass was taken in a git work tree (its stamp carries a commit) and
+git cannot be read now -- `.git` moved, `GIT_DIR` pointing nowhere, a refusal such as dubious ownership -- the pass reads
+`invalidated` and the tests `older` ("git cannot be read now"): fail closed. `readiness` resolves the configured repo paths from
+the ledger's directory (as `pr-gate` does), so `readiness --ledger <abs>` from another directory reads the project's git.
+
+**The release ritual's bump** is not code only in the paths the ritual recorded. `tools/release.py` runs, in step 2,
+`qa_ledger.py release-bump --version X.Y.Z --version-path P ... --facts-path SYSTEM-FACTS.json --claims-path P ...` (the six
+version surfaces, the derived facts file, the paths of `tools/facts-gated-files.txt`); the engine keeps no list of file names, it
+stores that record in the ledger (`release_bumps`, the last 16, one per version) and the ledger lands in X+1, never in X. The verb
+refuses (exit 2, nothing written) a path its kind may not name: `--claims-path` takes a document (`.md .html .htm .tex .txt`; a
+`.json` only when the same call also lists it as a `--version-path`, as the two plugin manifests are), `--version-path` a `VERSION`
+file or a JSON file, `--facts-path` the derived `SYSTEM-FACTS.json` at the project root. **The record is bound to the release step
+that took it**: it stores the commit it was taken at (`head`) and the git blob of each recorded path as the ritual left it
+(`blobs`), and a path is excused only while its content is still exactly those bytes -- an edit after the record, however small, is
+code again, and a record never excuses a path it does not name. (The record is taken BEFORE X exists, so its commit is X's parent;
+the bytes, not the sha of a commit that is not there yet, are what binds it.) While a record excuses at least one path, `readiness`
+prints `--- release excuse: RB-n ...` and `--json --verbose` lists it under `completion.excused`; `release-bump` also writes a
+`release_bump` event. A recorded path is compared masked and only then: the top-level `version` of a JSON file (and the `version` of the entries of its top-level `plugins` list) when it is a
+strict semver on both sides; a `VERSION` file of ONE line, `<semver>` or `<word> <semver>` (the same word on both sides: the
+kit's reads `uscha-kit X.Y.Z`); the derived facts file with the same top-level keys; and, only in a recorded claims file, the
+claim tokens `facts --write` rewrites; `\r\n` is normalised on both sides first. Nothing else is masked: a `VERSION` payload, a
+lockfile dependency pin, a toolkit URL, a nested-directory `SYSTEM-FACTS.json` or a version bump with no record drops the pass; the
+kit-version claim (`vX.Y.Z` on a line that says "kit") needs a word boundary before the `v`; a JSON file with a duplicate key is never
+masked (the mask re-dumps the parsed object, so the value parsing drops could change unseen). **Round 3 of the 2.25.0 reviews:** an
+open excuse counts in the verdict -- `READY · N advisories open` in the text and the JSON, a `release-excuse` entry in `advisories`,
+`completion.excused` naming exactly the recorded paths that moved; and `release-bump` for a version that already has a record is
+REFUSED (exit 2, nothing written) when a path's bytes now differ from that record's and the last review of a tool or the last
+test-run (their floor stamp) saw the path in other bytes: a re-record cannot re-bless (passes, record, edit `version`, record again);
+re-recording the recorded bytes, or after a `test-run` and new passes over the current bytes, is accepted, and a byte-changing
+re-run of the ritual under standing passes is refused too. **Residual, stated plainly:** the engine cannot tell the ritual from an agent calling
+`release-bump` (the ritual runs in the agent's shell), so a first record, or one under a new version, named after an edit in an allowed
+shape still excuses that edit when it is a strict-semver value in a manifest or a claim token in a document, in the bytes recorded;
+the safeguards are the verdict advisory, the shape-limited masks and the human who reads them.
+
+**The completion gate.** `readiness` is capped at 49 (NOT READY) -- an engine constant, not a `readiness_caps` key -- with a
+named reason (`completion gate: judgment-day never ran on the final tree`; a pass that does not count reads `has no real
+pass over the final tree (step #N: <why>)`; an old one `predates a code change (<paths>)`), `completion` in `--json --verbose` (the default JSON adds `verdict` only when it differs from `status`; `cap_reason` names the gate in every mode)
+carries every reason and, per repo and per tool, `state` (`pass`, `missing`, `unreal`, `invalidated`, `exception`) and
+`kind` -- `MEASURED` for an installed, hashed skill, `ASSUMED` for a harness command (`/code-review`) or a declared-external
+tool, the engine cannot tell the difference between a real `/code-review` and a narration of one. Also blocking at
+completion: a declared corpus never run (`corpus-run`) and unconfirmed `origin: agent` items. `phase --require pr-ready` and
+`pr-gate` name the same facts (computed only when the loop would otherwise say pr-ready). `check-terminado` composes the
+gate on top of the integrity seal: **SEALED means intact, fresh AND green** -- it does not seal with failing tests in the
+snapshot, with an active readiness cap (read from a cap-only `readiness` child process, never recorded: asked with an internal
+hidden flag, never an environment variable; a 120 s timeout, or `defaults.readiness_cap_timeout_s` of the config frozen in the
+ledger -- a whole number of seconds from 1 to 3600, an unusable or clamped value is named in `completion.notes` and the seal's reason -- on a repo whose readiness is legitimately slower; asked only when nothing
+else fails the seal, skipping the floor it already computed; a child that crashes, times out or answers with something else makes
+the seal UNMEASURED, exit 2, never SEALED, and a timeout names the setting) or without the floor; each
+reason is a `completion gate: ...` line in `reasons` (the JSON keeps its shape: no new key). `top --json` publishes the same composed seal (its DONE cap at 99 reads it, and it now
+costs one `readiness` child process); `method_guard` signal 5 and the `drift_ignored` visibility still read the integrity
+seal alone (`_sealed_state`), because a seal that read `readiness` from inside the Stop hook's drift read would recurse.
+
+**Tests and the cycle width are not agent data.** `log-step --tests-passed` is `true` or `false` and nothing else is
+accepted (`485` used to be recorded as false in silence); once a `test-run` is witnessed the step records the run's verdict
+(a claim of green over a red run is recorded red, a claim of red stays red; `tests_source` names which). `tools_per_cycle`
+is the config frozen in the ledger (`defaults.tools_per_cycle`, else 3); `--tools-per-cycle` is still parsed and ignored,
+with a stderr note when it differs.
+
+**Exceptions** are per tool and a human's act, the ADR-069 mechanism. `floor-exception --repo R --tool T --reason "..."
+--requested-by agent` records `FE-n` with `origin: agent`: it counts for nothing until a human runs `floor-exception
+--confirm FE-n --by NAME` in their own terminal; a request under any other name is a human's and is in force at once. The
+engine refuses both in a known agent shell (`CLAUDECODE`) and a confirmation by `agent`. An exception binds to the code
+state when it was requested and a later code commit invalidates it exactly like a pass (a request an agent made before a
+commit cannot be confirmed after it). It does not expire on its own and does not share ADR-069's 8-hour TTL or one-open rule.
+It shows in `readiness` (`exception FE-n (confirmed by X)`). Since 2.25.0 the PreToolUse guard names the verb too
+(`HUMAN_ONLY_VERBS`): `floor-exception --confirm`, a `--requested-by` other than exactly `agent` and a verb or flag the shell
+assembles are refused in the agent's shell on the command text, the engine refusal being the second layer. **Limit, stated**
+(the one ADR-069 states for `method-exit`): all of this holds only where the agent marker (`CLAUDECODE`) and the Claude Code
+PreToolUse hook exist. On Codex, pi and any surface without them an agent can request an exception in a human's name; it is in
+force at once and waives a whole tool, and nothing in the engine can tell.
+
+**The rest of decision 3.** `readiness` reads `READY · N advisories open` (`verdict` in every `--json` whenever it differs from `status`, always under `--verbose`, with the list in
+`advisories` under `--verbose`) instead of a bare READY: a contradiction, gated findings deferred and not fixed, debts closed without a
+tree or by an untyped deferral, QA steps that predate witnessed reviews, an operability check not `ok`, an advisory gate
+record, a model advisory, a stalled repo. The operability line is measured on each `readiness` (the stored record keeps
+gating, and a note that differs says `measured now; the stored record said: ...`). Deferred findings are counted
+distinct: `log-step --deferred-ids a,b` (exactly `--deferred` distinct ids) joins a set per tool; a pass without ids
+contributes only its largest count, a lower bound named in `by_tool.deferred_basis`, never a sum.
+
+**`init`.** `uscha init` writes `defaults.qa_tools_order: ["code-review", "judgment-day", "improve"]` and
+`method_guard.ignore: ["docs/**"]` (on screen through the 2.23 `config_notice`); a re-run keeps a `method_guard` block the
+project already holds. The explicit order outranks a `risk_profile` (ADR-001): to give a project profile A's lighter loop,
+remove that line. The floor applies either way. The discovery skill (per ADR) and the devloop skill (at start) ask the
+model question whenever the project declares `model_check.from_adr`.
+
+**No grace period.** A project READY today without the three tools reads NOT READY after the upgrade, by design; a
+late fix re-runs the tools. INV-QUALITY-01 in the constitution is this claim.

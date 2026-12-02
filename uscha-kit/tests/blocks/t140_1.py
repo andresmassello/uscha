@@ -100,6 +100,8 @@ else:
         s = s.replace("--- security: not declared\n", "")      # 2.22.0: the one line the security gate adds to every readiness
         out = []
         for ln in s.split("\n"):
+            if ln.startswith("--- completion floor"):
+                continue                 # 2.25.0 (ADR-070): the one line the completion floor adds to every readiness
             if ln.startswith(head):
                 ids = ln[len(head):].split(" " + chr(8212) + " ", 1)[0]
                 ln = head + ids + " <prose normalised: 2.2.0>"

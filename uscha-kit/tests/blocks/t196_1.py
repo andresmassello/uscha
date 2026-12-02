@@ -243,12 +243,18 @@ def case_10():
             ["check-terminado", "--json"], ["pr-gate", "--cwd", d])
     new = [counts(NEW, d, a) for a in cmds]
     # pr-gate may refuse (rc 1: the fixture has no reviews) -- it still reads the tree
-    if any(c[0] != 0 for c in new[:4]) or new[4][0] not in (0, 1)             or not all(c[1] > 0 for c in (new[0], new[1], new[3], new[4])):
+    # 2.25.0 (ADR-070): check-terminado also asks for the completion floor, which this fixture (no reviews) lacks: rc 1
+    if any(c[0] != 0 for c in new[:3]) or new[3][0] not in (0, 1) or new[4][0] not in (0, 1) \
+            or not all(c[1] > 0 for c in (new[0], new[1], new[3], new[4])):
         return False, "a command did not run over the fixture: %r" % (new,)
     if OLD is None:
         return None, "v2.20.1 tag not in git: the RED half and the count comparison are UNMEASURED"
     old = [counts(OLD, d, a) for a in cmds]
-    if old != new:
+    # 2.25.0 (ADR-070): the completion floor reads the tree a bounded number of times more (launches, never a listing); the
+    # listings stay exactly what v2.20.1 did and an exit code differs only where the floor is the reason
+    # 2.25.0 round 4 (ADR-070, AC-QF-49): the engine lists the untracked directories itself (one `os.scandir` per untracked directory a
+    # committed .gitignore does not prune, once per command); this fixture has exactly one, so a command may scan ONE more than v2.20.1
+    if any(not 0 <= n[2] - o[2] <= 1 for o, n in zip(old, new)) or any(n[1] < o[1] or n[1] > o[1] + 10 for o, n in zip(old, new)):
         return False, "git processes / listings moved since v2.20.1: %r vs %r" % (old, new)
     gold = memo_probe(OLD, "_tree_stamp", "_tree_stamp_read", ("r", "maven"))
     if gold.get("no_memo_disables"):

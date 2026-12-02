@@ -93,3 +93,13 @@ readiness until a human `--resolve`s it.
   suspend that block, and a PreToolUse hook plus the engine keep the agent from confirming its own exit. Best-effort and
   text-based, like the other guards: it makes the silent exit a recorded, visible act; it is not a sandbox, and it
   advises only, outside Claude Code.)*
+
+- **INV-QUALITY-01 — Nothing is declared complete unless the three quality tools reviewed the final code; the
+  project cannot lower that floor, only a human-confirmed exception can.** *(Introduced with ADR-070, decided
+  2026-12-01; enforced since 2.25.0. What enforces it: at completion -- `readiness` READY, a `check-terminado` seal, `pr-gate`
+  pr-ready -- the engine asks for a real pass (witnessed, with a `--findings` report born in the review window) of
+  `code-review`, `judgment-day` and `improve` over the final code, a last witnessed `test-run` that is green and ran on that
+  code, and no active cap; a code commit after a pass invalidates it, by the floor's own definition, which no config widens;
+  an exception is per tool, needs a human's confirmation from their own terminal (the engine refuses it in an agent's shell
+  and the PreToolUse guard is the second layer) and a code commit invalidates it like a pass. It raises the cost of a fake
+  report, not its possibility: the hashed report a human can open is the check out of the agent's reach.)*

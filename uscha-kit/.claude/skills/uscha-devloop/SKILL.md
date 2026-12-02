@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.24.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.25.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -280,6 +280,12 @@ python qa_ledger.py fastpath-eval --repo <name> --json          # dry-run first
   The loop targets the plan, not "no issues". If acceptance criteria are missing, stop
   and run `uscha-adr-refine` first (or ask the human).
 - Acceptance criteria become the contract tests in Phase 1.
+- **Model question (ADR-070).** When `uscha.config.json` declares `model_check.from_adr` and the
+  change is governed by an ADR numbered at or above it, ask at start: *does this design carry state
+  and rules (a lifecycle, a gate, a quota, concurrent writers)?* If yes, the ADR needs
+  `model: required` and its `docs/<feature>/models/models.json` BEFORE any code (repo rule 12 / ADR-061:
+  `qa_ledger.py model-check`); if not, it carries `model: not-needed -- <reason>` and, when you wrote
+  it, `(origin: agent)` until the human confirms. A project that declares no `from_adr` is not asked.
 
 ## Phase 1 — Coverage gate → conditional characterization (per repo)
 
@@ -438,15 +444,59 @@ profile A (trivial change) skip it. It **collapses into `readiness`** as a `gate
 
 ## Phase 3 — QA loop (per repo)
 
-Run the tools in `config.defaults.qa_tools_order` (default: code-review → judgment-day
-→ improve). One pass of all tools = one cycle.
+Run the tools in `config.defaults.qa_tools_order`. One pass of all tools = one cycle.
 
-Read the EFFECTIVE order, not the config file: since 2.0.0 `uscha init` generates a minimal
-config, so `qa_tools_order` is often absent there and resolves from `defaults.risk_profile`
-(ADR-001) or from the engine default. `qa_ledger.py doctor --json` prints it as
-`effective.qa_tools_order` with its `origin`; the ledger froze the same value at `init`. A
-project on **profile A runs `code-review` only** — do NOT invoke judgment-day or improve there,
-and convergence must not wait for them.
+**The order is the config's.** The engine has NO default order: with none declared, convergence
+falls back to a window of `tools_per_cycle` agent steps (the config's `defaults.tools_per_cycle`,
+else 3 -- never a flag). `uscha init` (since 2.25.0) PROPOSES the explicit order
+`code-review -> judgment-day -> improve` in the generated config; a project that never declared
+one runs whatever its `risk_profile` expands to. Read the EFFECTIVE order, not the config file:
+`qa_ledger.py doctor --json` prints it as `effective.qa_tools_order` with its `origin`; the
+ledger froze the same value at `init`. A project on **profile A** (or any config that lists fewer
+tools) runs only those tools **per loop** -- while working, nothing waits for judgment-day or
+improve -- and then passes the **completion floor** like every project (next section).
+
+### The completion floor (kit 2.25.0, ADR-070)
+
+Per loop nothing changes: the tiers, the order and the profile decide what runs per pass, cheap on
+purpose. At COMPLETION -- `readiness` READY, a `check-terminado` seal, `pr-gate` pr-ready -- the
+ENGINE asks for more, and no config key or flag lowers it:
+
+- **Each of `code-review`, `judgment-day` and `improve` (and any tool the project added to
+  `qa_tools_order`) has a REAL pass over the branch's final code.** Real means: witnessed
+  (`review-start` ... `log-step --review RV-n`) AND `--findings <file>`, the report that pass
+  produced, a file under `.uscha/reviews/` next to the ledger that did NOT exist (or was not the same
+  bytes) when `review-start` ran -- the engine hashes it and stores the hash. Write the report AFTER
+  `review-start`, never reuse another pass's (a copy of ANY file that was already in `.uscha/reviews/`
+  when the review began is refused); a pass without it counts for the loop and for nothing
+  at completion. The report has a minimal structure (below). The pass is **attested**, not proven:
+  the check is shape-only -- the engine checks that a report of that shape was born in the window, never that a review
+  happened. Always say `--reported N --gated-reported M` on the step: a step that omits `--reported` never counts at completion.
+  `readiness` shows each tool `pass`, `missing`, `unreal` or `invalidated`, and
+  `MEASURED` (an installed, hashed skill) or `ASSUMED` (a harness command such as `/code-review`).
+- **A code commit after a pass invalidates it** -- the floor's own definition: any change to a tracked
+  or new file except Markdown (`docs/adr/*.md` included; the acceptance file only when it is Markdown), the
+  ledger and its lock/tmp/recovery files, the `.uscha/reviews/` and profiler log beside the ledger and the reports `test-run`
+  wrote -- `uscha.config.json` is code (it carries the test command). `method_guard.ignore` never decides it. A late fix re-runs the tools. A release ritual's
+  version bump is not code **only in the paths the ritual recorded** (`release-bump`, a document, a manifest or the facts
+  file, bound to the bytes it wrote) and only as a strict-semver value or a claim token -- see REFERENCE. If git cannot be read when a pass is judged,
+  and the pass carries a git stamp, the pass is `invalidated` (fail closed), never `pass`.
+- **The last witnessed `test-run` is green AND ran on that final code.** `--tests-passed` takes `true`
+  or `false` (anything else is refused) and, once a run is witnessed, the step records the run's
+  verdict: a claim of green over a red run is recorded red.
+- **A declared corpus has run** (`corpus-run`) and **no `origin: agent` item is unconfirmed.**
+- Without all of it `readiness` is capped at 49 with a named reason (`completion gate: judgment-day
+  never ran on the final tree`), `phase --require pr-ready` and `pr-gate` name the same facts, and
+  `check-terminado` does not seal: SEALED means intact, fresh AND green.
+
+**An exception is per tool and a human's act.** If the human decides a tool does not apply to this
+branch, ask them to run, in their own terminal, `python3 $QL floor-exception --repo <REPO> --tool
+<TOOL> --reason "<why>" --requested-by <NAME>` (in force at once). You may only request it as
+`--requested-by agent`, which counts for nothing until a human runs `floor-exception --confirm <ID>
+--by <NAME>`; both refuse in your shell **where the agent marker (`CLAUDECODE`) and the Claude Code
+PreToolUse hook exist**. On a surface without them (Codex, pi) nothing enforces the human-only rule --
+the same stated limit as ADR-069's `method-exit`. A code commit invalidates an exception exactly like a pass.
+To give a project a lighter LOOP, edit its config; the floor stays.
 
 These tools are **resolved, not assumed** (ADR-051): the QA-tool pre-flight already proved each
 one is a project/global skill, an installed+enabled plugin, a harness built-in, or
@@ -548,14 +598,31 @@ After **each** tool pass:
    are the MEASURED records — ingest-gate, log-gate, snapshots:
 
 ```bash
+# --findings is the report this pass produced, written AFTER review-start (ADR-070)
 python3 $QL log-step --repo <REPO> --tool <code-review|judgment-day|improve> \
   --iteration <N> --review <RV-n from review-start> \
+  --findings .uscha/reviews/<tool>-<N>.md \
   --reported <total findings> --gated-reported <findings at/above gate> \
   --gated-ids <one id per gated finding, comma-separated> \
   --fixed <fixed this pass> --deferred <sent to backlog> --suppressed <false positives> \
   --tests-passed <true|false> --files-changed <count> \
   --fingerprint <stable,finding,ids>   # enables oscillation detection
 ```
+
+**The findings report format (ADR-070 amendment of 2026-12-02).** A report that counts at completion is a
+Markdown file under `.uscha/reviews/` with: at least 200 bytes; one heading or bullet per finding that starts
+with its id (`## CR-01 -- MEDIUM -- file:line -- title`, `- JD-01 (HIGH, both judges) -- ...`), at least as
+many ids as `--reported`; and, as its own last line, the counts line
+
+```
+reported: 8, gated (BLOCKER+CRITICAL+HIGH): 1
+```
+
+whose two numbers equal the step's `--reported` and `--gated-reported`. A report without the line, with
+different numbers, with fewer ids than findings, below the minimum size, or byte-identical to a file that was
+already in `.uscha/reviews/` when the review began does not make the pass real (`readiness` names which). The
+three reports of this kit's own 2.25.0 passes use exactly this format. It raises the cost of a fake report; it
+is still attestation.
 
 **A QA step that could not run is reported, AT THAT MOMENT (kit 2.10.0, ADR-058).** When a
 QA tool call cannot run — permission denied, the tool is missing, it crashed, a timeout — say so

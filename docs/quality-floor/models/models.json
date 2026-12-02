@@ -1,0 +1,122 @@
+{
+  "schema": "uscha/models@1",
+  "adr": "ADR-070",
+  "note": "ADR-070 (a quality floor at completion), decisions 1-3 and 7, written before the code (repo rule 12): the three-tool floor over the final code, the human-only per-tool exception invalidated by a code commit like a pass, the tests verdict from the witnessed run and the completion (READY, seal, pr-ready). One shipped ci bound, one wider deep bound measured by hand, eight teeth that each switch off ONE rule and are replayed by an AC-QF case of the shipped suite (T212) against the real engine, an agent allowed to confirm its own exception (replayed by AC-QF-02), and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-QF replays are the only link to the engine.",
+  "module": "QualityFloor.tla",
+  "configs": [
+    {
+      "cfg": "ci-shipped.cfg",
+      "tier": "ci",
+      "expect": "no-error",
+      "note": "MaxCode = 2 (one code commit after the first review); about 7 s locally"
+    },
+    {
+      "cfg": "ci-vacuity-agent-confirms.cfg",
+      "tier": "ci",
+      "expect": "violated: ExceptionNeedsHuman",
+      "note": "the agent may confirm its own exception to the floor (the agent-shell guard removed); the RED replay of AC-QF-02",
+      "replays": [
+        "AC-QF-02"
+      ]
+    },
+    {
+      "cfg": "tooth-without-invalidation.cfg",
+      "tier": "ci",
+      "expect": "violated: FloorHolds",
+      "replays": [
+        "AC-QF-01"
+      ],
+      "note": "a code commit no longer invalidates an earlier pass; replayed by AC-QF-01 (a code commit after a pass breaks it, under a method_guard.ignore of ** too)"
+    },
+    {
+      "cfg": "tooth-exception-survives-commit.cfg",
+      "tier": "ci",
+      "expect": "violated: FloorHolds",
+      "replays": [
+        "AC-QF-02"
+      ],
+      "note": "a code commit no longer invalidates an earlier exception; replayed by AC-QF-02"
+    },
+    {
+      "cfg": "tooth-config-lowers-floor.cfg",
+      "tier": "ci",
+      "expect": "violated: FloorHolds",
+      "replays": [
+        "AC-QF-02"
+      ],
+      "note": "the floor is not the engine's: a config listing fewer tools lowers it; replayed by AC-QF-02 (a one-tool order, a quick tier and a flag leave the floor whole)"
+    },
+    {
+      "cfg": "tooth-without-confirm-check.cfg",
+      "tier": "ci",
+      "expect": "violated: ExceptionNeedsHuman",
+      "replays": [
+        "AC-QF-02"
+      ],
+      "note": "a requested, unconfirmed exception counts; replayed by AC-QF-02 (an agent's request alone excepts nothing)"
+    },
+    {
+      "cfg": "tooth-without-findings-check.cfg",
+      "tier": "ci",
+      "expect": "violated: FloorHolds",
+      "replays": [
+        "AC-QF-03"
+      ],
+      "note": "a pass without the --findings report born in its window counts; replayed by AC-QF-03"
+    },
+    {
+      "cfg": "tooth-tests-from-agent.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverCompleteRed",
+      "replays": [
+        "AC-QF-05"
+      ],
+      "note": "--tests-passed is agent data; replayed by AC-QF-05 (a claim of green over a red witnessed run is recorded red)"
+    },
+    {
+      "cfg": "tooth-seal-ignores-tests.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverCompleteRed",
+      "replays": [
+        "AC-QF-07"
+      ],
+      "note": "completion without the green-tests requirement; replayed by AC-QF-07"
+    },
+    {
+      "cfg": "tooth-seal-ignores-caps.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverCompleteOverCap",
+      "replays": [
+        "AC-QF-07",
+        "AC-QF-08"
+      ],
+      "note": "completion without the no-active-cap requirement; replayed by AC-QF-07 (an escalation cap) and AC-QF-08 (a corpus never run, an unconfirmed agent item)"
+    },
+    {
+      "cfg": "ci-reachable-sealed-by-passes.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverSealedByThreePasses",
+      "vacuity": true,
+      "note": "a seal through three real passes over the final code and a green run is reachable, so P1 and NeverCompleteRed are not green by emptiness"
+    },
+    {
+      "cfg": "ci-reachable-exception.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverCompletesViaException",
+      "vacuity": true,
+      "note": "a completion through a human-confirmed exception is reachable, so P2 is not green by emptiness"
+    },
+    {
+      "cfg": "deep-shipped-wide.cfg",
+      "tier": "deep",
+      "expect": "no-error",
+      "note": "MaxCode = 3; about 21-25 s locally with 4 workers, kept out of the 60 s ci budget",
+      "measured": {
+        "date": "2026-12-01",
+        "distinct_states": 1370952,
+        "tlc": "1.7.4",
+        "inputs_sha256": "509f7bacb3a55675561e5d6c682ae03d36385c40120abbe68c0dfc9987d8b684"
+      }
+    }
+  ]
+}

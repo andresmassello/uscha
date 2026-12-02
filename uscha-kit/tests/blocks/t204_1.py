@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 ACC_ON = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, qf_norm
 root = os.path.dirname(kit)
 SK = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SK, "qa_ledger.py")
@@ -731,13 +731,13 @@ def case10():
         rn, on, en = p.run(*argv)
         ro, oo, eo = sh(p.ctl, [sys.executable, old] + argv)
         if argv[-1] == "--json" or argv[0] in ("pr-gate",):
-            same = (rn, on, en) == (ro, oo, eo)
+            same = (rn, qf_norm(on), en) == (ro, qf_norm(oo), eo)     # 2.25.0 (ADR-070): minus the floor's own additions
             oks.append(same)
             notes.append("%s identical: %s" % (" ".join(argv[:2]), same))
         else:
             nl, ol = on.split(NL), oo.split(NL)
             extra = [x for x in nl if "security" in x.lower()]
-            rest = [x for x in nl if "security" not in x.lower()]
+            rest = [x for x in nl if "security" not in x.lower() and not x.startswith("--- completion floor")]
             same = (rn == ro and rest == ol and en == eo)
             if argv[0] == "readiness":
                 same = same and len(extra) == 1 and extra[0].strip().endswith("security: not declared")

@@ -2,7 +2,8 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_in, run_q
+from _harness import sidecar, run_in, run_q, findings_file
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.13.0"
 NL, DQ = chr(10), chr(34)
@@ -60,6 +61,7 @@ def project(prefix):
     sh(d, "git", "add", "-A"); sh(d, "git", "commit", "-qm", "base")
     q(d, "init", "--config", "uscha.config.json")
     q(d, "test-run", "--repo", "api")
+    floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)      # 2.25.0 (ADR-070): judgment-day and improve, over this tree
     return d
 
 
@@ -72,6 +74,8 @@ def review(d, it, eng=ENG):
 def log(d, it, gated, rv, ids=None, eng=ENG):
     argv = ["log-step", "--repo", "api", "--tool", "cr", "--iteration", str(it), "--reported",
             str(gated), "--gated-reported", str(gated), "--tests-passed", "true", "--review", rv]
+    if eng == ENG:
+        argv += ["--findings", findings_file(d, "cr", rv, gated, gated)]
     if ids is not None:
         argv += ["--gated-ids", ids]
     return q(d, *argv, eng=eng)
@@ -210,6 +214,7 @@ def measure():
         defers(d, "anything changed")
         rv = review(d, 2, eng=pe); log(d, 2, 0, rv, eng=pe)
         old = phase(d, eng=pe).returncode
+        floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV, include_order=True)   # 2.25.0: the upgraded ledger needs real passes
         now = phase(d)
         rd = q(d, "readiness")
         res["AC-DI-08"] = bool(old == 0 and now.returncode == 0
@@ -233,6 +238,7 @@ def measure():
     write(os.path.join(d, "api", "mod.py"), "v = 1" + NL)
     sh(d, "git", "add", "-A"); sh(d, "git", "commit", "-qm", "edit")
     q(d, "test-run", "--repo", "api")
+    floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)      # 2.25.0: the edit is code, the floor is read again
     rv = review(d, 3); log(d, 3, 1, rv, "F-1")
     rv = review(d, 4); log(d, 4, 0, rv)
     reused = phase(d)

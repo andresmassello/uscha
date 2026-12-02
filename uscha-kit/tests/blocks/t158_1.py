@@ -42,7 +42,9 @@ def git_show(ref_path):
 spec = importlib.util.spec_from_file_location("qlrp", os.path.join(os.path.dirname(ENG), "_qa_ledger_impl.py"))
 QL = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(QL)
-PROFILE_OWNED = sorted({k for v in QL.RISK_PROFILES.values() for k in v})
+# ADR-070 decision 4.2 (2.25.0): `init` writes the explicit qa_tools_order on purpose (the completion floor expects it), so
+# the knob is the one profile-owned key a generated config now declares; a human who wants a profile's lighter loop removes it
+PROFILE_OWNED = sorted({k for v in QL.RISK_PROFILES.values() for k in v} - {"qa_tools_order"})
 
 
 def fresh_project(defaults_patch=None):
@@ -58,6 +60,8 @@ def fresh_project(defaults_patch=None):
     cfg_path = os.path.join(repo, "uscha.config.json")
     cfg = read_json(cfg_path)
     if defaults_patch:
+        if "risk_profile" in defaults_patch:
+            cfg["defaults"].pop("qa_tools_order", None)     # ADR-070: removing the written order is how a profile takes effect
         cfg["defaults"].update(defaults_patch)
         write_json(cfg_path, cfg)
     return repo, cfg
@@ -203,6 +207,8 @@ def measure():
                     p4.append("the declared 2.2.0 acceptance keys are wrong: already in %s=%r, "
                               "missing now=%r, non-empty with no evidence=%r"
                               % (PREV_TAG, surprise, absent, loud))
+                for k in ("completion", "verdict", "advisories", "cap_key"):    # 2.25.0 (ADR-070), declared in CHANGELOG-2.25.0.md
+                    jb.pop(k, None)
                 if json.dumps(ja, sort_keys=True) != json.dumps(jb, sort_keys=True):
                     p4.append("readiness --json moved beyond the declared additive keys")
             # and init freezes the SAME defaults: not one key added, not one moved. This is

@@ -2,7 +2,8 @@ import hashlib, io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_in, run_q
+from _harness import sidecar, run_in, run_q, findings_file
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.14.1"
@@ -85,7 +86,8 @@ def project(prefix, model_check=None):
     rv = json.loads(q(d, "review-start", "--repo", "api", "--tool", "cr", "--iteration", "1",
                       "--json").stdout)["id"]
     q(d, "log-step", "--repo", "api", "--tool", "cr", "--iteration", "1", "--reported", "0",
-      "--gated-reported", "0", "--tests-passed", "true", "--review", rv)
+      "--gated-reported", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, "cr", rv))
+    floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)      # 2.25.0 (ADR-070): the completion floor
     return d
 
 
@@ -138,7 +140,8 @@ def measure():
     else:
         pe = os.path.join(tmp("prev"), "qa_ledger.py")
         write(pe, __import__("_legacy_en").to_english(prev))
-        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout
+        same = all("".join(ln for ln in q(d, *a).stdout.replace("--- security: not declared\n", "").splitlines(True)
+                           if not ln.startswith("--- completion floor")) == q(d, *a, eng=pe).stdout   # 2.25.0: one new line
                    for a in (["readiness"], ["phase", "--repo", "api", "--require", "pr-ready"]))
         res["AC-MK-01"] = bool(same and "model" not in q(d, "readiness").stdout.lower())
         why["AC-MK-01"] = "same=%s" % same

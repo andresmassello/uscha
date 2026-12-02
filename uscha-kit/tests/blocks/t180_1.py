@@ -2,7 +2,8 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, read_ledger, run_q
+from _harness import sidecar, read_ledger, run_q, findings_file, qf_norm
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
 PREV_TAG = "v2.15.1"
@@ -121,7 +122,7 @@ def log(d, tool, it, gated, rv=None, ids=None, extra=(), check=True):
     argv = ["log-step", "--repo", "api", "--tool", tool, "--iteration", str(it), "--reported",
             str(gated), "--gated-reported", str(gated), "--tests-passed", "true"]
     if rv:
-        argv += ["--review", rv]
+        argv += ["--review", rv, "--findings", findings_file(d, tool, rv, gated, gated)]
     if ids is not None:
         argv += ["--gated-ids", ids]
     p = q(d, *(argv + list(extra)))
@@ -134,7 +135,11 @@ def review(d, tool, it, gated=0, ids=None, extra=()):
     return rec
 
 
-def phase(d, eng=ENG):
+def phase(d, eng=ENG, floor=False):
+    if floor and eng == ENG:
+        # 2.25.0 (ADR-070): pr-ready is a completion; the floor tools the scenario does not run per loop pass over the
+        # tree now (the scenario's own passes carry their reports, see log())
+        floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)
     return q(d, "phase", "--repo", "api", "--require", "pr-ready", eng=eng)
 
 
@@ -239,7 +244,7 @@ def measure():
     clean = os.path.join(d, "ruff-clean.json")
     write(clean, "[]" + NL)
     must(q(d, "ingest-gate", "--repo", "api", "--iteration", "1", "--ruff", clean), "ingest")
-    ok1 = phase(d)
+    ok1 = phase(d, floor=True)
     dirty = os.path.join(d, "ruff-dirty.json")
     write(dirty, json.dumps([{"code": None, "filename": "a.py", "location": {"row": 1},
                               "message": "syntax"}]) + NL)
@@ -263,7 +268,7 @@ def measure():
     j2 = start(d, JD, 2)
     mid = phase(d)
     log(d, JD, 2, 0, j2.get("id"))
-    end = phase(d)
+    end = phase(d, floor=True)
     dd = project("diff-deep", {"default": "standard", "deep": ["a.py"]}, order=TOOLS3,
                  change=(("a.py", "v = 1"), ("b.py", "w = 1")))
     review(dd, CR, 1, 1, "a.py:R1")
@@ -361,7 +366,7 @@ def measure():
     edit(d, "a.py", "v = 2")
     tests(d)
     review(d, CR, 2)
-    ph = phase(d)
+    ph = phase(d, floor=True)
     st = [s for s in ledger(d)["repos"]["api"]["iterations"] if s.get("review") == rv]
     y = (rjson(d).get("review_yield") or {}).get(CR) or {}
     rd = q(d, "readiness")
@@ -411,13 +416,14 @@ def measure():
         edit(d, "a.py", "v = 2")
         tests(d)
         review(d, CR, 2)
+        floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)       # 2.25.0: the floor, so phase still reads pr-ready as in 2.15.1
         r4 = start(d, CR, 4)
-        same = all(q(d, *a).stdout.replace("--- security: not declared\n", "") == q(d, *a, eng=pe).stdout
+        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "")) == qf_norm(q(d, *a, eng=pe).stdout)
                    for a in (["readiness"], ["readiness", "--json"],
                              ["phase", "--repo", "api", "--require", "pr-ready"],
                              ["converged", "--repo", "api"]))
         keys215 = {"id", "repo", "tool", "iteration", "at", "tree", "deferred_sha256", "defers",
-                   "closed_by"}
+                   "closed_by", "findings_before", "floor_tree"}   # 2.25.0 (ADR-070): two keys on a review record
         d2 = project("optin-on", T_QUICK)
         rv = start(d2, CR, 1).get("id")
         on = log(d2, CR, 1, 1, rv, "R1", check=False)
@@ -571,14 +577,15 @@ def measure():
     mark = len(BAD)
     d = project("t-whole", T_QUICK, change=(("a.py", "v = 1"), ("b.py", "w = 1")))
     r1 = review(d, CR, 1)
-    ok1 = phase(d)
+    ok1 = phase(d)       # 2.25.0: the quick tier asks for code-review only; the completion floor asks for the rest
     up = tier_set(d, "standard", env=AGENT)
     no_jd = phase(d)
     j1 = review(d, JD, 1)
-    ok2 = phase(d)
+    ok2 = phase(d, floor=True)
     both = ["a.py", "b.py"]
     res["AC-RP-24"] = bool(len(BAD) == mark and scope(r1) == both and r1.get("whole") is True
-                           and ready(ok1) and up.returncode == 0 and refused(no_jd, JD)
+                           and "agent tools never ran" not in ok1.stdout and up.returncode == 0
+                           and ("agent tools never ran: " + JD) in no_jd.stdout
                            and scope(j1) == both and j1.get("whole") is True and ready(ok2))
     why["AC-RP-24"] = "r1=%r ok1=%s up=%s no-jd=%s j1=%r ok2=%s bad=%r" % (
         scope(r1), ok1.returncode, up.returncode, tail(no_jd), scope(j1), ok2.returncode,
@@ -609,7 +616,7 @@ def measure():
     review(d, JD, 1)
     no = phase(d)
     r2 = review(d, CR, 2)
-    ok = phase(d)
+    ok = phase(d, floor=True)
     res["AC-RP-26"] = bool(len(BAD) == mark and refused(no, CR, "b.py")
                            and scope(r2) == ["b.py"] and r2.get("whole") is False and ready(ok))
     why["AC-RP-26"] = "no=%s r2=%r ok=%s bad=%r" % (tail(no), scope(r2), tail(ok), BAD[mark:][:2])
@@ -627,7 +634,7 @@ def measure():
     down = tier_set(d, "quick", env=AGENT, human="Ana")
     still = phase(d)
     review(d, JD, 1)
-    ok = phase(d)
+    ok = phase(d, floor=True)
     res["AC-RP-27"] = bool(len(BAD) == mark and r1.get("tier") == "standard" and refused(no, JD)
                            and down.returncode == 2 and refused(still, JD) and ready(ok))
     why["AC-RP-27"] = "tier=%r no=%s down=%s ok=%s bad=%r" % (
@@ -645,7 +652,7 @@ def measure():
     edit(d, "a.py", "v = 3")
     tests(d)
     r2 = review(d, CR, 3)
-    ph = phase(d)
+    ph = phase(d, floor=True)
     res["AC-RP-28"] = bool(len(BAD) == mark and scope(r1) == ["a.py"]
                            and scope(r2) == ["a.py"] and ready(ph))
     why["AC-RP-28"] = "r1=%r r2=%r %s bad=%r" % (scope(r1), scope(r2), tail(ph), BAD[mark:][:2])
@@ -659,7 +666,7 @@ def measure():
     r1 = review(d, CR, 2)
     j1 = review(d, JD, 1)
     tests(d)
-    ph = phase(d)
+    ph = phase(d, floor=True)
     res["AC-RP-29"] = bool(len(BAD) == mark and r1.get("tier") == "standard"
                            and j1.get("whole") is True and ready(ph))
     why["AC-RP-29"] = "tier=%r %s bad=%r" % (r1.get("tier"), tail(ph), BAD[mark:][:2])
@@ -677,7 +684,7 @@ def measure():
     edit(d, "b.py", "w = 2")
     tests(d)
     r3 = review(d, CR, 3)
-    full = phase(d)
+    full = phase(d, floor=True)
     res["AC-RP-30"] = bool(len(BAD) == mark and refused(half, "code-review/b.py:R2")
                            and "code-review/a.py:R1" not in half.stdout
                            and scope(r3) == ["b.py"] and ready(full))
@@ -695,7 +702,7 @@ def measure():
     edit(d, "docs/g.md", "# g3")
     tests(d)
     review(d, CR, 2)
-    closed = phase(d)
+    closed = phase(d, floor=True)
     edit(d, "docs/g.md", "# g4")
     tests(d)
     stale = phase(d)
@@ -707,7 +714,7 @@ def measure():
     must(q(d2, "confirm-deferral", "--repo", "api", "--id", "code-review/docs/g.md:R1",
            "--human", "Ana", "--note", "accepted"), "confirm-deferral")
     review(d2, CR, 2)
-    deferred = phase(d2)
+    deferred = phase(d2, floor=True)
     res["AC-RP-31"] = bool(len(BAD) == mark and ready(closed) and refused(stale, CR)
                            and ready(deferred))
     why["AC-RP-31"] = "closed=%s stale=%s deferred=%s bad=%r" % (tail(closed), tail(stale),
@@ -807,7 +814,7 @@ def measure():
     edit(d, "core/x.py", "x = 2")
     tests(d)
     review(d, CR, 3)
-    ph = phase(d)
+    ph = phase(d, floor=True)
     res["AC-RP-34"] = bool(len(BAD) == mark and docs_only.get("tier") == "quick"
                            and r1.get("tier") == "deep"
                            and scope(r1) == ["core/x.py", "docs/g.md"] and ready(ph))
@@ -830,7 +837,7 @@ def measure():
     must(q(d, "confirm-deferral", "--repo", "api", "--id", "code-review/b.py:R2", "--human",
            "Ana", "--note", "accepted"), "confirm-deferral")
     r3 = review(d, CR, 3)
-    ph = phase(d)
+    ph = phase(d, floor=True)
     res["AC-RP-35"] = bool(len(BAD) == mark and scope(r3) == [] and ready(ph))
     why["AC-RP-35"] = "scope=%r %s bad=%r" % (scope(r3), tail(ph), BAD[mark:][:2])
 

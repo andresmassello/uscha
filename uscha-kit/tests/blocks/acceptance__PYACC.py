@@ -471,9 +471,36 @@ FAMILIES = (
     # AC-MG-16 and AC-MG-18 read the repo root (hook docstring, REFERENCE, ACCEPTANCE, ADR, changelog): None = UNMEASURED from an extracted kit.
     (".method-guard2-cases.json", "method-guard-review", "T211",            # 2.23.0
      _seq("AC-MG", 13, 20)),
+    # AC-QF-12 reads the repo root (model manifest, constitution, acceptance, SKILL, changelog): None = UNMEASURED from an extracted kit.
+    (".quality-floor-cases.json", "quality-floor", "T212",                  # 2.25.0, ADR-070
+     _seq("AC-QF", 1, 12)),
+    (".quality-floor2-cases.json", "quality-floor-ritual", "T215",           # 2.25.0, ADR-070 amendment
+     _seq("AC-QF", 13, 17)),
+    # AC-QF-22 and AC-QF-25 load the engine by path; AC-QF-26 counts git processes through GIT_TRACE2_EVENT; None = UNMEASURED if git is absent.
+    (".quality-floor3-cases.json", "quality-floor-reviewed", "T218",         # 2.25.0, ADR-070 amendment of 2026-12-02
+     _seq("AC-QF", 18, 26) + ("AC-MG-24",)),
+    # AC-QF-31, AC-QF-34 and AC-QF-35 read the repo root (docs, tools/release.py): None = UNMEASURED from an extracted kit; AC-QF-33/34 load the engine by path.
+    (".quality-floor4-cases.json", "quality-floor-round2", "T219",           # 2.25.0, ADR-070 amendment of 2026-12-02, round 2
+     _seq("AC-QF", 27, 35)),
+    # AC-QF-48 reads the repo root (ADR, SPEC, REFERENCE, changelog): None = UNMEASURED from an extracted kit; AC-QF-40 counts git processes (GIT_TRACE2_EVENT).
+    (".quality-floor5-cases.json", "quality-floor-round3", "T220",           # 2.25.0, ADR-070 amendment of 2026-12-02, round 3
+     _seq("AC-QF", 36, 48)),
+    # AC-QF-58 reads the repo root (ADR, SPEC, REFERENCE, changelog): None = UNMEASURED from an extracted kit; AC-QF-56 counts git processes (GIT_TRACE2_EVENT).
+    (".quality-floor6-cases.json", "quality-floor-round4", "T221",           # 2.25.0, ADR-070 amendment of 2026-12-02, round 4
+     _seq("AC-QF", 49, 58)),
+    # AC-TM-01 is measured by T217 at the END of the run (the system temp before and after); None = UNMEASURED outside the suite.
+    (".suite-tmp-cases.json", "suite-temp-root", "T216",                     # 2.25.0
+     _seq("AC-TM", 2, 3)),
+    (".suite-tmp-leak-cases.json", "suite-temp-leak", "T217",                # 2.25.0
+     _seq("AC-TM", 1, 1)),
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),
+    # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.
+    (".site-docs-cases.json", "site-docs-not-committed", "T213",              # 2.25.0
+     _seq("AC-FW", 9, 10)),
+    (".method-guard3-cases.json", "method-guard-narrowed", "T214",            # 2.25.0
+     _seq("AC-MG", 21, 23)),
 )
 
 for _sidecar, _label, _tref, _ids in FAMILIES:

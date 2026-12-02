@@ -1,7 +1,7 @@
 import contextlib, importlib.util, io, json, os, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, qf_norm
 root = os.path.dirname(kit)
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.18.0"
@@ -38,7 +38,7 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 
 def sig(p):
-    return (p.returncode, p.stdout, p.stderr)
+    return (p.returncode, qf_norm(p.stdout), p.stderr)     # 2.25.0 (ADR-070): minus the floor's own additions
 
 
 def git_show(ref_path):

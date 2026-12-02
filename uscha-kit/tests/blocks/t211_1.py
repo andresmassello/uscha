@@ -312,10 +312,10 @@ def case20():
         DOL + "env:CLAUDECODE=" + chr(39) + chr(39) + "; " + eng + " method-exit --reason x --requested-by agent",
         "Remove-Item Env:CLAUDECODE; " + eng + " method-exit --reason x --requested-by agent",
         "env -u CLAUDECODE " + eng + " " + DOL + "M --reason x --requested-by agent",
+        eng + " " + DOL + "M --reason x --requested-by agent",       # a built verb is refused at the verb position (AC-MG-24)
     ]
     passes = [
         eng + " test-run --repo " + DOL + "REPO",
-        eng + " " + DOL + "M --reason x --requested-by agent",
         "env -C /tmp ls",
         "Remove-Item Env:FOO; echo hi",
     ]

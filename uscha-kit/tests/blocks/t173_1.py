@@ -2,7 +2,8 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, read_ledger, run_in
+from _harness import sidecar, read_ledger, run_in, findings_file
+from _witness import floor_complete
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
 PREV_TAG = "v2.9.0"
@@ -158,8 +159,8 @@ def clean_steps(d, repo="backend-api", iteration=1, tools=TOOLS):
         rv = json.loads(q(d, "review-start", "--repo", repo, "--tool", t, "--iteration",
                           str(iteration), "--json").stdout)["id"]
         q(d, "log-step", "--repo", repo, "--tool", t, "--iteration", str(iteration),
-          "--gated-reported", "0", "--files-changed", "0", "--tests-passed", "true",
-          "--review", rv)
+          "--reported", "0", "--gated-reported", "0", "--files-changed", "0", "--tests-passed", "true",
+          "--review", rv, "--findings", findings_file(d, t, rv))
 
 
 ledger = read_ledger
@@ -482,11 +483,13 @@ def measure():
         ph = phase(lg)
         ct = q(lg, "check-terminado")
         q(lg, "test-run", "--repo", "backend-api")
+        floor_complete(ENG, lg, "QA-LEDGER.json", "backend-api", ENV, include_order=True)   # 2.25.0: the upgrade also asks for the floor
         ph2 = phase(lg)
         res["AC-GI-14"] = bool(loaded.returncode == 0 and "integrity" not in loaded.stdout.lower()
                                and ph.returncode == 1
                                and "predates 2.10.0" in ph.stdout
-                               and ct.returncode == 2 and "predates 2.10.0" in ct.stdout
+                               and ct.returncode in (1, 2) and "predates 2.10.0" in ct.stdout   # 2.25.0: a measured break (no floor) outranks UNMEASURED
+                               
                                and ph2.returncode == 0)
         why["AC-GI-14"] = "phase rc=%s seal rc=%s after test-run rc=%s %r" % (
             ph.returncode, ct.returncode, ph2.returncode, (ph.stdout + ct.stdout)[-250:])

@@ -1,7 +1,8 @@
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import run_in
+from _harness import run_in, findings_file
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 HOOK = os.path.join(kit, "hooks", "guard-pr-gate.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
@@ -77,7 +78,8 @@ def project(prefix, ready=False):
         rv = json.loads(q(d, "review-start", "--repo", "api", "--tool", "cr", "--iteration", "1",
                           "--json").stdout)["id"]
         q(d, "log-step", "--repo", "api", "--tool", "cr", "--iteration", "1", "--reported", "0",
-          "--gated-reported", "0", "--tests-passed", "true", "--review", rv)
+          "--gated-reported", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, "cr", rv))
+        floor_complete(ENG, d, "QA-LEDGER.json", "api", dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO))   # ADR-070
     return d
 
 

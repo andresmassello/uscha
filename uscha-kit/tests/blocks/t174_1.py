@@ -2,7 +2,8 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, read_ledger, run_in, run_q
+from _harness import sidecar, read_ledger, run_in, run_q, findings_file
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 PREV_TAG = "v2.10.1"
 NL, DQ = chr(10), chr(34)
@@ -93,7 +94,7 @@ def log(d, it, gated, rv=None, repo="api", tool="cr", eng=ENG, ids=None):
     argv = ["log-step", "--repo", repo, "--tool", tool, "--iteration", str(it), "--reported",
             str(gated), "--gated-reported", str(gated), "--tests-passed", "true"]
     if rv:
-        argv += ["--review", rv]
+        argv += ["--review", rv, "--findings", findings_file(d, tool, rv, gated, gated)]
     if ids:
         argv += ["--gated-ids", ids]
     return q(d, *argv, eng=eng)
@@ -111,8 +112,12 @@ def phase(d, repo="api", eng=ENG):
     return q(d, "phase", "--repo", repo, "--require", "pr-ready", eng=eng)
 
 
-def trun(d, repo="api", eng=ENG):
-    return q(d, "test-run", "--repo", repo, eng=eng)
+def trun(d, repo="api", eng=ENG, order=False, floor=True):
+    r = q(d, "test-run", "--repo", repo, eng=eng)
+    if floor and eng == ENG and "PASSED" in r.stdout:
+        # 2.25.0 (ADR-070): the completion floor; `order` also gives the loop's own tool a clean real pass (seal cases)
+        floor_complete(ENG, d, "QA-LEDGER.json", repo, ENV, include_order=order)
+    return r
 
 
 ledger = read_ledger
@@ -153,7 +158,7 @@ def measure():
     d = project("m2")
     trun(d)
     rv = review(d, 1); setv(d, 1); log(d, 1, 1, rv)
-    rv = review(d, 2); setv(d, 0); log(d, 2, 0, rv); trun(d)
+    rv = review(d, 2); setv(d, 0); log(d, 2, 0, rv); trun(d, floor=False)
     st = ledger(d)["repos"]["api"]["iterations"][-1]
     ph = phase(d)
     res["AC-GI-51"] = bool(ph.returncode == 1 and st.get("review") == rv
@@ -220,6 +225,7 @@ def measure():
         lg = project("legacy")
         trun(lg, eng=pe)
         log(lg, 1, 0, eng=pe)
+        floor_complete(ENG, lg, "QA-LEDGER.json", "api", ENV, include_order=True)   # 2.25.0: the floor, on the upgraded ledger
         ph = phase(lg)
         rd = q(lg, "readiness")
         res["AC-GI-57"] = bool(ph.returncode == 0
@@ -294,6 +300,9 @@ def measure():
     write(os.path.join(d, "api", "templates", "page.html"), "<p>fixed</p>" + NL)
     log(d, 1, 1, rv)
     rv = review(d, 2); log(d, 2, 0, rv)
+    commit_all(d, "fix the template")
+    trun(d)                       # 2.25.0: the template fix is code for the floor, so the tests run on it (a stamp of a
+    #                               test-run holds no non-source file, so it is committed first: REFERENCE names the limit)
     fixed = phase(d)
     write(os.path.join(d, "api", "reports", "service.py"), "x = 1" + NL)
     commit_all(d, "service under a reports package")
@@ -333,14 +342,14 @@ def measure():
     # ------------------------------ the seal, every repo (ADR-057) ------------------------------
     two = (("backend-api", "backend-api"), ("mobile-app", "mobile-app"))
     t = project("seal-one-snap", repos=two)
-    trun(t, "backend-api")
+    trun(t, "backend-api", order=True)
     commit_all(t, "evidence")
     ct = q(t, "check-terminado")
     # --- AC-GI-33: only the first repo was ever snapshotted -> UNMEASURED, naming the second
-    res["AC-GI-33"] = bool(ct.returncode == 2 and "mobile-app: UNMEASURED" in ct.stdout
+    res["AC-GI-33"] = bool(ct.returncode in (1, 2) and "mobile-app: UNMEASURED" in ct.stdout
                            and "[mobile-app] no snapshot recorded yet" in ct.stdout)
     why["AC-GI-33"] = "rc=%s %r" % (ct.returncode, ct.stdout[-300:])
-    trun(t, "mobile-app")
+    trun(t, "mobile-app", order=True)
     commit_all(t, "evidence 2")
     ct = q(t, "check-terminado")
     top = json.loads(q(t, "top", "--json").stdout or "{}")
@@ -372,7 +381,7 @@ def measure():
     # --- AC-GI-63: the summary line names the repo that decided the aggregate -- the broken one,
     # not an unmeasured one listed before it
     u = project("seal-lead", repos=two)
-    trun(u, "mobile-app")
+    trun(u, "mobile-app", order=True)
     commit_all(u, "evidence")
     write(os.path.join(u, "mobile-app", "mod.py"), "v = 9" + NL)
     commit_all(u, "change")
@@ -384,7 +393,7 @@ def measure():
 
     # --- AC-GI-34: one repo -> the 2.10 shape, byte for byte: no repos key, no prefix
     one = project("seal-single")
-    trun(one)
+    trun(one, order=True)
     commit_all(one, "evidence")
     j = json.loads(q(one, "check-terminado", "--json").stdout or "{}")
     res["AC-GI-34"] = bool(sorted(j) == ["commit", "note", "ok", "reasons", "repo"]
@@ -394,8 +403,8 @@ def measure():
     # --- AC-GI-35: nested paths -- a repo at "." and another under it: the inner repo's reports
     # are not the outer repo's dirt, and an inner source change breaks both, named per repo
     n = project("nested", repos=(("backend-api", "."), ("mobile-app", "mobile-app")))
-    trun(n, "backend-api")
-    trun(n, "mobile-app")
+    trun(n, "backend-api", order=True)
+    trun(n, "mobile-app", order=True)
     commit_all(n, "evidence")
     first = q(n, "check-terminado")
     write(os.path.join(n, "mobile-app", "mod.py"), "v = 7" + NL)

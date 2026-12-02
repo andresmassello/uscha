@@ -1,7 +1,7 @@
 import ast, builtins, contextlib, importlib.util, io, json, os, random, re, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_q
+from _harness import sidecar, run_q, qf_norm, findings_file
 root = os.path.dirname(kit)
 SKILL = os.path.join(kit, ".claude", "skills", "uscha-devloop")
 ENG = os.path.join(SKILL, "qa_ledger.py")
@@ -61,7 +61,7 @@ def git_show(ref_path):
 def mask(text):
     # the dashboard and top stamp the second they were produced: the one clock in these outputs
     text = re.sub(chr(34) + "(generated|generated_at)" + chr(34) + ": " + chr(34) + ".*?" + chr(34),
-                  "GENERATED", text)
+                  "GENERATED", qf_norm(text))     # 2.25.0 (ADR-070): minus the floor's own additions
     # and top no longer carries the two always-zero counts 2.21.0 removed from its contract
     return re.sub(chr(10) + r"\s*" + chr(34) + "(traced|tagged)" + chr(34) + ": 0,", "", text)
 
@@ -101,8 +101,8 @@ def fixture(big):
         except (ValueError, KeyError):
             BAD.append("review-start " + t)
             continue
-        p = q(d, "log-step", "--repo", "app", "--tool", t, "--iteration", "1", "--gated-reported", "0",
-              "--files-changed", "0", "--tests-passed", "true", "--review", rv)
+        p = q(d, "log-step", "--repo", "app", "--tool", t, "--iteration", "1", "--reported", "0", "--gated-reported", "0",
+              "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
         if p.returncode != 0:
             BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
     return d

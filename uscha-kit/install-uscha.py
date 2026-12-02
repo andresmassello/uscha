@@ -1211,6 +1211,17 @@ def _existing_review_tiers(repo):
     return rt if isinstance(rt, dict) else None
 
 
+def _existing_method_guard(repo):
+    """The `method_guard` block the project's config already declares, kept as is: the owner's `ignore` list and mode are
+    theirs, so a re-run of `init` never replaces them (and stays byte-identical instead of reporting a conflict)."""
+    try:
+        with open(repo / "uscha.config.json", encoding="utf-8") as fh:
+            mg = json.load(fh).get("method_guard")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return mg if isinstance(mg, dict) else None
+
+
 def project_config_bytes(repo, language=None):
     """The project's uscha.config.json, GENERATED rather than copied (kit 2.0.0).
 
@@ -1242,6 +1253,10 @@ def project_config_bytes(repo, language=None):
         "id_granularity": _kit_value(kit_defaults, "id_granularity", "defaults."),
         # read by the uscha-devloop SKILL, never by the engine, so it has no fallback
         "max_iterations": _kit_value(kit_defaults, "max_iterations", "defaults."),
+        # ADR-070 (2.25.0): the explicit order the completion floor expects. The floor itself is the engine's whether this
+        # line is here or not; writing it makes the per-loop cycle name the same three tools (remove the line, or declare a
+        # risk_profile and remove it, to give a project a lighter loop -- the floor still applies at completion)
+        "qa_tools_order": kit_default_qa_order(),
     }
     repos = []
     repo_type = detect_repo_type(repo)
@@ -1267,6 +1282,10 @@ def project_config_bytes(repo, language=None):
               # full tool list. Declaring the block is what switches the review pace on.
               "review_tiers": _existing_review_tiers(repo) or
               {"default": "standard", "quick": ["docs/**", "**/*.md"], "deep": []},
+              # ADR-070 (2.25.0): `docs/**` is not watched by the method guard's signal 1 (the ADR-069 turn block);
+              # the completion floor's own code-commit definition ignores this list. The ignore is on screen through the
+              # 2.23 `config_notice`, and a re-run of `init` keeps whatever block the project holds now.
+              "method_guard": _existing_method_guard(repo) or {"ignore": ["docs/**"]},
               # ADR-068 (2.22.0): proposed, inactive until renamed to `security`
               "_security": SECURITY_PROPOSAL}
     if language:    # ADR-064: written only when a flag asked for it

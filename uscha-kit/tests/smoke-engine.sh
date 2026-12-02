@@ -64,6 +64,27 @@ if [ "${USCHA_INSTALLER_P0_D_ONLY:-0}" = "1" ]; then
   "$PY" - "$KIT/install-uscha.py" < "$KIT/tests/blocks/pre_1.py"
   exit $?
 fi
+# ONE per-run temp root (2.25.0, AC-TM-01..03). Every block, unit, helper and child process makes its temp dirs with
+# tempfile / mktemp, which read TMPDIR / TEMP / TMP: pointing the three at <system temp>/uscha-suite/<run-id>/ puts all of
+# them inside ONE directory, removed on EXIT, INT and TERM (and by the sweep of a killed run's root at the next start, in
+# _suite_tmp.py). Before this the suite left ~1,500 directories in %TEMP% per run. The snapshot of the system temp taken
+# here is what T217 (AC-TM-01) compares at the end. A block makes its temp dirs with tempfile / mktemp and nothing else.
+USCHA_SUITE_PARENT_TMP="$("$PY" -c 'import os,tempfile;print(os.path.realpath(tempfile.gettempdir()))')"
+export USCHA_SUITE_PARENT_TMP
+USCHA_SUITE_TMP="$("$PY" "$KIT/tests/_suite_tmp.py" start)" || { echo "FAIL: cannot create the suite temp root"; exit 1; }
+export USCHA_SUITE_TMP
+"$PY" "$KIT/tests/_suite_tmp.py" snapshot > "$USCHA_SUITE_TMP/.parent-before.json"
+TEMP="$USCHA_SUITE_TMP"; TMP="$USCHA_SUITE_TMP"
+if command -v cygpath >/dev/null 2>&1; then TMPDIR="$(cygpath -u "$USCHA_SUITE_TMP")"; else TMPDIR="$USCHA_SUITE_TMP"; fi
+export TEMP TMP TMPDIR
+uscha_suite_cleanup() {
+  [ -n "${USCHA_SUITE_TMP:-}" ] || return 0
+  cd / 2>/dev/null || :
+  "$PY" "$KIT/tests/_suite_tmp.py" stop "$USCHA_SUITE_TMP" || :
+}
+trap 'uscha_suite_cleanup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 SB="$(mktemp -d 2>/dev/null || echo "${TMP:-/tmp}/smoke-$$")"; mkdir -p "$SB/repo-a" "$SB/repo-b" "$SB/repo-c" "$SB/repo-d" "$SB/repo-e" "$SB/repo-f" "$SB/repo-g" "$SB/repo-h" "$SB/repo-i" "$SB/repo-j"
 cd "$SB"
 
@@ -86,9 +107,9 @@ wrun() {
 # block that logs a QA pass it means to count calls this instead of `run log-step`; the args are
 # log-step's own, and the four review-start needs are read out of them.
 rstep() {
-  local led="" repo="" tool="" it="" prev="" a rv
+  local led="" repo="" tool="" it="" prev="" a rv nrep=0 ngat=0 hrep=""
   for a in "$@"; do
-    case "$prev" in --ledger) led="$a";; --repo) repo="$a";; --tool) tool="$a";; --iteration) it="$a";; esac
+    case "$prev" in --ledger) led="$a";; --repo) repo="$a";; --tool) tool="$a";; --iteration) it="$a";; --reported) nrep="$a"; hrep=1;; --gated-reported) ngat="$a";; esac
     prev="$a"
   done
   if [ -n "$led" ]; then
@@ -98,7 +119,29 @@ rstep() {
     rv=$(run review-start --repo "$repo" --tool "$tool" --iteration "$it" --json 2>/dev/null \
          | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null)
   fi
-  if [ -n "$rv" ]; then run log-step "$@" --review "$rv"; else run log-step "$@"; fi
+  if [ -n "$rv" ]; then
+    # 2.25.0 (ADR-070): a pass counts at completion only with the report it produced, born after review-start
+    # (a file under .uscha/reviews/ beside the ledger; the name is unique per call, so none was there before)
+    local ldir="." rf
+    [ -n "$led" ] && ldir="$(dirname "$led")"
+    mkdir -p "$ldir/.uscha/reviews"
+    rf="$ldir/.uscha/reviews/$tool-$rv-$$-$RANDOM.md"
+    # the minimal real report (ADR-070 amendment of 2026-12-02): a header, a scope, one heading per finding, the counts line
+    {
+      # unique bytes per call: two ledgers can share one .uscha/reviews directory, and a byte-identical report is a copy
+      printf '# report %s %s (%s)\n\nScope: the fixture diff, read end to end, with the callers of every changed function and the tests that cover them. Every finding below names its file:line and a reproduction.\n\n' "$tool" "$rv" "$$-$RANDOM"
+      local i=1
+      while [ "$i" -le "$nrep" ]; do
+        printf '## FX-%02d -- MEDIUM -- fixture finding %d\nEvidence: file:line and the command that reproduces it.\n\n' "$i" "$i"
+        i=$((i+1))
+      done
+      printf 'reported: %s, gated (BLOCKER+CRITICAL+HIGH): %s\n' "$nrep" "$ngat"
+    } > "$rf"
+    # ADR-070 round 2: a step that omits --reported is never a real pass, so the helper states the count its report carries
+    local xrep=""
+    [ -z "$hrep" ] && xrep="--reported $nrep"
+    run log-step "$@" $xrep --review "$rv" --findings "$rf"
+  else run log-step "$@"; fi
 }
 # Coverage of the engine is OPT-IN (USCHA_COVERAGE=1). The engine is exercised through
 # ~370 subprocess calls, so measuring it means wrapping the ONE choke point they all pass
@@ -834,6 +877,9 @@ run summary 2>&1 | grep -q "Traceback" \
 run init --config uscha.config.json >/dev/null 2>&1
 
 echo "== T36 plateau/stop-signal: advisory sobre el historico (Know When to Stop) =="
+# 2.25.0 (ADR-070): a completion (the stop signal, the golden cap) also needs a green witnessed run -- repo-g carries one
+mkdir -p repo-g/reports
+printf '<testsuites><testsuite name="g" tests="1" failures="0" errors="0" skipped="0"/></testsuites>\n' > repo-g/reports/junit.xml
 # (a) stall: findings gateados SUBIENDO 3 ciclos COMPLETOS en repo-a -> re-planear.
 # Con qa_tools_order configurado solo cuentan ciclos con TODAS las tools logueadas.
 for i in 1 2 3; do
@@ -868,12 +914,13 @@ run readiness 2>/dev/null | grep -q "stall: repo-a" \
   && { FAIL=$((FAIL+1)); echo "  FAIL stall con serie bajando (5->3->1 es progreso)"; } \
   || { PASS=$((PASS+1)); echo "  ok   serie bajando (5->3->1) no dispara stall"; }
 # (c) stop-signal: repo unico convergido, cero facts bloqueantes -> candidato a PR
-printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "qa_tools_order": ["code-review","judgment-day","improve"], "qa_tools_external": ["judgment-day","improve"] },\n  "repos": [ {"name":"solo","path":"repo-c","type":"python"} ], "integration": {"enabled": false} }\n' > c-solo.json
+printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "qa_tools_order": ["code-review","judgment-day","improve"], "qa_tools_external": ["judgment-day","improve"] },\n  "repos": [ {"name":"solo","path":"repo-g","type":"python"} ], "integration": {"enabled": false} }\n' > c-solo.json
 run init --config c-solo.json --out L-solo.json >/dev/null 2>&1
 for t in code-review judgment-day improve; do
   rstep --ledger L-solo.json --repo solo --tool $t --iteration 1 \
     --gated-reported 0 --files-changed 0 --tests-passed true >/dev/null 2>&1
 done
+wrun L-solo.json solo >/dev/null 2>&1     # 2.25.0 (ADR-070): the stop signal is a completion: a witnessed green run too
 RDY=$(run readiness --ledger L-solo.json --json 2>/dev/null)
 echo "$RDY" | "$PY" -c "
 import json, sys
@@ -2803,11 +2850,12 @@ sys.exit(0 if ('golden_missing' not in d['by_repo']['solo']['facts']
 echo "== T87 (1.45.0): golden_required caps readiness to 49 when the approved golden is ABSENT =="
 # pesos aislados en static+convergence (=1.0) -> base agregada 100, para ver morder el cap
 t87() { # $1 = extra defaults ; $2 = 'golden' para loguear golden aprobado ; imprime score|source
-  printf '{ "defaults": { "acceptance_file": "t86-acc.md", "readiness_weights": {"acceptance":0,"adr":0,"coverage":0,"static_gate":50,"convergence":50}, "qa_tools_external": ["judgment-day","improve"] %s },\n  "repos": [ {"name":"solo","path":"repo-c","type":"python"} ], "integration": {"enabled": false} }\n' "$1" > t87.json
+  printf '{ "defaults": { "acceptance_file": "t86-acc.md", "readiness_weights": {"acceptance":0,"adr":0,"coverage":0,"static_gate":50,"convergence":50}, "qa_tools_external": ["judgment-day","improve"] %s },\n  "repos": [ {"name":"solo","path":"repo-g","type":"python"} ], "integration": {"enabled": false} }\n' "$1" > t87.json
   run init --config t87.json --out L-t87.json >/dev/null 2>&1
   for tl in code-review judgment-day improve; do rstep --repo solo --tool "$tl" --iteration 1 --tests-passed true --ledger L-t87.json >/dev/null 2>&1; done
   run ingest-gate --repo solo --tool code-review --iteration 1 --json-report /dev/null --ledger L-t87.json >/dev/null 2>&1
   run log-gate --repo solo --iteration 1 --kind simplicity --verdict pass --ledger L-t87.json >/dev/null 2>&1
+  wrun L-t87.json solo >/dev/null 2>&1     # 2.25.0 (ADR-070): the completion floor needs a witnessed green run too
   [ "${2:-}" = golden ] && run log-gate --repo solo --iteration 1 --kind golden-diff --verdict pass --ledger L-t87.json >/dev/null 2>&1
   run readiness --ledger L-t87.json --json 2>/dev/null | "$PY" -c "import json,sys;d=json.load(sys.stdin);print('%s|%s'%(d['score'], d.get('cap_source')))"
 }
@@ -4168,7 +4216,7 @@ if [ "${USCHA_P0_A_SKIP:-0}" != "1" ]; then
   P0_ROOT="${P0_ROOT:-${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}}"
   P0_KIT="$P0_ROOT/uscha-kit"
   P0_TMP="$(mktemp -d)"
-  trap 'rm -rf "$P0_TMP"' EXIT
+  trap 'rm -rf "$P0_TMP"; uscha_suite_cleanup' EXIT
   P0_PY="${PYTHON:-${PY:-python}}"
   cat > "$P0_TMP/dashboard-engine.py" < "$KIT/tests/blocks/t85_3.py"
   cat > "$P0_TMP/telemetry.jsonl" <<'JSON'
@@ -5144,6 +5192,23 @@ esac
 }
 pj_unit T211 pj_t211
 
+# T212 (2.25.0): the quality floor at completion (ADR-070). AC-QF-01..12. READY, the seal and pr-ready need a real pass of
+# code-review, judgment-day and improve over the final code (witnessed, with a --findings report born in the review window,
+# invalidated by a code commit by the floor's OWN definition), the exception is per tool and human-only, the tests verdict is
+# the last witnessed test-run on the final code, and the model's teeth (docs/quality-floor/models/) are replayed by AC-QF-01,
+# 02, 03, 05, 07 and 08 against the real engine. One literal res["AC-QF-nn"] assignment per criterion: the manifest's replays
+# name them. Every project is a throw-away repo under an isolated HOME; own sidecar (.quality-floor-cases.json).
+pj_t212() {
+echo "== T212 (2.25.0): the quality floor -- three real passes over the final code, a per-tool human exception, green tests on the final code =="
+T212=$(pyin "$KIT" < "$KIT/tests/blocks/t212_1.py"
+)
+case "$T212" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the quality floor: real passes, per-tool exceptions, tests from the witnessed run, the seal reads quality, advisories recomputed, distinct deferrals, init and the model teeth replayed (AC-QF-01..12): $T212";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T212";;
+esac
+}
+pj_unit T212 pj_t212
+
 # The suite's Python lives in tests/blocks/*.py, one file per block, read by the shell as `< file` (stdin, argv and
 # environment as the heredoc had them). AC-SM-30: tools/extract-heredocs.py --check finds no quoted Python heredoc
 # inline and no missing block file; on a temp suite it is red over an inline heredoc, extracts it to the documented
@@ -5159,10 +5224,144 @@ esac
 }
 pj_unit T210 pj_t210
 
+# T213 (2.25.0): site/docs/ is build output and is not committed (simplicity item 17). AC-FW-09, AC-FW-10. The deploy
+# (`PYTHON=python3 bash site/sync-docs.sh`) regenerates it from docs/ and runs the facts gate inside the build; the gated
+# list names only tracked files and the canonical docs twins. Own sidecar (.site-docs-cases.json). Reads git and the repo
+# root: None = UNMEASURED from an extracted kit.
+pj_t213() {
+echo "== T213 (2.25.0): site/docs is build output -- untracked and ignored, and the facts gate still covers the canonical docs =="
+T213=$(pyin "$KIT" < "$KIT/tests/blocks/t213_1.py"
+)
+case "$T213" in
+  OK*) PASS=$((PASS+1)); echo "  ok   site/docs is untracked, ignored and regenerated by the deploy; the gated list names only tracked files and the canonical docs (AC-FW-09, AC-FW-10): $T213";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T213";;
+esac
+}
+pj_unit T213 pj_t213
+
+# T214 (2.25.0): the ADR-069 PreToolUse guard, narrowed. AC-MG-21, AC-MG-22, AC-MG-23. A `$` or a backtick in a later argument of
+# another literal engine verb (`facts --check $(cat list)`, `test-run --repo $REPO`) passes; a built token counts only at
+# the verb position; every form 2.23.0 blocked stays blocked; the human-only verbs are the one constant HUMAN_ONLY_VERBS.
+# Own sidecar (.method-guard3-cases.json). T212 belongs to another change.
+pj_t214() {
+echo "== T214 (2.25.0): the method guard narrowed -- a dollar sign in a later argument passes, a built verb stays blocked, the human-only verbs are one constant =="
+T214=$(pyin "$KIT" < "$KIT/tests/blocks/t214_1.py"
+)
+case "$T214" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the method guard narrowed: legitimate engine commands with a dollar sign pass, every 2.23.0 block stays, one constant lists the human-only verbs (AC-MG-21, AC-MG-22, AC-MG-23): $T214";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T214";;
+esac
+}
+pj_unit T214 pj_t214
+
+# T215 (2.25.0): the quality floor and the release ritual (ADR-070 amendment of 2026-12-01). AC-QF-13..17. A pass is
+# compared by content; the ritual's version bump, the derived facts file and a claims-only rewrite are not code; the
+# comparison adds at most one batched read and only when a moved path could be exempt. Own sidecar
+# (.quality-floor2-cases.json); throw-away repos under an isolated HOME.
+pj_t215() {
+echo "== T215 (2.25.0): the floor survives the ritual's X -- content not commits, the bump and the claims are not code, one batched read =="
+T215=$(pyin "$KIT" < "$KIT/tests/blocks/t215_1.py"
+)
+case "$T215" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the floor survives the ritual: content not commits, the version bump, the derived facts and a claims-only rewrite are not code, any other edit drops the pass, at most one batched read, end to end through the release script (AC-QF-13..17): $T215";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T215";;
+esac
+}
+pj_unit T215 pj_t215
+
+# T216 (2.25.0): the per-run temp root's helper and the engine's robust removal. AC-TM-02, AC-TM-03. Own sidecar
+# (.suite-tmp-cases.json); every directory is made under the run root.
+pj_t216() {
+echo "== T216 (2.25.0): the suite temp root -- the sweep touches only stale run roots, a read-only tree is removed, the engine removes its temp dirs robustly =="
+T216=$(pyin "$KIT" < "$KIT/tests/blocks/t216_1.py"
+)
+case "$T216" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the suite temp root: sweep only stale run roots, read-only and nested trees removed, engine _rmtree_robust (AC-TM-02, AC-TM-03): $T216";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T216";;
+esac
+}
+pj_unit T216 pj_t216
+
+# T218 (2.25.0): the review fixes of the quality floor (ADR-070 amendment of 2026-12-02). AC-QF-18..26 and AC-MG-24. The floor
+# fails closed when git is unreachable and a stamp exists, the release exemption covers only the paths a recorded release
+# names (and only version-shaped values), a real pass has a minimal structure, the seal's cap check is bounded, the code
+# definition's carve-outs are narrow, the default readiness JSON carries the verdict, the engine's removals and the suite root
+# are hardened, git launches stay under their ceilings, and the guard reads the verb through a bare flag. Own sidecar
+# (.quality-floor3-cases.json); throw-away repos under an isolated HOME.
+pj_t218() {
+echo "== T218 (2.25.0): the floor reviewed -- fail closed without git, the exemption scoped to the recorded release, real passes with a structure, a bounded cap =="
+T218=$(pyin "$KIT" < "$KIT/tests/blocks/t218_1.py"
+)
+case "$T218" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the floor reviewed: git unreachable fails closed, the ritual exemption is recorded and shape-limited, CRLF, report structure, the bounded cap, narrow carve-outs, verdict in the default JSON, hardened removal, git-launch ceilings, the guard verb position (AC-QF-18..26, AC-MG-24): $T218";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T218";;
+esac
+}
+pj_unit T218 pj_t218
+
+# T219 (2.25.0): the second real passes over the quality floor (ADR-070 amendment of 2026-12-02, round 2). AC-QF-27..35. The
+# release record is bounded (document / manifest / facts shapes only) and bound to the bytes the release step wrote, readiness lists
+# it while it excuses a path, the config is code, an omitted --reported is not a pass, the footprint is anchored, the cap-only mode
+# is a hidden flag, the cap child's wait is configurable, and the ritual refuses on a failed reset. Own sidecar
+# (.quality-floor4-cases.json); throw-away repos under an isolated HOME.
+pj_t219() {
+echo "== T219 (2.25.0): the floor after the second passes -- a bounded, byte-bound release record, the config is code, anchored footprint, hidden cap flag =="
+T219=$(pyin "$KIT" < "$KIT/tests/blocks/t219_1.py"
+)
+case "$T219" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the floor after the second passes: bounded and byte-bound release record, visible excuse, config as code, omitted --reported, anchored footprint, hidden cap flag, configurable cap wait, release reset checked (AC-QF-27..35): $T219";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T219";;
+esac
+}
+pj_unit T219 pj_t219
+
+# T220 (2.25.0): the third real passes over the quality floor (ADR-070 amendment of 2026-12-02, round 3). AC-QF-36..48. The floor and
+# ADR-069's signal 1 read the index flags (assume-unchanged, skip-worktree) and the source files `.git/info/exclude` hides, an open
+# release excuse counts in the readiness verdict, a same-version re-record cannot re-bless, and the narrow carve-outs are narrower.
+# Own sidecar (.quality-floor5-cases.json); throw-away repos under an isolated HOME; own temp dirs, so it runs as a unit.
+pj_t220() {
+echo "== T220 (2.25.0): the floor after the third passes -- index flags and info/exclude read, the excuse in the verdict, no re-bless =="
+T220=$(pyin "$KIT" < "$KIT/tests/blocks/t220_1.py"
+)
+case "$T220" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the floor after the third passes: skip-worktree and assume-unchanged edits and info/exclude source are seen, one ls-files launch, the release excuse is in the verdict, a re-record cannot re-bless, exact tmp footprint, duplicate-key refusal, narrow .uscha carve-out, invalid cap timeout named, realpath once per caller (AC-QF-36..48): $T220";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T220";;
+esac
+}
+pj_unit T220 pj_t220
+
+# T221 (2.25.0): the fourth real passes over the quality floor (ADR-070 amendment of 2026-12-02, round 4). AC-QF-49..58. The floor and
+# ADR-069's signal 1 stop depending on what git is CONFIGURED to see: one hardened git entry point, the engine's own untracked listing
+# (only a COMMITTED .gitignore hides a file), nested repos looked into, one definition of code, hashes without filters, sparse-aware
+# stamps, and the small findings of round 4. Own sidecar (.quality-floor6-cases.json); throw-away repos under an isolated HOME; own
+# temp dirs, so it runs as a unit.
+pj_t221() {
+echo "== T221 (2.25.0): the floor after the fourth passes -- hardened git, the engine's own untracked listing, one definition of code =="
+T221=$(pyin "$KIT" < "$KIT/tests/blocks/t221_1.py"
+)
+case "$T221" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the floor after the fourth passes: config-hidden, locally ignored and nested-repo files are seen, only the committed .gitignore hides, one code predicate, hashes without filters, sparse checkout, redirects/replace refs/submodule ignore, git launches within budget, the small findings (AC-QF-49..58): $T221";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T221";;
+esac
+}
+pj_unit T221 pj_t221
+
 # Barrier: every post-teardown unit has counted before the acceptance emitter reads $FAIL
 # and before RESULT is printed (ADR-053).
 pj_collect
 pj_finish
+# pj_finish dropped the parallel INT/TERM handlers: put the plain ones back, so a signal after the barrier still cleans the root
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
+# root still exists (the EXIT trap removes it after RESULT).
+echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="
+T217=$("$PY" - "$KIT" < "$KIT/tests/blocks/t217_1.py")
+case "$T217" in
+  OK*) PASS=$((PASS+1)); echo "  ok   no uscha-*, pf4-* or tmp.* directory appeared in the system temp during the run (AC-TM-01): $T217";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T217";;
+esac
 
 # ---------------------------------------------------------------------------- #
 # ACCEPTANCE EMISSION (kit 1.44.0) — uscha applied to itself.

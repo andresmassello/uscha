@@ -4,6 +4,7 @@ kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar, read_ledger, run_q
+from _witness import floor_complete
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 IMPL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py")
 STOP = os.path.join(kit, "hooks", "stop-method-guard.py")
@@ -305,6 +306,7 @@ def case04():
     # once the repo is sealed the event is no longer shown
     commit(d)
     tests(d)
+    floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV, include_order=True)    # 2.25.0 (ADR-070): SEALED also means the floor
     sealed = q(d, "check-terminado").returncode == 0
     shown = "drift_ignored" in readiness(d).stdout
     ok &= sealed and not shown

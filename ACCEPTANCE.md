@@ -871,7 +871,7 @@ same widening caught a second live drift on the same screen (`52 engine subcomma
 - [x] AC-FW-01 - `--write` rewrites a stale claim to the derived fact and the `--check` it implies then passes; the rewrite is in the AUTHOR's notation (a spelled-out claim stays spelled out, keeping its leading capital) and the file's CRLF line endings survive byte for byte, because normalising them would turn a one-token fix into an unreviewable whole-file diff.
 - [x] AC-FW-02 - `--write` over a file with no recognised claim leaves it **byte-identical** and does not report it: the writer only touches lines it recognises, and "no claims" is not a reason to rewrite a file.
 - [x] AC-FW-03 - a spelled-out count is a claim: a fixture reading "seven skills" is RED against a derived nine, naming `skills.count` and the word it read; the same fixture with the right word is green. The pattern is anchored on the kit's own noun phrases (`<n> skills`, `<n> agent skills`, `<n> subcommands`) and nothing wider, because a WRITER that guessed at "two other skills" would corrupt the sentence it fixed.
-- [x] AC-FW-04 - there is **one** gated file list (`tools/facts-gated-files.txt`, read by the deploy, the suite and the release), the written set IS the checked set, every path it names exists, the three paper paths are in it, and every `# deployed` path has its canonical twin in the `# canonical` section. That last clause is the load-bearing one: `site/docs/*` is build output that `site/sync-docs.sh` deletes with `rm -rf site/docs` and regenerates from `docs/`, so a rewrite that lands only in the copy is undone by the next deploy. Asserted by importing `tools/release.py`'s own `facts_gated_sections` - a second copy of the list here would be the very thing this change removed.
+- [x] AC-FW-04 - there is **one** gated file list (`tools/facts-gated-files.txt`, read by the deploy, the suite and the release), the written set IS the checked set, every path it names exists, the paper's two canonical paths are in it, and every `# deployed` path under `site/docs/` (none since 2.25.0, AC-FW-09/10) would need its canonical twin in the `# canonical` section. That last clause is the load-bearing one: `site/docs/*` is build output that `site/sync-docs.sh` deletes with `rm -rf site/docs` and regenerates from `docs/`, so a rewrite that lands only in the copy is undone by the next deploy. Asserted by importing `tools/release.py`'s own `facts_gated_sections` - a second copy of the list here would be the very thing this change removed.
 - [x] AC-FW-05 - a gated file that is not valid UTF-8 is a **named skip**, never a traceback: `--write` names it, leaves its bytes untouched, still writes the rest of the list, and exits **2** so the release refuses (I3) instead of proceeding on a claim set it could not fully write. `--check` reads that same file with `errors="replace"` and still reports its claims, so nothing is hidden - but the writer must not read it that way, because writing a replaced byte back would destroy data to correct a version number.
 - [ ] AC-FW-06 - the Diamond Bench headline is a DERIVED fact (2.2.0). `facts` counts the verdict
   rows of `DIAMOND-BENCH.md` -- the report `bench` generates over the committed fixture, banner-marked
@@ -894,6 +894,14 @@ same widening caught a second live drift on the same screen (`52 engine subcomma
   bench report and the same stale page, derives NO `diamond` fact at all and exits **0** on the 9/12
   tile: it reads the claim as prose. That is precisely the nine releases of green this criterion exists
   to make impossible. Without git or the tagged copy it reports `None` = UNMEASURED, never a silent pass.
+- [ ] AC-FW-09 - `site/docs/` is build output and is NOT committed (2.25.0): `git ls-files site/docs` is empty, the
+  directory is git-ignored, and `site/sync-docs.sh` still deletes and regenerates it from `docs/` (the Cloudflare Pages
+  build command `PYTHON=python3 bash site/sync-docs.sh` runs it, facts gate included). Reads git and the repo root:
+  `None` = UNMEASURED from an extracted kit.
+- [ ] AC-FW-10 - the facts gate still covers the canonical docs after AC-FW-09: no path in `tools/facts-gated-files.txt`
+  sits under `site/docs/`, every gated path is tracked (a path that exists only as ignored build output passes on a dev
+  box and is absent in CI), every doc `sync-docs.sh` copies has its `docs/` twin in the `# canonical` section, and the
+  paper's two canonical sources are listed. Reads git and the repo root: `None` = UNMEASURED from an extracted kit.
 
 ## Narrated backlog, round 1 (1.98.0) - closes on green `AC-VC-nn` smoke assertions
 
@@ -2487,11 +2495,14 @@ with the gates a repo carries (10 / 28 / 46 on the two-repo fixture of T185, cou
 `subprocess.run`). The tree does not move while a read-only command runs. The cache is scoped to ONE
 command, opened only for `phase`, `readiness` (without `--record`), `dashboard` and `converged`.
 
-- [ ] AC-PF-09 - `phase` on the two-repo fixture launches at most 6 `git` processes on a clean tree and 9
-  on a dirty one (2.18.1: 10 and 13).
-- [ ] AC-PF-10 - `readiness --json` launches at most 9 clean and 12 dirty (2.18.1: 28 and 28).
-- [ ] AC-PF-11 - `dashboard --json` launches at most 9 clean and 12 dirty, and no more than one more than
-  `readiness` does (2.18.1: 46 and 48).
+- [ ] AC-PF-09 - `phase` on the two-repo fixture launches at most 9 `git` processes on a clean tree and 9
+  on a dirty one (2.18.1: 10 and 13; 7 clean before 2.25.0 round 3 added the index-flag read, AC-QF-40, 8 before round 4 added
+  the read of the committed `.gitignore` files, AC-QF-56; the dirty ceiling did not move).
+- [ ] AC-PF-10 - `readiness --json` launches at most 12 clean and 15 dirty (2.18.1: 28 and 28; 10 and 14 before 2.25.0 round 3, 11 and 15
+  before round 4: the clean ceiling moved by the one `git cat-file --batch` of the committed `.gitignore` files, AC-QF-56).
+- [ ] AC-PF-11 - `dashboard --json` launches at most 14 clean and 16 dirty, and no more than one more than
+  `readiness` does (2.18.1: 46 and 48; 12 and 15 before 2.25.0 round 3, 13 and 16 before round 4: the clean ceiling moved by the one
+  `git cat-file --batch` of the committed `.gitignore` files, AC-QF-56).
 - [ ] AC-PF-12 - `git status` is launched at most once per repo and the toplevel / HEAD `rev-parse` at
   most twice per repo, for `phase`, `readiness` and `dashboard`.
 - [ ] AC-PF-13 - `phase`, `readiness --json`, `dashboard --json` and `converged` print byte-identical
@@ -2822,7 +2833,9 @@ never timed (T192).
   `keep_none=False`) instead of a hand-rolled copy: kept and cloned while a read scope is open, a None answer
   asked again, nothing kept outside a scope, and nothing kept while `_NO_MEMO` is raised (the v2.20.1 stamps
   ignored it). The git processes and listings of `readiness`, `dashboard`, `phase`, `check-terminado` and
-  `pr-gate` over one fixture equal the v2.20.1 engine's. UNMEASURED (the comparison) without the tag in git.
+  `pr-gate` over one fixture equal the v2.20.1 engine's (a command may scan one directory more since 2.25.0 round 4: the engine
+  walks the untracked directories itself, one `os.scandir` per untracked directory the committed `.gitignore` does not prune; the
+  fixture has one). UNMEASURED (the comparison) without the tag in git.
 - [ ] AC-SM-11 - `_oracle_hash`, a one-line alias of `_sha256_file`, is defined and named nowhere in the
   engine, and `lang-compare` still refuses arms whose oracles differ and
   an arm with no oracle (exit 2, same messages).
@@ -3167,7 +3180,27 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
   when it is assembled with another built token; marker removal is read past an option argument (`env -C DIR -u
   CLAUDECODE`) and in PowerShell (`$env:CLAUDECODE=`, `Remove-Item Env:CLAUDECODE`); a lone `$VAR` in another engine verb
   passes; `config_changed.text` is never empty; the REFERENCE names the signal-1 quiet spots that stay limits (reads the repo
-  root: UNMEASURED from an extracted kit).
+  root: UNMEASURED from an extracted kit). Narrowed by AC-MG-21 (2.25.0): the built-verb reading applies at the verb position only.
+- [ ] AC-MG-21 - the PreToolUse guard does not refuse a legitimate engine command (2.25.0): a `$` or a backtick in a LATER
+  argument of another literal verb (`facts --check $(cat list)`, `facts --check $A $B`, `test-run --repo $REPO`,
+  `--cwd . facts ... $(...)`, the `uscha` word too) passes, in the function and through the real hook process. A built
+  token counts as `method-exit` intent only at the verb position (the first token after the engine word that is not an
+  option nor the value of a value-taking option -- `--ledger`, `--cwd`, `--repo`, `--config`; a bare flag such as `--json` does
+  not hide the verb, AC-MG-24), or when the literal verb is human-only.
+- [ ] AC-MG-22 - every form AC-MG-06, -16 and -20 blocked stays blocked after AC-MG-21 (a literal `method-exit --confirm`,
+  `--requested-by` other than `agent`, a reason holding a dollar sign, `$M`, `${M:-method}-exit`, `$(echo method-exit)`,
+  a built verb after `--cwd .`, two built tokens, marker removal, `bash -c '...'`), an agent's own `--requested-by agent`
+  request passes, and the human-only verbs are ONE constant (`HUMAN_ONLY_VERBS` in `guard-pr-gate.py`): a verb added to it
+  gets `--confirm` / `--requested-by` / assembled-flag refusal and nothing else changes.
+- [ ] AC-MG-23 - `floor-exception` (ADR-070) is a human-only verb in the PreToolUse guard (2.25.0): the constant names it,
+  `--confirm`, a `--requested-by` other than exactly `agent`, a reason holding a dollar sign, a built flag, marker removal and
+  `bash -c '...'` forms are refused in the function and through the real hook process, the refusal names the verb, and
+  an agent's own `--requested-by agent` request passes.
+- [ ] AC-MG-24 - the PreToolUse guard reads the verb position through a bare flag and refuses a built verb (2.25.0, review
+  fixes): `qa_ledger.py --json facts --check $(cat list)` and `--ledger L.json facts ...` pass; a built token at the verb
+  position of an engine segment (`$V`, `$V --reason x`, `--json $V`, `--ledger L.json $V`, `$(echo method-exit)`) is refused
+  even with no `--confirm` / `--requested-by`. Only an option that takes a value (`--ledger`, `--cwd`, `--repo`, `--config`)
+  consumes the next token.
 - [ ] AC-MG-17 - signal 1 does not use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
   `generated`, `testdata` and `coverage` counts, tracked or untracked and not ignored; a git-ignored directory, Markdown
   and a `method_guard.ignore` path still do not.
@@ -3175,3 +3208,252 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
   git-launch ceiling, the wall net, the observed end-to-end time) and no longer promise a fixed time; ADR-069 carries the
   dated amendment of 2026-12-01; the REFERENCE names `config_changed`, `mode_notice` and `integrity_missing` (reads the
   repo root: UNMEASURED from an extracted kit).
+
+## The quality floor (2.25.0) - closes on green `AC-QF-nn` smoke assertions (T212)
+
+ADR-070. Per loop nothing changes (`review_tiers`, `qa_tools_order` and the profile decide what runs per pass). At
+COMPLETION -- `readiness` READY, a `check-terminado` seal, `pr-gate` pr-ready -- the engine's floor applies: a real pass of
+`code-review`, `judgment-day` and `improve` over the final code, green tests on it, no active cap. Narrative spec:
+`docs/quality-floor/SPEC.md`; model: `docs/quality-floor/models/`. The floor raises the cost of a fake report, not its
+possibility: the hashed report a human can open is the check out of the agent's reach.
+
+- [ ] AC-QF-01 - no READY, no seal and no pr-ready without a real pass (witnessed, with a `--findings` report born in the
+  review window; ATTESTED, not proven, and the report check is SHAPE-ONLY -- AC-QF-21 names its minimal structure) of each of code-review, judgment-day and improve, and of any tool the project added to `qa_tools_order`,
+  over the final code; a commit that changes any tracked or new file except Markdown (the acceptance file only when it is Markdown), `docs/adr/`,
+  the ledger and the reports `test-run` wrote (with the narrow carve-outs of AC-QF-23) invalidates a pass -- `uscha.config.json`
+  counts as code (AC-QF-30) -- by the floor's own definition, which
+  `method_guard.ignore` does not change (an ignore of `**` leaves it whole); a profile-A project is held to the same floor
+  at completion, and `readiness` names the reason (`completion gate: judgment-day never ran on the final tree`).
+- [ ] AC-QF-02 - neither the config (a one-tool `qa_tools_order`, a `quick` tier) nor a flag (`--tools-per-cycle`) lowers
+  the floor; an exception to it (`floor-exception`) counts only when a human confirmed it from their own terminal (a request
+  by the agent counts for nothing, and the engine refuses to request or confirm in a human's name from an agent's shell) or
+  was requested by a human (in force at once); it covers ONE tool; a later code commit invalidates it like a pass; it shows
+  in `readiness`. The PreToolUse guard's own rule for the verb is not part of this criterion.
+- [ ] AC-QF-03 - a pass without `--findings`, with a report that was already in `.uscha/reviews/` unchanged when
+  `review-start` ran, that lives elsewhere, that is empty or that is byte-identical to another pass's does not count at
+  completion; a report born inside the window does, and its hash is stored on the step.
+- [ ] AC-QF-04 - `readiness` (text, and `--json --verbose`) shows each tool of the floor as MEASURED (an installed, hashed skill) or
+  ASSUMED (a harness command such as `/code-review`, or a declared-external tool).
+- [ ] AC-QF-05 - `log-step --tests-passed` refuses any value other than `true` or `false`; once a `test-run` is witnessed
+  the step records the run's verdict (a claim of green over a red run is recorded red) and the completion reads the last
+  witnessed run, never the claim.
+- [ ] AC-QF-06 - `tools_per_cycle` is the config frozen in the ledger (`defaults.tools_per_cycle`, else 3); the
+  `--tools-per-cycle` flag does not change it.
+- [ ] AC-QF-07 - `check-terminado` does not seal with failing tests in the snapshot or a red last test-run, with an active
+  readiness cap, or without the floor: SEALED means intact, fresh and green; READY and pr-ready likewise need the last
+  witnessed `test-run` green on the final code.
+- [ ] AC-QF-08 - at completion a declared corpus never run (`corpus-run`) and unconfirmed `origin: agent` items block
+  READY, the seal and pr-ready; a confirmed item does not.
+- [ ] AC-QF-09 - the verdict reads `READY · N advisories open`, never a bare READY over open advisories (a bare `READY`
+  when there are none); the operability line is measured on each `readiness`, not read from the note a past `operability`
+  run stored.
+- [ ] AC-QF-10 - deferred findings are counted distinct: passes that name `--deferred-ids` contribute a set, passes without
+  ids contribute only their largest count (a lower bound, said so in `by_tool.deferred_basis`), never a sum; ids that do not
+  match `--deferred` are refused.
+- [ ] AC-QF-11 - `uscha init` writes `method_guard.ignore: ["docs/**"]` (visible through the 2.23 `config_notice`) and the
+  explicit `qa_tools_order: ["code-review", "judgment-day", "improve"]`, and a second `init` is unchanged; the discovery
+  skill (per ADR) and the devloop skill (at start) ask the model question when the project declares `model_check.from_adr`.
+- [ ] AC-QF-12 - the model is green at its `ci` tier, its vacuity config breaks and every tooth names the AC-QF case that
+  replays it (`python tools/model-check.py check`: 0 findings); INV-QUALITY-01 is in `CONSTITUTION.md` as enforced; the
+  devloop SKILL says exactly what the engine does (the order is the config's, `init` proposes it, profile A passes the
+  floor at completion -- no engine default order is promised) (reads the repo root: UNMEASURED from an extracted kit).
+- [ ] AC-QF-13 - a pass is compared by content, not by commit (ADR-070 amendment of 2026-12-01): committing exactly the tree
+  the passes reviewed (uncommitted when they ran) keeps all three, an empty commit keeps them, one changed byte of code drops
+  them.
+- [ ] AC-QF-14 - the release ritual's bump does not drop a pass: in the paths a recorded release names (AC-QF-19), the
+  top-level `"version"` value of a JSON file, a one-line `VERSION` and a regenerated `SYSTEM-FACTS.json` (same top-level keys, with its `_derivation`) are not a code
+  change; a version bump with another key changed, a second line in `VERSION`, a facts file without its derivation, a JSON edit
+  beside the version, and code beside the bump each still drop the passes.
+- [ ] AC-QF-15 - a rewrite of the claim tokens `facts --write` writes does not drop a pass, for a committed page and for one
+  that was uncommitted (with other edits) when the passes ran; a prose edit beside the claim, or a new line carrying a claim,
+  drops them.
+- [ ] AC-QF-16 - the content comparison reads no file in Python and launches one `git cat-file --batch` at most per command,
+  and only when a moved path could be exempt by shape: nothing moved, or a plain code file moved, adds none (readiness: 5
+  git launches clean, 12 after the ritual, ceiling 12: it was 10 before round 3 added the one `git ls-files -v` of the index flags and 11
+  before round 4 added the one buffered `git cat-file --batch` of the committed `.gitignore` files, AC-QF-56; that read carries `--buffer`
+  and is not "the batch read of the old bytes" this criterion counts).
+- [ ] AC-QF-17 - end to end through `tools/release.py` on its fixture: three real passes recorded on the reviewed (uncommitted)
+  tree, then the ritual's X (bump, regenerated facts, the feature), the witnessed test-run and the record: the ritual seals
+  and `check-terminado` exits 0 with exactly those three passes in the ledger.
+
+- [ ] AC-QF-18 - the floor and the green-tests rule fail closed when git cannot be read (ADR-070 amendment of 2026-12-02): with
+  `GIT_DIR` pointing nowhere, or `.git` moved away, a pass whose floor stamp carries a commit reads `invalidated` and the tests
+  `older` ("git cannot be read now"), never `pass` / `green`; a project that never had git (no stamp carries a commit) keeps its
+  note-only pass; `readiness --ledger <abs>` from a directory that is not a git tree resolves the repo from the ledger's
+  directory (a code edit after the passes is seen).
+- [ ] AC-QF-19 - the release exemption covers exactly the paths a recorded release names and only version-shaped values: after
+  `release-bump` (what `tools/release.py` calls in step 2) the top-level `version` of a JSON file (and a marketplace manifest's
+  `plugins[].version`), a `VERSION` file of one line (`<semver>` or `<word> <semver>`, the same word on both sides), a regenerated
+  `SYSTEM-FACTS.json` and the claim tokens of a recorded claims file are not code; a `VERSION` payload, a non-semver version, a
+  lockfile dependency pin (listed or not), a toolkit install URL, a nested-directory `SYSTEM-FACTS.json`, a bump with no
+  recorded release, a recorded JSON with another key changed and code beside the bump each drop the passes; `release-bump`
+  refuses a path that leaves the project.
+- [ ] AC-QF-20 - CRLF line endings on the working bytes of a recorded path do not drop a pass (normalised on both sides of the
+  masked comparison); a CRLF-only edit of ordinary code does.
+- [ ] AC-QF-21 - a real pass is ATTESTED, not proven, and has a minimal structure: a report below 200 bytes, with no counts line
+  (`reported: N, gated (BLOCKER+CRITICAL+HIGH): M`), with a counts line that disagrees with the step's `--reported` /
+  `--gated-reported`, with N > 0 and fewer finding ids than N, or byte-identical to a file already in `.uscha/reviews/` when the
+  review began does not count; a well-formed report does. A step that omits `--reported` does not count either (AC-QF-31). The
+  check is SHAPE-ONLY, and the honest limit stays: a determined agent can still write one.
+- [ ] AC-QF-22 - the seal's readiness cap check (`_readiness_cap`) runs the child with a timeout and returns a named error for a
+  timeout, a launch failure, a crash and unparseable output; a cap that cannot be read makes the seal UNMEASURED (never SEALED);
+  `check-terminado` on a seal that already fails spawns no readiness child.
+- [ ] AC-QF-23 - the floor's code definition excludes only the `.uscha/` beside the ledger (anchored since round 2: AC-QF-32),
+  the one ledger and its lock/tmp/recovery files and `docs/adr/*.md`: `src/.uscha/x.py`, `QA-LEDGER.json.py` and `docs/adr/helper.py`
+  are code and drop a pass, `.uscha/reviews/notes.txt` and `docs/adr/ADR-001.md` do not; ADR-069's signal 1 reads the same function
+  (`_mg_is_code`).
+- [ ] AC-QF-24 - the default `readiness --json` (no `--verbose`) carries `verdict` whenever it differs from `status` (`READY . N advisories open` over an open
+  advisory) and nothing when it would only repeat it, so the shape the human-approved entry golden pins is unchanged (the golden is not touched);
+  `--verbose` always carries it.
+- [ ] AC-QF-25 - a failed removal of the security scan's temp directory is named on stderr; `_rmtree_robust` removes a tree under
+  a read-only directory (chmod of the parent) and never chmods through a symlink; the suite root is made by `mkdtemp` (an
+  unpredictable name, mode 0700) under a base directory that is a plain directory owned by this user, and a base owned by
+  another user is refused.
+- [ ] AC-QF-26 - git launches, counted as processes of the whole tree through `GIT_TRACE2_EVENT`, stay at or under their
+  ceilings: `readiness` 7, `pr-gate` 8, `check-terminado` 10 (measured 5, 6, 8 with three real passes before round 3, 6, 7, 9 after
+  the one `git ls-files -v` of the index flags, AC-QF-40, and 7, 8, 10 after round 4's one `git cat-file --batch` of the committed
+  `.gitignore` files, AC-QF-56; 9 before the cap child skipped the floor), and 6 for a `check-terminado` that
+  already fails (measured 4 before round 3, 5 after, 6 after round 4: the child is not spawned). Moved by exactly that launch, named in
+  CHANGELOG-2.25.0 and ADR-070 (round 4).
+
+## The quality floor after the second real passes (2.25.0) - closes on green `AC-QF-nn` smoke assertions (T219)
+
+ADR-070 amendment of 2026-12-02 (round 2). The second `code-review`, `judgment-day` and `improve` over the round-1 fixes found
+that the ritual record could excuse more than the ritual wrote, that the config still counted as a method artifact, and a few
+narrow holes. Own sidecar `.quality-floor4-cases.json`; throw-away repos under an isolated HOME.
+
+- [ ] AC-QF-27 - `release-bump` accepts only the shapes the mask is written for: a claims path is a document (`.md .html .htm .tex
+  .txt`), or a JSON manifest that is also a version path; a version path is a `VERSION` file or a JSON file; the facts path is
+  the derived `SYSTEM-FACTS.json` at the project root. A script, a workflow, a source file and a nested facts file are refused
+  (exit 2, nothing written) and, committed after three passes, drop them: a toolkit install URL (`install.sh`), a CI action pin, a
+  claim token in `a.py`, a nested facts file and a CRLF-only change of a script. The kit-version claim pattern needs a word
+  boundary: `xv1.0.0` -> `xv9.9.9` in a recorded page is not a version claim and drops the passes.
+- [ ] AC-QF-28 - a record is bound to the release step that took it: it carries the commit it was taken at (`head`) and the git blob
+  of each recorded path as the ritual left it (`blobs`), and a path is excused only while its content is still exactly those
+  bytes: a claim token or a version value edited AFTER the record drops the passes. One record per release (a second call for
+  the same version replaces the first and keeps its id), ids stay unique, and the list keeps the last 16.
+- [ ] AC-QF-29 - while a record excuses at least one path, `readiness` prints `--- release excuse: RB-n (release X, taken at <head>)
+  ... N path(s)` and `completion.excused` lists it; with no record, or a record that excuses nothing, neither appears.
+  `release-bump` also writes a `release_bump` event in the ledger.
+- [ ] AC-QF-30 - `uscha.config.json` counts as code for the floor and for ADR-069's signal 1 (one predicate): swapping the test command
+  after the passes drops them and the tests no longer read green; `acceptance_file` is excused only when it is Markdown (`a.py`
+  then an edit of `a.py` drops them); the ritual's own bump of the top-level `version` of the config, recorded, keeps them, and
+  hides nothing else in the same file. A `test-run` carries the floor's stamp (`floor_tree`), so a config that was untracked when the
+  run began (a fresh `init`) leaves the tests green and raises no signal-1 drift; a committed test-command swap after the run is
+  named by `drift --json` signal 1 (the same predicate, end to end).
+- [ ] AC-QF-31 - a `log-step` that omits `--reported` is recorded but never counts as a real pass at completion (its
+  `findings_problem` says so); an explicit `--reported 0 --gated-reported 0` does. AC-QF-01 and AC-QF-21, REFERENCE, SPEC and the
+  devloop SKILL state that the report check is shape-only (attested, not proven).
+- [ ] AC-QF-32 - the footprint carve-outs are anchored: with the ledger at `tools/QA-LEDGER.json`, `tools/QA-LEDGER.json.lock`, its
+  tmp and its recovery file (exact names), `tools/.uscha/reviews/<name>.md` (one level deep; narrowed in round 3, AC-QF-45) and
+  `tools/.uscha/profile.jsonl(.1)` are not code;
+  `QA-LEDGER.json.recovery-x.py`, `QA-LEDGER.json.lock.py`, a file named `QA-LEDGER.json` in any other directory, a `.uscha/` that is
+  not beside the ledger and anything under the ledger's `.uscha/` other than `reviews/*.md`, the profiler log and (round 3) the
+  scan's own `sec-tmp-<pid>-<8 random>/report.json` are code. The ledger's tmp is exactly `tempfile.mkstemp`'s 8 characters
+  of `[a-z0-9_]` (round 3, AC-QF-43).
+- [ ] AC-QF-33 - the seal's cap-only readiness is a hidden internal flag (`--cap-only`, not in `--help`), never an environment
+  variable: an exported `USCHA_READINESS_CAP_ONLY=1` leaves `readiness --json` whole; the cap child is launched with the flag and
+  without the variable and answers `(None, None)` on a clean project.
+- [ ] AC-QF-34 - the cap child's timeout is `defaults.readiness_cap_timeout_s` of the frozen config when it is a whole number of
+  seconds >= 1 (at most 3600), else 120; a timeout is still UNMEASURED (never SEALED) and its reason names the setting; the setting
+  is documented in REFERENCE and the SPEC.
+- [ ] AC-QF-35 - `tools/release.py` step 3 refuses when `git reset -- QA-LEDGER.json` fails or the ledger is still staged afterwards
+  (the record would ship in X); a clean reset proceeds.
+
+## The quality floor after the third real passes (2.25.0) - closes on green `AC-QF-nn` smoke assertions (T220)
+
+ADR-070 amendment of 2026-12-02 (round 3). The third `code-review`, `judgment-day` and `improve` over the round-2 fixes found one
+gating hole (git's index flags and excludes hide a change from `git status`) and a handful of narrow ones. Own sidecar
+`.quality-floor5-cases.json`; throw-away repos under an isolated HOME. The git-launch ceilings of AC-QF-26 do not move.
+
+- [ ] AC-QF-36 - the floor and ADR-069's signal 1 read the index flags: after the three passes, an `os.system` edit (or a deletion) of a
+  file marked `git update-index --skip-worktree` drops the passes and `drift --json` names it under signal 1 (`git status` and
+  `git diff` skip such a file).
+- [ ] AC-QF-37 - the same for `--assume-unchanged`: a test-command swap in an assume-unchanged `uscha.config.json` drops the passes, the
+  tests stop reading green and signal 1 blocks; a same-size edit with the old mtime restored in an assume-unchanged file is seen too
+  (the bytes are hashed from the file, never taken from the index's stat cache).
+- [ ] AC-QF-38 - (amended by round 4, AC-QF-49: since then EVERY untracked file the committed `.gitignore` does not hide counts, so local
+  junk named in `info/exclude` counts too, and the `info/exclude` file is no longer located) a SOURCE-like new file hidden only by
+  `.git/info/exclude` (the engine's `_src_relevant` set) drops the passes and raises
+  signal 1; local non-source junk named there (`local.env`, `*.swp`) and a path hidden by the repo's committed `.gitignore` do not; a
+  hidden source file that already existed when the run and the passes began does not move them and an edit of it afterwards does; the
+  file is found for a linked worktree through the common git dir. A gitignored `node_modules` / `.venv` is never walked into a stamp. A hidden non-source file, an
+  untracked `.gitignore` and the user-level excludes file while `info/exclude` holds no pattern are the documented residual.
+- [ ] AC-QF-39 - a flag alone is no change (two flagged, unchanged files keep the passes and raise no signal); passes taken over a flagged
+  edit hold, and a further edit of the flagged file drops them.
+- [ ] AC-QF-40 - git launches of the gates (the whole process tree, `GIT_TRACE2_EVENT`) stay at their ceilings (`readiness` 7, `pr-gate` 8,
+  `check-terminado` 10, 6 when it already fails, `drift` 17; measured 7, 8, 10, 6, 11 after round 4, 6, 7, 9, 5, 10 before it) with EXACTLY
+  ONE `git ls-files` per command (the flags and, since round 4, the untracked files in the same read, with or without an `info/exclude`
+  pattern). Before round 3: 5, 6, 8, 4, 9.
+- [ ] AC-QF-41 - a release excuse that is in force counts in the readiness verdict: `READY · 1 advisory open` in the text and the JSON
+  (default and `--verbose`), `advisories` carries a `release-excuse` entry, and `completion.excused` names exactly the recorded paths; a
+  record that excuses nothing is not counted.
+- [ ] AC-QF-42 - a re-record for the SAME version is refused (exit 2, nothing written) when a path's bytes now differ from the first
+  record's AND the last review of a tool or the last test-run (their floor stamp) saw it in other bytes: passes, record, edit
+  `version` to another semver, record again is refused and drops the passes (with or without a pass in between). A re-record of the
+  recorded bytes and one after a `test-run` and new passes over the current bytes are accepted; the first record of a release is
+  not a re-record. A byte-changing re-run of the ritual under standing passes is refused (named residual).
+- [ ] AC-QF-43 - the ledger's tmp footprint is exactly the 8 characters of `[a-z0-9_]` `tempfile.mkstemp` writes (25 real names are
+  non-code); `Evil1.tmp`, an upper-case or 20-character or 7- or 9-character name is code.
+- [ ] AC-QF-44 - the release mask refuses a JSON file with a duplicate key (a manifest and the facts file): the value parsing drops can no
+  longer change unseen, and a duplicate-key rewrite of a recorded manifest drops the passes.
+- [ ] AC-QF-45 - the `.uscha/` carve-out is `reviews/<name>.md` one level deep, the profiler log and the scan's own
+  `sec-tmp-<pid>-<8 random>/report.json`: `reviews/evil.py`, `reviews/r.txt`, `reviews/sub/x.py` and a mis-shaped `sec-tmp` path are
+  code, and with no `.uscha/.gitignore` the engine's own scan report and a later review stay non-code.
+- [ ] AC-QF-46 - an unusable `defaults.readiness_cap_timeout_s` (a string, a float, zero, a negative, a bool) and one clamped above 3600
+  are named in `completion.notes` and on a readiness line; a valid one is not reported.
+- [ ] AC-QF-47 - the ledger's path is resolved once per caller: the `realpath` calls of the floor and of the drift read are the same
+  for 20 and for 200 untracked files (they were 2 per candidate path).
+- [ ] AC-QF-48 - ADR-070, the SPEC, REFERENCE and CHANGELOG-2.25.0 state round 3 (the index flags and `info/exclude`), the release record's
+  residual (the engine cannot tell the ritual from an agent) and the deferred list.
+
+### Round 4 (the fourth real passes; ADR-070 amendment of 2026-12-02, owner decision A) - smoke T221
+
+The floor, the stamps and ADR-069's signal 1 stop depending on what git is configured to see: one hardened git entry point, the engine's own
+listing of untracked files (only a COMMITTED `.gitignore` hides one), one definition of code, hashes of the bytes on disk, sparse-aware stamps.
+
+- [ ] AC-QF-49 - a new source file hidden by a repo-local `core.excludesFile`, by the user-level ignore file, by an untracked
+  self-hiding `.gitignore` (`*`) written before the passes, or by a locally modified `.gitignore` drops the passes and raises signal 1;
+  the COMMITTED `.gitignore` still hides (a `node_modules`/`.venv` it prunes never enters a stamp and is never walked).
+- [ ] AC-QF-50 - an untracked nested git repository is looked into: its files are stamped one by one (never as a directory that reads
+  "deleted") and a new file inside it drops the passes.
+- [ ] AC-QF-51 - one definition of code for hidden and visible paths: `vendor/`, `build/`, `bin/`, `pytest.ini`, `setup.cfg`, `tox.ini`,
+  `data.json`, `x.pth` hidden by `info/exclude` drop the passes and are recorded in the stamp.
+- [ ] AC-QF-52 - a clean filter that prints the committed bytes does not hide an edit (hashes are `--no-filters`); committing exactly the
+  tested tree under `core.autocrlf=true` moves nothing; a stamp holding a hash this engine cannot reproduce fails closed.
+- [ ] AC-QF-53 - sparse checkout: out-of-cone skip-worktree paths are not deleted code, not in a stamp and no drift for signal 1; disabling
+  it and restoring the stamped cone keep the passes; narrowing it after a pass drops them (digest of absent paths, `skip_absent`; a partial
+  widening also drops them, fails closed, ADR-070 round 5).
+- [ ] AC-QF-54 - the git the engine runs does not trust what an agent can write: `GIT_DIR`/`GIT_WORK_TREE` redirected to a clean clone,
+  `core.worktree` pointing at one, a replace ref over the stamped commit and `submodule.<n>.ignore=all` over a moved gitlink each leave
+  the passes dropped; every launch carries `core.trustctime=true` and `core.checkStat=default` and `status` carries `--ignore-submodules=none`
+  (`GIT_TRACE2_EVENT`); on POSIX `trustctime=false` plus a restored mtime hides nothing.
+- [ ] AC-QF-55 - the small findings: a deeply nested JSON never raises and is never exempt (JD4R-06); `--findings` accepts only
+  `.uscha/reviews/<name>.md` at depth 1 (CR4-01); a record naming a version path whose version value changed since a pass to something
+  other than `--version` is refused (JD4R-05); a stamp of another repo is skipped by the re-bless check (CR4-03).
+- [ ] AC-QF-56 - git launches (whole tree) stay within the owner's budget of ONE more per read, with exactly one `git ls-files` per command
+  and at most one `cat-file` (clean tree, three passes; before = 5fdac22): `readiness` 6 -> 7, `pr-gate` 7 -> 8, `check-terminado` 9 -> 10,
+  already failing 5 -> 6, `drift` 10 -> 11, `dashboard` 7 -> 8; dirty `readiness` 10 -> 10, `info/exclude` active 7 -> 7, sparse 7 -> 8.
+- [ ] AC-QF-57 - the engine's committed-`.gitignore` matcher lists exactly what `git ls-files -o --exclude-standard` lists over 28 paths
+  and 14 rule shapes (anchoring, `**`, negation, classes, escapes, nested files, directories).
+- [ ] AC-QF-58 - ADR-070, the SPEC, REFERENCE and CHANGELOG-2.25.0 state round 4: the hardened invocation and what was left out, the
+  committed-`.gitignore` rule, `--no-filters`, `core.worktree`, replace refs, the residuals and the moved ceilings.
+
+## The suite's temp root (2.25.0) - closes on green `AC-TM-nn` smoke assertions (T216, T217)
+
+A field report: a Windows logon got slower daily because %TEMP% held ~49,000 top-level directories, almost all left behind
+by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<run-id>/`, exports it as `USCHA_SUITE_TMP` and as
+`TMPDIR` / `TEMP` / `TMP`, and removes it on EXIT, INT and TERM.
+
+- [ ] AC-TM-01 - a full suite run leaves nothing outside its root: no top-level `uscha-*`, `pf4-*` or `tmp.*` entry appears in
+  the system temp during the run (the system temp is listed once before and once after, by name prefix and creation time), and
+  the run root is not empty (the redirect reached the children). Measured by T217 at the end of the run; UNMEASURED outside
+  `smoke-engine.sh`. One process making `uscha-*` directories at the same moment is the one false positive, and the failure names the directory.
+- [ ] AC-TM-02 - the root's helper (`tests/_suite_tmp.py`): the start sweep lists ONE directory (`uscha-suite`) and removes only
+  children named exactly as a run id and older than 24 hours (a fresh root, a root 23 hours old, a foreign directory, a short
+  name, a file named like a stale root all stay); `start` creates the root under that directory; `stop` removes a root
+  holding a nested read-only file, retrying a locked one, and refuses any path that is not a run root of the suite; the
+  snapshot lists one directory by prefix.
+- [ ] AC-TM-03 - the engine removes the temp directories it makes (model-check's `uscha-tlc-*`, the security scan's report
+  folder, the coverage map's `uscha-gc-*`, the clean-room's `uscha-cleanroom-*`) with `_rmtree_robust`, which removes a tree
+  holding a read-only file and never raises; no function that makes a temp directory lacks it and no such directory is removed with `ignore_errors=True`.

@@ -287,7 +287,9 @@ def facts_gated_sections():
     real hole rather than a tidiness complaint: the release wrote the six `site/docs/` copies --
     build output that `sync-docs.sh` deletes with `rm -rf site/docs` and regenerates from
     `docs/` -- while their canonical twins were only ever checked. A rewrite that lands in the
-    copy and not in the source is undone by the next deploy."""
+    copy and not in the source is undone by the next deploy. Since 2.25.0 `site/docs/` is not
+    committed and not listed, so `facts --write` has nothing to write there and the deploy's own
+    gate (`sync-docs.sh`, run by the Cloudflare build) measures the canonical twins."""
     try:
         lines = read(GATED_LIST).splitlines()
     except OSError:
@@ -511,6 +513,23 @@ def step2(args, dry):
                      "`facts --write` (%d file(s) checked) -- these are the ones the writer "
                      "does not recognise. Edit them by hand and re-run." % len(files))
     say("    " + r.stdout.strip())
+    # ADR-070 (amendment of 2026-12-02): tell the engine WHICH paths this step wrote. The completion floor excuses a version
+    # value or a claim token only in a path a recorded release names -- never by file name alone -- so the passes taken before
+    # the bump survive it and nothing else is excused. The record lands in the ledger, which the X commit carries.
+    record = ["release-bump", "--version", target]
+    for rel in SURFACES:
+        record += ["--version-path", rel.replace(os.sep, "/")]
+    record += ["--facts-path", FACTS_OUT]
+    for rel in files:
+        record += ["--claims-path", rel]
+    if dry:
+        say("    would run: qa_ledger.py release-bump (%d version, 1 facts, %d claims paths)" % (len(SURFACES), len(files)))
+    else:
+        rb = engine(*record)
+        if rb.returncode != 0:
+            refuse("engine failure", "release-bump exited %d (the floor would read the bump as code):\n%s"
+                   % (rb.returncode, rb.stdout.strip()))
+        say("    " + rb.stdout.strip())
     return {}
 
 
@@ -543,7 +562,14 @@ def step3(args, dry):
         refuse("usage", "--message-file %s does not exist" % msg_path)
     if git("add", "-A").returncode != 0:
         refuse("git failure", "git add -A failed")
+    # step 2's `release-bump` record sits in the ledger: the ledger is EVIDENCE and lands in X+1 (step 5), never in X. The reset
+    # is CHECKED, and so is its result: a failed reset (an index lock, a read-only index) would ship the record in X.
+    rs = git("reset", "-q", "--", "QA-LEDGER.json")
     staged = staged_paths()
+    if rs.returncode != 0 or "QA-LEDGER.json" in staged:
+        refuse("I5", "QA-LEDGER.json could not be kept out of X (git reset exited %d%s): the ledger is evidence and lands in X+1, "
+                     "never in the code commit -- fix the index and re-run from step 3."
+               % (rs.returncode, ": " + git_msg(rs) if git_msg(rs) else ""))
     if not staged:
         refuse("usage", "nothing to commit as X: the working tree is clean and step 2 changed "
                         "no file, so there is no release here.")

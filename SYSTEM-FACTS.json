@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 74,
+    "count": 76,
     "list": [
       "bench",
       "bench-curate",
@@ -58,6 +58,7 @@
       "fastpath-eval",
       "fidelity",
       "flag-blocker",
+      "floor-exception",
       "gate-check",
       "golden-coverage",
       "golden-diff",
@@ -84,6 +85,7 @@
       "readiness",
       "rebuild",
       "regression-check",
+      "release-bump",
       "resolve-escalation",
       "review-start",
       "review-tier",
@@ -106,5 +108,5 @@
       "waste-check"
     ]
   },
-  "version": "2.24.0"
+  "version": "2.25.0"
 }

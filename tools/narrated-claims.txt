@@ -56,14 +56,8 @@ docs/uscha-claude-code-doc-EN.html :: outer loop · the design <span class="call
 docs/uscha-claude-code-doc-EN.html :: outer loop · the security tax <span class="callout-status prop">proposal</span>
 docs/uscha-claude-code-doc.html :: outer loop · el diseño <span class="callout-status prop">propuesta</span>
 docs/uscha-claude-code-doc.html :: outer loop · el security tax <span class="callout-status prop">propuesta</span>
-# ... and their build-output copies, so a stale deploy cannot republish the retired badge. Same
-# hole `tools/facts-gated-files.txt` closed in 1.97.0: a fix that lands only in the canonical
-# twin is invisible until the next `site/sync-docs.sh`, and one that lands only in the copy is
-# deleted by it.
-site/docs/uscha-claude-code-doc-EN.html :: outer loop · the design <span class="callout-status prop">proposal</span>
-site/docs/uscha-claude-code-doc-EN.html :: outer loop · the security tax <span class="callout-status prop">proposal</span>
-site/docs/uscha-claude-code-doc.html :: outer loop · el diseño <span class="callout-status prop">propuesta</span>
-site/docs/uscha-claude-code-doc.html :: outer loop · el security tax <span class="callout-status prop">propuesta</span>
+# (Until 2.25.0 the build-output copies under `site/docs/` were listed too; they are no longer
+# committed -- the deploy regenerates them from the canonical twins above.)
 
 # ... and the atlas SVG caption inside the same decks, which said `(proposal)` in a diagram while
 # the slide beside it said `deferred`. Found by a fresh review of the badge fix: a label lives in
@@ -74,8 +68,6 @@ site/docs/uscha-claude-code-doc.html :: outer loop · el security tax <span clas
 # re-render.
 docs/uscha-claude-code-doc-EN.html :: outer loop · heartbeat (proposal)
 docs/uscha-claude-code-doc.html :: loop externo · latido (propuesta)
-site/docs/uscha-claude-code-doc-EN.html :: outer loop · heartbeat (proposal)
-site/docs/uscha-claude-code-doc.html :: loop externo · latido (propuesta)
 docs/diagram-sources/atlas-map.html :: outer loop · heartbeat (proposal)
 formats/uscha-F-atlas.html :: outer loop · heartbeat (proposal)
 # and a sixth: the field manual's §11 clause wore the same `proposal` status chip. Six copies of

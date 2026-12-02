@@ -91,7 +91,7 @@ def emit(stash):
     return 0
 
 
-def witness(ql, cwd, ledger_path, repo, env=None):
+def witness(ql, cwd, ledger_path, repo, env=None, floor=True):
     """In-process form for the suite's Python blocks: `prepare` from `cwd` (the directory the
     block runs the engine from), then the engine's own `test-run`. Returns the CompletedProcess."""
     import subprocess
@@ -101,9 +101,25 @@ def witness(ql, cwd, ledger_path, repo, env=None):
         prepare(ql, ledger_path, repo)
     finally:
         os.chdir(here)
-    return subprocess.run([sys.executable, ql, "test-run", "--ledger", ledger_path,
-                           "--repo", repo], cwd=cwd, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", env=env)
+    out = subprocess.run([sys.executable, ql, "test-run", "--ledger", ledger_path,
+                          "--repo", repo], cwd=cwd, capture_output=True, text=True,
+                         encoding="utf-8", errors="replace", env=env)
+    if floor and out.returncode == 0:
+        # 2.25.0 (ADR-070): READY, the seal and pr-ready ask for the completion floor too; a fixture that stands for a
+        # finished project has it. A block that measures the floor itself passes floor=False.
+        floor_complete(ql, cwd, ledger_path, repo, env)
+    return out
+
+
+def ready_repo(ql, cwd, ledger_path, repo, path, env=None):
+    """2.25.0 (ADR-070): make a repo of a hand-built fixture COMPLETE for the gates that ask for it -- a green witnessed
+    test-run (a one-case JUnit the helper places, then `witness` turns into the output of a declared command) and the
+    completion floor. For the control halves of the cap pairs, which need a score a 65 cap can be told apart from."""
+    rep = os.path.join(cwd, path, "reports")
+    os.makedirs(rep, exist_ok=True)
+    with open(os.path.join(rep, "junit.xml"), "w", encoding="utf-8") as fh:
+        fh.write('<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="c" name="t"/></testsuite>')
+    return witness(ql, cwd, ledger_path, repo, env)
 
 
 def rstep_argv(ql, cwd, argv, env=None):
@@ -114,9 +130,12 @@ def rstep_argv(ql, cwd, argv, env=None):
     import json
     import subprocess
     want = {"--ledger": None, "--repo": None, "--tool": None, "--iteration": None}
+    counts = {"--reported": 0, "--gated-reported": 0}
     for i, a in enumerate(argv[:-1]):
         if a in want:
             want[a] = argv[i + 1]
+        if a in counts:
+            counts[a] = int(argv[i + 1])
     start = [sys.executable, ql, "review-start", "--json"]
     for k, v in want.items():
         if v is not None:
@@ -127,7 +146,68 @@ def rstep_argv(ql, cwd, argv, env=None):
         rv = json.loads(r.stdout)["id"]
     except (ValueError, KeyError, TypeError):
         return list(argv)
-    return list(argv) + ["--review", rv]
+    out = list(argv) + ["--review", rv]
+    # 2.25.0 (ADR-070): a pass counts at completion only with the report it produced, born after review-start. The
+    # helper writes that report (under .uscha/reviews/ beside the ledger) so a fixture's witnessed step is a REAL pass.
+    led = want["--ledger"] or "QA-LEDGER.json"
+    rdir = os.path.join(os.path.dirname(os.path.abspath(os.path.join(cwd, led))), ".uscha", "reviews")
+    try:
+        os.makedirs(rdir, exist_ok=True)
+        rep = os.path.join(rdir, "%s-%s-%s.md" % (want["--tool"] or "tool", rv, hashlib.sha1(
+            ("%s|%s" % (os.path.abspath(rdir), rv)).encode("utf-8")).hexdigest()[:8]))
+        with open(rep, "w", encoding="utf-8") as fh:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from _harness import findings_body
+            fh.write(findings_body(want["--tool"], rv, counts["--reported"], counts["--gated-reported"]))
+        out += ["--findings", rep]
+        if "--reported" not in argv:       # ADR-070 round 2: a step that omits --reported is never a real pass
+            out += ["--reported", str(counts["--reported"])]
+    except OSError:
+        pass
+    return out
+
+
+FLOOR_TOOLS = ("code-review", "judgment-day", "improve")
+
+
+def floor_complete(ql, cwd, ledger_path, repo, env, tools=FLOOR_TOOLS, include_order=False):
+    """2.25.0 (ADR-070): give the repo a REAL pass of every tool of the completion floor (and of any tool in its frozen
+    qa_tools_order) over the tree now: the two tools that are not harness built-ins resolve as global skills under the
+    isolated HOME (nothing is written into the project tree), each pass is witnessed and carries its born report."""
+    import json
+    import subprocess
+    home = tempfile.mkdtemp(prefix="uscha-floor-home-")       # never the machine's own skills directory
+    env = dict(env if env is not None else os.environ, HOME=home, USERPROFILE=home)
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    led = os.path.abspath(os.path.join(cwd, ledger_path))
+    with open(led, encoding="utf-8") as fh:
+        data = json.load(fh)
+    order = ((data.get("config") or {}).get("defaults") or {}).get("qa_tools_order") or []
+    # a tool the fixture itself runs per loop (qa_tools_order) keeps the passes the fixture logged -- the scenario under test
+    # is about THEM; `include_order` gives such a tool a clean real pass too
+    def has_real(t):
+        return any(x.get("tool") == t and x.get("findings") for x in data["repos"][repo]["iterations"])
+    # a tool the loop runs (qa_tools_order) gets a pass only when the fixture never gave it a real one
+    names = [t for t in tools if include_order or t not in order or not has_real(t)]
+    if include_order:
+        names += [t for t in order if isinstance(t, str) and t not in names]
+    for t in names:
+        if t in ("judgment-day", "improve") and home:
+            d = os.path.join(home, ".claude", "skills", t)
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("# %s (suite stand-in)\n" % t)
+        with open(led, encoding="utf-8") as fh:
+            data = json.load(fh)
+        its = [s for s in data["repos"][repo]["iterations"]
+               if s.get("tool") == t and s.get("category", "agent") == "agent"]
+        it = max([s.get("iteration") or 0 for s in its] + [0]) + 1
+        argv = rstep_argv(ql, cwd, ["log-step", "--ledger", ledger_path, "--repo", repo, "--tool", t,
+                                    "--iteration", str(it), "--reported", "0", "--gated-reported", "0",
+                                    "--tests-passed", "true"], env=env)
+        subprocess.run([sys.executable, ql] + argv, cwd=cwd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env)
+    shutil.rmtree(home, ignore_errors=True)
 
 
 if __name__ == "__main__":

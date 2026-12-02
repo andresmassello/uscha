@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="737" failures="0" errors="0" skipped="0" timestamp="2026-12-01T13:37:29.094312Z">
+<testsuite name="uscha-acceptance" tests="804" failures="0" errors="0" skipped="1" timestamp="2026-12-02T16:41:31.904807Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1470,8 +1470,143 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-20_method-guard-review">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-01_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-02_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-03_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-04_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-05_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-06_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-07_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-08_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-09_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-10_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-11_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-12_quality-floor">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-13_quality-floor-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-14_quality-floor-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-15_quality-floor-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-16_quality-floor-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-17_quality-floor-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-18_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-19_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-20_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-21_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-22_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-23_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-24_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-25_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-26_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-24_quality-floor-reviewed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-27_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-28_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-29_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-30_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-31_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-32_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-33_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-34_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-35_quality-floor-round2">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-36_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-37_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-38_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-39_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-40_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-41_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-42_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-43_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-44_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-45_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-46_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-47_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-48_quality-floor-round3">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-49_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-50_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-51_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-52_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-53_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-54_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-55_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-56_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-57_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-58_quality-floor-round4">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TM-02_suite-temp-root">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TM-03_suite-temp-root">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TM-01_suite-temp-leak">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-SM-30_suite-python-in-blocks">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-FW-10_site-docs-not-committed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-21_method-guard-narrowed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-22_method-guard-narrowed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
+    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
 </testsuite>
