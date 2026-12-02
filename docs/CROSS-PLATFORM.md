@@ -1,6 +1,6 @@
 # Cross-platform support — audit (measured)
 
-Status: **done for Linux and Windows — measured, not narrated. macOS was measured up to 2.25.0
+Status: **done for Linux and Windows — measured, not narrated. macOS was measured up to 2.25.0 (red there)
 and is unsupported since 2.25.1 (ADR-071, the owner's decision).** Linux and Windows each run
 the full smoke suite on the CI matrix: **two cells on a branch push or PR, all four on a tag or a
 manual dispatch** (the table under *The measurement* says which cells and why). Until 2.25.0 the
@@ -124,7 +124,7 @@ a real macOS runner rather than reasoning about macOS.
 |---|---|---|
 | Windows | CI matrix (py3.8 + py3.13) + native local runs | **measured, 393/393** |
 | Linux | CI matrix (py3.8 + py3.13) + real Ubuntu 22.04 via WSL (Python 3.10, Node 24) | **measured, 393/393** |
-| macOS | CI matrix (py3.8 + py3.13) on real `macos-latest` runners, up to 2.25.0 (that tag was red on both) | **measured, 393/393 at the time; unsupported since 2.25.1 (ADR-071), no longer measured** |
+| macOS | CI matrix (py3.8 + py3.13) on real `macos-latest` runners, up to 2.25.0 | **measured, 393/393 at the time; green up to 2.24.0, red at 2.25.0; unsupported since 2.25.1 (ADR-071), no longer measured** |
 
 **Local verification still works and is still worth running** — it is faster than a push and it
 caught real defects while CI was down: `bash uscha-kit/tests/smoke-engine.sh` natively, and
