@@ -93,13 +93,13 @@ jobs:
       # narration). When such a run exists it is cited as the receipt and the suite is not
       # repeated here (~30 min saved per release, decided 2026-08-18).
       #
-      # Since 1.97.0 a branch push runs THREE cells and a tag runs SIX (smoke.yml), so "a smoke
-      # run for this SHA" is no longer one thing: the same commit carries the 3-cell run from
-      # the push to main AND the 6-cell run from the tag. This step selects the TAG's run by
+      # Since 1.97.0 a branch push runs TWO cells and a tag runs FOUR (smoke.yml; THREE and SIX until 2.24.0), so "a smoke
+      # run for this SHA" is no longer one thing: the same commit carries the 2-cell run from
+      # the push to main AND the 4-cell run from the tag. This step selects the TAG's run by
       # `head_branch` -- for a tag-triggered or tag-dispatched run GitHub records the tag name
       # there, and the push-to-main run records "main". Selecting the newest run instead would
       # publish on whichever registered last, which is a race, and the race it loses is the one
-      # where three cells stand in for six. No tag run, no publish-by-reuse.
+      # where two cells stand in for four. No tag run, no publish-by-reuse.
       #
       # Three outcomes, and only three (audit 1.94.1 -- the single-sample version of this
       # step read "still running" as "no run" and silently downgraded to the one-cell
@@ -111,7 +111,7 @@ jobs:
       #                    the suite here cannot make them green, it can only find a
       #                    friendlier cell.
       #   no run at all -> the fallback suite runs here, exactly as it always did. It is
-      #                    ONE cell (ubuntu-latest, py3.13), weaker than the 6-cell matrix,
+      #                    ONE cell (ubuntu-latest, py3.13), weaker than the 4-cell matrix,
       #                    and the receipt below says so rather than implying parity.
       #
       # Two honest limits, stated rather than papered over:
@@ -122,9 +122,9 @@ jobs:
       #     same five-minute grace tools/release.py already gives a run to REGISTER. Two was
       #     enough when the run predated the tag; now the run is triggered by this very push,
       #     and a busy queue takes minutes to list it. When the grace runs out, the runs that DO
-      #     exist for the SHA are listed by branch before the downgrade: "three cells stood in
-      #     for six" must be a line in the log, never something a reader has to infer.
-      #   * A fully queued 6-cell matrix can outlast the 40-minute window. That is ACCEPTED:
+      #     exist for the SHA are listed by branch before the downgrade: "two cells stood in
+      #     for four" must be a line in the log, never something a reader has to infer.
+      #   * A fully queued 4-cell matrix can outlast the 40-minute window. That is ACCEPTED:
       #     the job fails closed with the reason named, and the tag can be re-pushed or this
       #     workflow re-run once the matrix finishes. Waiting forever is not a safer default.
       - name: The smoke run for THIS SHA must be green (poll, then fail closed)
@@ -156,7 +156,7 @@ jobs:
                 OTHERS="$(gh api "${API}" --jq '[.workflow_runs[] | select(.name=="smoke") | .head_branch] | unique | join(", ")' 2>/dev/null || true)"
                 if [ -n "${OTHERS}" ]; then
                   echo "smoke run(s) for ${GITHUB_SHA} exist on ${OTHERS} but none for tag ${TAG}; falling back to the one-cell suite."
-                  echo "a branch push runs THREE cells, so those runs are NOT the grid this publish needs (smoke.yml)."
+                  echo "a branch push runs TWO cells, so those runs are NOT the grid this publish needs (smoke.yml)."
                 else
                   echo "no smoke run of any kind is recorded for ${GITHUB_SHA}."
                 fi
@@ -220,20 +220,20 @@ jobs:
           rm -rf .tlc
 
       # The receipt names WHICH run it leaned on. It used to assert "6/6 cells", which was true
-      # only because every run was six; now that a branch push runs three, the honest receipt is
-      # the ref the run was triggered on -- a tag run IS the six-cell grid by smoke.yml's rule.
+      # only because every run was six; now that a branch push runs two, the honest receipt is
+      # the ref the run was triggered on -- a tag run IS the four-cell grid by smoke.yml's rule.
       - name: Receipt of the measurement this publish relies on
         if: steps.prior.outputs.reuse == 'true'
         run: |
           echo "publishing on the strength of ${{ steps.prior.outputs.url }}"
           echo "same SHA (${{ github.sha }}), smoke triggered on the TAG ${{ github.ref_name }} (event ${{ steps.prior.outputs.event }})"
-          echo "a tag run is the full grid: ubuntu/macos/windows x python 3.8/3.13 (smoke.yml)"
+          echo "a tag run is the full grid: ubuntu and windows x python 3.8/3.13 (smoke.yml)"
 
       - name: Receipt of the FALLBACK measurement (weaker than the matrix, said out loud)
         if: steps.prior.outputs.reuse != 'true'
         run: |
           echo "publishing on the strength of the fallback suite run in this job for ${GITHUB_SHA}"
-          echo "measured here: ubuntu-latest + python 3.13, ONE cell -- NOT the 6-cell matrix (no macOS, no Windows, no py3.8)"
+          echo "measured here: ubuntu-latest + python 3.13, ONE cell -- NOT the 4-cell matrix (no Windows, no py3.8)"
 
       # What actually leaves the machine. The suite's packaging tests assert the tarball's
       # shape; this prints its real contents so the run log is the receipt of what shipped.

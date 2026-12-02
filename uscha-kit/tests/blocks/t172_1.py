@@ -229,19 +229,21 @@ def grid(text, name):
 
 def workflow_problems(text):
     out = []
-    six, three = grid(text, "SIX"), grid(text, "THREE")
-    if six is None or three is None:
-        return ["the SIX or THREE grid is missing or is not valid JSON"]
-    inc6, inc3 = six.get("include", []), three.get("include", [])
-    if len(inc6) != 6:
-        out.append("the full grid has %d cells, not 6" % len(inc6))
+    full, reduced = grid(text, "GRID_FULL"), grid(text, "GRID_REDUCED")
+    if full is None or reduced is None:
+        return ["the GRID_FULL or GRID_REDUCED grid is missing or is not valid JSON"]
+    inc6, inc3 = full.get("include", []), reduced.get("include", [])
+    if len(inc6) != 4:
+        out.append("the full grid has %d cells, not 4" % len(inc6))
+    if any("macos" in str(e.get("os")) for e in inc6 + inc3):
+        out.append("a macOS cell is back in a grid (unsupported since 2.25.1, ADR-071)")
     pinned = [e for e in inc6 if "jobs" in e]
     # ubuntu-22.04, not -latest (2.10.1): ubuntu-latest became 26.04, which has no Python 3.8
     # build, and the cell died in setup-python before the suite ran
     if pinned != [{"os": "ubuntu-22.04", "python": "3.8", "jobs": "1"}]:
         out.append("the serial cell is not exactly ubuntu-22.04/py3.8 with jobs 1: %r" % (pinned,))
     if [(e.get("os"), e.get("python")) for e in inc3] != [
-            ("ubuntu-latest", "3.13"), ("macos-latest", "3.13"), ("windows-latest", "3.8")]:
+            ("ubuntu-latest", "3.13"), ("windows-latest", "3.8")]:
         out.append("the reduced grid changed shape")
     if any(set(e) != {"os", "python"} for e in inc3):
         out.append("the reduced grid carries a jobs field")
@@ -406,9 +408,9 @@ def measure():
         else:
             muts = {"unpinned": text.replace("," + pinned_cell, ""),
                     "second cell pinned": text.replace(
-                        DQ + "os" + DQ + ":" + DQ + "macos-latest" + DQ + "," + DQ + "python" + DQ
+                        DQ + "os" + DQ + ":" + DQ + "windows-latest" + DQ + "," + DQ + "python" + DQ
                         + ":" + DQ + "3.13" + DQ,
-                        DQ + "os" + DQ + ":" + DQ + "macos-latest" + DQ + "," + DQ + "python" + DQ
+                        DQ + "os" + DQ + ":" + DQ + "windows-latest" + DQ + "," + DQ + "python" + DQ
                         + ":" + DQ + "3.13" + DQ + "," + pinned_cell, 1)}
             for label, mut in muts.items():
                 if mut == text or not workflow_problems(mut):

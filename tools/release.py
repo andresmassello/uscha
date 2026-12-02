@@ -31,9 +31,9 @@ Six steps. Every refusal names the invariant it protects and exits non-zero:
     I6  X+1 carries evidence only: no source-relevant path in its staged set
     I7  check-terminado prints SEALED at X+1
     I8  the tag is created only on X+1, right after the push; publish.yml waits for the tag's
-        own six-cell smoke run and refuses on red, so a red tag is a wait, never a publish
-        (a branch push runs THREE smoke cells, ubuntu/3.13, macos/3.13 and windows/3.8 -- one per
-        platform-only trap plus the interpreter floor -- and a tag runs the SIX; publish.yml
+        own four-cell smoke run and refuses on red, so a red tag is a wait, never a publish
+        (a branch push runs TWO smoke cells, ubuntu/3.13 and windows/3.8 -- the reference cell and
+        the path trap plus the interpreter floor -- and a tag runs the FOUR; publish.yml
         selects the tag's run by `head_branch`, the tag name, never "the newest run for this
         SHA". --wait-ci also polls the branch push's run before tagging: opt-in, off by default)
     The push is `git push origin HEAD:main`, never a checkout: the release runs in a worktree
@@ -53,7 +53,7 @@ The human writes, the human approves; the script enforces the order.
 Repo-level and NEVER shipped: `package.json` `files` carries `bin/`, `uscha-kit/`, `README.md` and
 `LICENSE`, not `tools/`. A bug here can cost a release; it cannot reach an installed kit.
 
-Stdlib only, Python 3.8+, Windows/Linux/macOS.
+Stdlib only, Python 3.8+, Windows/Linux (macOS is unsupported since 2.25.1).
 """
 
 import argparse
@@ -791,7 +791,7 @@ def step6(args, dry, state):
         say("    would verify: check-terminado prints SEALED at X+1")
         say("    would push HEAD:main to origin (never a checkout: the ritual runs in a "
             "worktree), then %s"
-            % ("tag v" + args.version + " and push it (publish.yml gates on the tag's six-cell run)" if args.tag
+            % ("tag v" + args.version + " and push it (publish.yml gates on the tag's four-cell run)" if args.tag
                else "stop -- no --tag, so nothing is published"))
         return {}
     r = engine("check-terminado")
@@ -843,7 +843,7 @@ def step6(args, dry, state):
     if args.wait_ci:
         wait_for_smoke(head)
     else:
-        say("    tagging right after the push: publish.yml waits for the tag's own six-cell smoke "
+        say("    tagging right after the push: publish.yml waits for the tag's own four-cell smoke "
             "run and refuses on red (1.98.1; --wait-ci polls the branch run first).")
     if git("tag", "-a", tag, "-m", "uscha-kit " + args.version, head).returncode != 0:
         refuse("git failure", "git tag %s failed" % tag)
@@ -878,7 +878,7 @@ def build_parser():
     p.add_argument("--no-push", action="store_true", help="stop step 6 before merge and push")
     p.add_argument("--wait-ci", action="store_true",
                    help="poll the branch push's smoke run before tagging (off by default since "
-                        "1.98.1: publish.yml already gates on the tag's six-cell run)")
+                        "1.98.1: publish.yml already gates on the tag's four-cell run)")
     p.add_argument("--no-wait-ci", action="store_true",
                    help="accepted for compatibility; this is the default since 1.98.1")
     p.add_argument("--tag", action="store_true",

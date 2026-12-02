@@ -2,27 +2,28 @@ name: smoke
 
 # Cross-platform validation. The audit that motivated this (docs/CROSS-PLATFORM.md) was
 # STATIC -- nobody had run the suite on a real Linux or macOS box. Per the kit's own
-# doctrine, "cross-platform" is a claim until it is MEASURED on all three OSes. This is
-# that measurement. A red cell here is a real finding, not a flake.
+# doctrine, "cross-platform" is a claim until it is MEASURED. This is that measurement for
+# Linux and Windows. macOS was measured up to 2.24.0 and is unsupported since 2.25.1 (ADR-071):
+# no macOS cell runs here, and no doc claims one. A red cell here is a real finding, not a flake.
 
 # Was MANUAL-ONLY for a day (2026-07-25): the account ran out of Actions minutes and every push
 # produced a run that died in 6s with "recent account payments have failed" -- six red cells that
 # measured NOTHING, which is worse than no signal because a red grid reads like a real failure.
 # The repo is PUBLIC as of 2026-07-26, so standard runners are free again and the matrix is back
-# on every push. macOS stops being UNMEASURED the moment this grid goes green (docs/CROSS-PLATFORM.md).
+# on every push. (macOS cells ran from then until 2.24.0 and were dropped in 2.25.1, ADR-071.)
 
-# THREE cells on a branch push or PR, SIX on a tag or a manual dispatch (1.97.0). Six cells of a
-# ~35-minute suite on every push is a lot of measurement to buy the same answer twice: the grid
-# exists for the two failures that are INVISIBLE outside it -- bash 3.2 quoting on macOS and 8.3
-# short paths under `runneradmin` on Windows -- plus the 3.8-vs-3.9+ interpreter split. The
-# reduced grid keeps one cell for each: ubuntu/3.13 (the reference cell), macos/3.13 (the bash
-# 3.2 trap: macOS ships that bash whatever Python is installed) and windows/3.8 (the path trap
-# AND the floor interpreter, and the slowest cell, so wall time barely moves).
-# What the reduced grid does NOT measure is stated rather than implied: ubuntu/3.8, macos/3.8 and
+# TWO cells on a branch push or PR, FOUR on a tag or a manual dispatch (ADR-071; six and three until
+# 2.24.0, when two macOS cells were part of each). Four cells of a ~35-minute suite on every push is
+# a lot of measurement to buy the same answer twice: the grid exists for the failure that is
+# INVISIBLE outside it -- 8.3 short paths under `runneradmin` on Windows -- plus the 3.8-vs-3.9+
+# interpreter split. The reduced grid keeps one cell for each: ubuntu/3.13 (the reference cell) and
+# windows/3.8 (the path trap AND the floor interpreter, and the slowest cell, so wall time barely
+# moves). What the reduced grid does NOT measure is stated rather than implied: ubuntu/3.8 and
 # windows/3.13 -- and the serial suite, which only the ubuntu/3.8 cell runs (USCHA_JOBS=1,
 # ADR-054), so it is measured on tags and manual dispatches, not on a branch push. A tag runs
-# all six before anything is published -- `publish.yml` gates on the TAG's run, not on the
-# branch push's.
+# all four before anything is published -- `publish.yml` gates on the TAG's run, not on the
+# branch push's. Not measured at all since 2.25.1: bash 3.2 (the one macOS ships) and the
+# user temp-dir behaviour of a macOS `mktemp`.
 on:
   push:
     branches: [main]
@@ -42,7 +43,7 @@ permissions:
 jobs:
   # Which grid to run. GitHub does not expose the `matrix` context to a job-level `if:`, so a
   # per-cell condition is not expressible -- the matrix itself is computed here and consumed with
-  # `fromJSON`. That is also the better shape: a reduced run has THREE jobs, not six with three
+  # `fromJSON`. That is also the better shape: a reduced run has TWO jobs, not four with two
   # skipped, so the checks list says what was measured instead of needing to be read carefully.
   grid:
     name: choose the grid
@@ -56,14 +57,14 @@ jobs:
           FULL: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -e
-          SIX='{"include":[{"os":"ubuntu-22.04","python":"3.8","jobs":"1"},{"os":"ubuntu-latest","python":"3.13"},{"os":"macos-latest","python":"3.8"},{"os":"macos-latest","python":"3.13"},{"os":"windows-latest","python":"3.8"},{"os":"windows-latest","python":"3.13"}]}'
-          THREE='{"include":[{"os":"ubuntu-latest","python":"3.13"},{"os":"macos-latest","python":"3.13"},{"os":"windows-latest","python":"3.8"}]}'
+          GRID_FULL='{"include":[{"os":"ubuntu-22.04","python":"3.8","jobs":"1"},{"os":"ubuntu-latest","python":"3.13"},{"os":"windows-latest","python":"3.8"},{"os":"windows-latest","python":"3.13"}]}'
+          GRID_REDUCED='{"include":[{"os":"ubuntu-latest","python":"3.13"},{"os":"windows-latest","python":"3.8"}]}'
           if [ "$FULL" = "true" ]; then
-            echo "full grid: 6 cells (tag or manual dispatch)"
-            echo "matrix=$SIX" >> "$GITHUB_OUTPUT"
+            echo "full grid: 4 cells (tag or manual dispatch)"
+            echo "matrix=$GRID_FULL" >> "$GITHUB_OUTPUT"
           else
-            echo "reduced grid: 3 cells (branch push or PR) -- ubuntu/3.13, macos/3.13, windows/3.8"
-            echo "matrix=$THREE" >> "$GITHUB_OUTPUT"
+            echo "reduced grid: 2 cells (branch push or PR) -- ubuntu/3.13, windows/3.8"
+            echo "matrix=$GRID_REDUCED" >> "$GITHUB_OUTPUT"
           fi
 
   smoke:
@@ -111,10 +112,10 @@ jobs:
           python --version
           python3 --version || echo "no python3 on PATH (Windows) -- the suite probes for it"
 
-      # shell: bash forces Git-Bash on Windows and the native shell on Linux/macOS, so the
-      # ONE suite runs on all three. The engine is Python; only the harness is bash.
+      # shell: bash forces Git-Bash on Windows and the native shell on Linux, so the
+      # ONE suite runs on both. The engine is Python; only the harness is bash.
       # The suite runs its default, min(cores, 8) parallel jobs (ADR-054), in every cell but one:
-      # ubuntu/py3.8 carries a jobs field set to 1 in the six-cell grid, so the serial escape hatch stays
+      # ubuntu/py3.8 carries a jobs field set to 1 in the four-cell grid, so the serial escape hatch stays
       # measured on every tag and manual dispatch. USCHA_JOBS is exported only when the cell sets
       # one, and the suite prints its mode ("suite mode: ...") at the top of this step's log.
       - name: Run the smoke suite
@@ -127,9 +128,9 @@ jobs:
 
       # The smoke exercises the installer with synthetic fixtures; this runs the REAL
       # installer end-to-end (install all three targets into a temp home, then doctor them)
-      # so the primary `install-uscha.py` flow is measured on a real macOS/Linux/Windows box,
-      # not just approximated. Closes the "no real end-user install on macOS" gap for the
-      # installer path (the plugin-marketplace and pi-runtime paths remain out of CI reach).
+      # so the primary `install-uscha.py` flow is measured on a real Linux/Windows box,
+      # not just approximated (the plugin-marketplace and pi-runtime paths remain out of CI reach;
+      # macOS is not measured since 2.25.1).
       - name: Real installer end-to-end (install --target all + doctor)
         shell: bash
         run: |
@@ -159,7 +160,7 @@ jobs:
   # ADR-059 (2.13.0): every design with state and rules that declared `model: required` -- and the
   # first manifest, GatedDebt (2.11.0) -- is model-checked here, at the bounded `ci` tier, with TLC
   # from a TAGGED release pinned by sha256 (never the rolling pre-release, whose jar is rebuilt per
-  # commit). One cell is enough: TLC's verdict does not depend on the OS, and the six-cell suite
+  # commit). One cell is enough: TLC's verdict does not depend on the OS, and the four-cell suite
   # already checks the manifests themselves without Java (T176). This job is part of the smoke run,
   # so a red model is a red run and `publish.yml` refuses the tag. The `deep` tier is run by hand
   # (ADR-059 s4): its result is recorded in the manifest, never gated here.

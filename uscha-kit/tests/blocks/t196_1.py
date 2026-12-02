@@ -308,12 +308,12 @@ def case_12():
     rule = NL.join(lines[start[0]:stop[0]])
     doc = ast.get_docstring(ast.parse(io.open(rel, encoding="utf-8").read())) or ""
     miss = [i for i in ("I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8") if i + "  " not in doc]
-    miss += [w for w in ("amend", "head_branch", "THREE", "HEAD:main") if w not in doc]
+    miss += [w for w in ("amend", "head_branch", "TWO", "HEAD:main") if w not in doc]
     if miss:
         return False, "the release.py docstring lacks: " + ", ".join(miss)
     if "tools/release.py" not in rule or "docstring" not in rule:
         return False, "rule 9 does not point at the release script docstring"
-    if "never amend X" not in rule or "6-cell" not in rule:
+    if "never amend X" not in rule or "4-cell" not in rule:
         return False, "rule 9 lost the two facts the script cannot enforce"
     renarrated = [i for i in ("I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8") if "**" + i + "**" in rule]
     if renarrated or len(rule.split(NL)) > 30:

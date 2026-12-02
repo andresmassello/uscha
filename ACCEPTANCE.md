@@ -1846,8 +1846,8 @@ mode line, a probe against v2.8.1 and the docs that describe all of it.
   to that environment is caught by the same walk. Without the script (an extracted kit) this reads
   UNMEASURED.
 - [ ] AC-PD-05 - the full grid of `.github/workflows/smoke.yml` (parsed from its embedded JSON)
-  has six cells and exactly one carries a `jobs` field, ubuntu-22.04/py3.8 with `"1"` (pinned in 2.10.1: `ubuntu-latest` became 26.04, which has no Python 3.8 build); the
-  reduced grid keeps three cells with only `os` and `python`; the suite step takes the value from
+  has four cells (six until 2.24.0; no macOS cell since 2.25.1, ADR-071) and exactly one carries a `jobs` field, ubuntu-22.04/py3.8 with `"1"` (pinned in 2.10.1: `ubuntu-latest` became 26.04, which has no Python 3.8 build); the
+  reduced grid keeps two cells (`ubuntu`/3.13 and `windows`/3.8) with only `os` and `python`, and neither grid carries a macOS cell; the suite step takes the value from
   `matrix.jobs` and exports `USCHA_JOBS` only when it is non-empty; no other workflow sets
   `USCHA_JOBS`; copies with the pin removed and with a second cell pinned both go red. Without the
   workflow this reads UNMEASURED.
@@ -2841,8 +2841,8 @@ never timed (T192).
   an arm with no oracle (exit 2, same messages).
 - [ ] AC-SM-12 - repo rule 9 in `CLAUDE.md` is a short paragraph that points at the docstring of
   `tools/release.py` for I1-I8 instead of re-narrating them, keeps the two facts the script cannot enforce
-  (never amend X after the record; the tag waits for the 6-cell CI run), and that docstring carries each of
-  I1-I8, the branch-3 / tag-6 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
+  (never amend X after the record; the tag waits for the 4-cell CI run), and that docstring carries each of
+  I1-I8, the branch-2 / tag-4 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
   at the `test_runs` fields (AC-SM-09) instead of a frozen number. UNMEASURED outside this repo.
 
 ## Config refusals, --json on the read verbs, the top ladder (2.21.0) - closes on green `AC-UX-nn` smoke assertions
