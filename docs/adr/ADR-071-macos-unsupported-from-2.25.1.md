@@ -4,15 +4,15 @@ governs:
   - .github/workflows/publish.yml
   - tools/release.py
   - docs/CROSS-PLATFORM.md
-model: not-needed -- a CI grid and the claims that describe it; no state, lifecycle or gate of the engine changes (origin: agent)
+model: not-needed -- a CI grid and the claims that describe it; no state, lifecycle or gate of the engine changes (origin: agent, confirmed: 2026-12-02)
 ---
 # ADR-071: macOS is unsupported from 2.25.1 -- the CI grid loses its two macOS cells and the docs stop claiming it
 
 ## Status: Accepted and implemented in 2.25.1 — decided by the owner on 2026-12-02.
 
 The decision is the owner's: uscha no longer supports macOS. The coordinator read that as "stop measuring it and stop
-claiming it", which is what this ADR does. The `model:` line above is the agent's reading (`origin: agent`) until the
-owner confirms it (ADR-044).
+claiming it", which is what this ADR does. The `model:` line above was the agent's reading; the
+owner confirmed it on 2026-12-02 (ADR-044).
 
 ## Context
 
