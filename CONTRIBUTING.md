@@ -17,7 +17,7 @@ bash uscha-kit/tests/smoke-engine.sh
 ```
 
 It must exit 0. It is fast, it needs only Python 3.8+ stdlib (plus Node for four npm-router
-checks), and it is the same suite CI runs on Linux, macOS and Windows.
+checks), and it is the same suite CI runs on Linux and Windows (macOS is unsupported since 2.25.1).
 
 ## House rules, and why
 
@@ -40,9 +40,10 @@ assert on the output, report one `ok`/`FAIL` line. Two traps that have bitten th
 
 - **No backticks in comments inside a `$( … <<'PY' … PY )` block** — the shell executes them as
   command substitution and silently truncates your code.
-- **No literal `'` or `"` inside a character class there either** — bash 3.2, which macOS still
+- **No literal `'` or `"` inside a character class there either** — bash 3.2, which macOS
   ships, hunts for the matching quote to the end of the file. Write `\x27` / `\x22`. Both of
-  these are invisible on Linux and Windows; only the macOS CI cell catches them.
+  these are invisible on Linux and Windows; no CI cell measures bash 3.2 any more (macOS is
+  unsupported since 2.25.1), so this stays a writing rule.
 
 ## Reporting security issues
 

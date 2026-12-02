@@ -58,7 +58,7 @@ itself.
    build runs with the facts gate inside) and is not in the list: every gated path must be TRACKED
    (AC-FW-09/10), and `# deployed` keeps only the committed field-note pages the deploy re-renders. Two facts the script cannot
    enforce: **never amend X after the record** (an amend re-dates X and orphans the snapshot's
-   commit), and the tag needs CI -- `publish.yml` waits for the 6-cell run the tag itself
+   commit), and the tag needs CI -- `publish.yml` waits for the 4-cell run the tag itself
    triggers and refuses on red, so a red tag is a wait, never a publish.
    `AC-DF-01` is decided by git ANCESTRY, never by a clock (ADR-041): it reads **UNMEASURED** at X
    when X touches the engine (the ledger lands in X+1) and measured at the tagged X+1 that
@@ -92,7 +92,7 @@ itself.
    config that MUST break, and the AC id of the RED case that replays each counterexample.
    Since 2.15.0 (ADR-061) the logic lives in the engine (`qa_ledger.py model-check`) and
    `tools/model-check.py` is a thin wrapper passing this repo's boundary and suite.
-   `python tools/model-check.py check` (no Java, smoke T176, all six cells) refuses a missing
+   `python tools/model-check.py check` (no Java, smoke T176, all four cells) refuses a missing
    field, a broken manifest, or a replayed AC id that ACCEPTANCE or the suite does not carry; the
    CI `models` job runs the `ci` tier with TLC v1.7.4 pinned by sha256 (60 s per config, 120 s
    timeout) and is part of the smoke run, so a red model blocks the publish. The `deep` tier is run
@@ -119,7 +119,7 @@ itself.
   Windows box; a 2–4-core CI runner gains much less). The serial prefix (T1–T127) bounds it.
 - **The ritual runs the default**: `tools/release.py` passes the environment through and sets no
   `USCHA_JOBS` (export `USCHA_JOBS=1` first for a serial ritual). CI runs the default in every
-  cell except ubuntu/py3.8 of the six-cell grid, whose `jobs` matrix field sets `USCHA_JOBS=1`, so
+  cell except ubuntu/py3.8 of the four-cell grid, whose `jobs` matrix field sets `USCHA_JOBS=1`, so
   the escape hatch is measured on every tag. A red that shows only in parallel is a finding about
   state shared between units: reproduce it with `USCHA_JOBS=1`, then fix the sharing. Two blocks
   that write the same `.xxx-cases.json` must BOTH pass `merge=True` to `sidecar()` (T137 did not,
@@ -144,7 +144,7 @@ itself.
   character class, a backtick in a comment, a literal `${`, a body line starting with the delimiter word)
   cannot happen in an extracted block -- the shell never parses it. What stays: the shell skeleton and the
   few heredocs the tool skips (unquoted ones, `cat > file <<'EOF'` fixtures) are still bash 3.2 text,
-  `bash -n` still applies, and the macOS cell is still the instrument for them.
+  `bash -n` still applies; no CI cell measures bash 3.2 any more (macOS is unsupported since 2.25.1, ADR-071), so the writing rules and the static checks (AC-PJ-03) are all that guard them.
 - **The suite makes ONE temp root; a block makes its temp dirs with `tempfile` / `mktemp` and nothing else** (2.25.0, AC-TM-01..03).
   `smoke-engine.sh` exports `TMPDIR` / `TEMP` / `TMP` as `<system temp>/uscha-suite/<run-id>/`, removed on EXIT, INT and TERM; so
   `tempfile.mkdtemp()`, `tempfile.gettempdir()`, `mktemp -d` and a child process all land inside it. What escapes it: a
@@ -153,11 +153,11 @@ itself.
   temp dir with `ignore_errors=True` and call it cleaned (Windows leaves it behind): `_suite_tmp.rmtree_robust` in tests, `_rmtree_robust`
   in the engine. A block run alone (outside the suite) still uses the system temp, as before.
 
-- **The smoke suite must parse under bash 3.2** — the one macOS still ships (2007, GPLv3).
+- **The smoke suite should still parse under bash 3.2** — the one macOS ships (2007, GPLv3). macOS was measured up to 2.24.0 and is unsupported since 2.25.1 (ADR-071): **no CI cell measures bash 3.2 any more**, so these are writing rules kept on purpose, guarded by the static checks (AC-PJ-03, `bash -n`), not by a run.
   Inside a `VAR=$(... <<'PY' ... PY )` block, a **literal `'` or `"` in a Python character
   class** (e.g. `['"]`) makes bash 3.2 hunt for a matching quote to the end of the file and die
   with `unexpected EOF while looking for matching`. Bash 4/5 (Linux, git-bash) parse it fine, so
-  it is invisible locally — only the macOS CI cell catches it. Write the quotes as `\x27` /
+  it is invisible locally — until 2.24.0 only the macOS CI cell caught it. Write the quotes as `\x27` /
   `\x22`. Same family: **no backticks in comments inside those heredocs** — the shell runs them
   as command substitution and silently truncates the code. Also same family, paid for on
   2026-08-01: **a literal `${` inside those heredocs** (e.g. matching the GitHub Actions
@@ -172,7 +172,7 @@ itself.
   delimiter word (`PYX = ...`) ends the heredoc there. Never begin a line with `PY` in those
   blocks; `bash -n` catches it. A text scanner for this is NOT worth writing — the
   obvious one flags every `d["key"]` subscript in the suite (211 false positives when tried);
-  the macOS cell is the measurement.
+  the macOS cell was the measurement until 2.24.0.
 
 - **Windows 8.3 short paths break path comparison in CI, not locally** (paid for on
   2026-08-02). A temp dir under a username longer than 8 chars is reported in short form
@@ -191,6 +191,6 @@ itself.
   shift when slides are inserted.
 - PowerShell 5.1 breaks with em-dashes/emoji in `.ps1` — the shipped `.ps1` (`mirador-watch`)
   stays ASCII. The INV-GOLDEN hook is now the portable `.py`; the `.ps1` was removed in 1.50.2
-  (PowerShell is absent on macOS/Linux), and the plugin `hooks.json` invokes the `.py` directly.
+  (PowerShell is absent on Linux), and the plugin `hooks.json` invokes the `.py` directly.
 
 > The tool executes · the method governs · evidence decides · the human approves.

@@ -636,7 +636,7 @@ merged `2>&1` log differs between modes by that one line). With
 `USCHA_JOBS` unset or empty the job count is `min(cores, 8)` and a machine that reports one core is
 serial; an explicit `USCHA_JOBS=N` is capped at the cores; `USCHA_JOBS=1`, `0`, a non-number and
 `USCHA_COVERAGE=1` are the serial suite. The release ritual and CI run the default (one CI cell,
-ubuntu/py3.8 of the six-cell grid, sets `USCHA_JOBS=1`, so the serial path is measured on every
+ubuntu/py3.8 of the four-cell grid, sets `USCHA_JOBS=1`, so the serial path is measured on every
 tag and manual dispatch). The gain depends on the
 cores — a 2–4-core CI runner gains much less than a workstation.
 

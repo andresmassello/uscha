@@ -124,7 +124,7 @@ else `doctor` reports `advisory` rather than implying a guard it cannot see.
 |---|---|---|
 | Linux | CI matrix (py3.8 + py3.13) + local WSL | **measured** |
 | Windows | CI matrix (py3.8 + py3.13) + native local | **measured** |
-| macOS | CI matrix (py3.8 + py3.13), real runners | **measured** |
+| macOS | measured in CI up to 2.24.0; **unsupported since 2.25.1** (ADR-071) | not measured, not claimed |
 
 ## The loop, in short
 

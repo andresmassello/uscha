@@ -102,6 +102,6 @@ adapter (the mirador's telemetry strip), never through the measurement path.
 ## What is measured
 
 Claims in this repository are backed by the smoke suite (`uscha-kit/tests/smoke-engine.sh`),
-run on Linux, macOS and Windows in CI. Where something is **not** measured, the docs say
+run on Linux and Windows in CI (macOS was measured up to 2.24.0 and is unsupported since 2.25.1). Where something is **not** measured, the docs say
 UNMEASURED rather than implying coverage. If you find a claim that is not backed by a check,
 that is a defect worth reporting too — by the project's own rules.
