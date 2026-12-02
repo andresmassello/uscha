@@ -28,4 +28,4 @@ floor, the per-run suite temp root, the ritual-safe floor) ships in it.
   that only a local git rule hides, so an agent worktree under it read as hundreds of changed code files (787 measured).
   This is the cure the ADR-070 round-5 limits describe.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 511 checks · 0 fail; acceptance 804/804.
