@@ -253,6 +253,32 @@ def case32():
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
+# --- AC-MG-27: the committed .gitignore keeps hiding .claude/worktrees/ (an untracked agent worktree is not changed code) ---
+def worktree_hidden(gitignore):
+    """True when, under this .gitignore, an untracked file in .claude/worktrees/<name>/ does not read as code after a test-run."""
+    d = project("c27", gitignore=gitignore)
+    tests(d)
+    write(os.path.join(d, ".claude", "worktrees", "agent-1", "uscha-kit", "x.py"), "x = 1" + NL)
+    return drift_ids(d) == []
+
+
+def case27():
+    try:
+        r = subprocess.run(["git", "show", "HEAD:.gitignore"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV)
+    except OSError:
+        return None, "UNMEASURED: no git"
+    if r.returncode != 0:
+        return None, "UNMEASURED: the kit is not inside the repo (no committed .gitignore)"
+    text = r.stdout.decode("utf-8", "replace")
+    p = []
+    if not worktree_hidden(text):
+        p.append("an untracked .claude/worktrees/ file reads as changed code under the committed .gitignore")
+    stripped = NL.join(ln for ln in text.splitlines() if ln.strip().rstrip("/") != ".claude/worktrees")
+    if worktree_hidden(stripped):
+        p.append("teeth: without the rule the worktree file is still hidden, so the test measures nothing")
+    return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
+
+
 def measured(fn):
     del BAD[:]
     try:
@@ -263,7 +289,7 @@ def measured(fn):
         return False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-300:].replace(NL, " | "))
 
 
-CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-SEC-32", case32)]
+CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-SEC-32", case32), ("AC-MG-27", case27)]
 try:
     for _k, _fn in CASES:
         res[_k], why[_k] = measured(_fn)
