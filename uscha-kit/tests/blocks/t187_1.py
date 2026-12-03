@@ -617,7 +617,7 @@ def case_lk10():
     write(os.path.join(d2, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
     real_snap = eng._snapshot
 
-    def exploding(L, n):
+    def exploding(L, n, *rest):
         raise SystemExit("[qa_ledger] snapshot exploded")
     eng._snapshot = exploding
     try:
