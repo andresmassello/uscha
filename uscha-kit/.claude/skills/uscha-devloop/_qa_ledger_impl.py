@@ -474,25 +474,29 @@ def _land(path, command, record, body):
     sys.exit(2)
 
 
-_FOOTPRINT_RX = re.compile(r"^QA-LEDGER[^/]*\.json\.(?:lock|recovery-[^/]+|[^/.][^/]*\.tmp)$")
+_FOOTPRINT_NAME_RX = re.compile(r"^QA-LEDGER[^/]*\.json\.([^/]+)$")
 
 
-def _is_ledger_footprint(path, ledger_path=None, anchored=False):
-    """Is this path (as git names it) the write protocol's own footprint -- the lock, a tmp or a recovery
-    file beside a ledger? It is never tree content: an untracked lock is not a dirty tree, not review
-    content, not a change. A project whose .gitignore predates 2.19.0 does not list it, so the engine
-    keeps it out of every tree measurement itself (ADR-065 decision 7)."""
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    if not anchored and ".uscha" in path.replace("\\", "/").rstrip("/").split("/"):    # ADR-067: the profiler's directory
-        return True
-    if _FOOTPRINT_RX.match(name):
-        return True
-    if ledger_path:
-        stem = os.path.basename(ledger_path) + "."
-        if name.startswith(stem):
-            rest = name[len(stem):]
-            return rest == "lock" or rest.startswith("recovery-") or rest.endswith(".tmp")
-    return False
+def _footprint_in(path, dirs, ledger_path=None):
+    """Is this path (as git names it) the write protocol's own footprint -- the lock, a tmp or a recovery file BESIDE a ledger, or the
+    engine's own state under the `.uscha` beside it -- where `dirs` are the directories (git-relative, '' for the root) a ledger may
+    live in? Anchored (2.25.3, the B2 class of ADR-068): the same names in any other directory are ordinary paths, a tmp is the
+    8 random characters `tempfile.mkstemp` gives it, a recovery file has the shape `_recovery_write` gives it, and `.uscha` counts only
+    as the exact state `_uscha_dir_is_ours` lists. It is never tree content: an untracked lock is not a dirty tree, not review content,
+    not a change. A project whose .gitignore predates 2.19.0 does not list it, so the engine keeps it out of every tree measurement
+    itself (ADR-065 decision 7)."""
+    parts = path.replace("\\", "/").rstrip("/").split("/")
+    dirs = set("" if d in (".", None) else str(d).strip("/") for d in dirs)
+    if "/".join(parts[:-1]) in dirs:
+        name = parts[-1]
+        m = _FOOTPRINT_NAME_RX.match(name)
+        rest = m.group(1) if m else None
+        if rest is None and ledger_path:
+            stem = os.path.basename(ledger_path) + "."
+            rest = name[len(stem):] if name.startswith(stem) else None
+        if rest is not None and (rest == "lock" or _SEC_TMP_RX.match(rest) or _SEC_RECOVERY_RX.match(rest)):
+            return True
+    return any(_uscha_dir_is_ours(parts, (d + "/" if d else "") + "x") for d in dirs)
 
 
 def _ledger_footprint_paths(ledger_path):
@@ -3036,9 +3040,13 @@ def _evidence_origin(repo_path):
         except OSError:
             return None
 
-    rev = _git("rev-parse", "HEAD")
+    # `--show-prefix` rides on the same launch: the repo path's place in its work tree, which `status` names paths against
+    rev = _git("rev-parse", "HEAD", "--show-prefix")
+    prefix = ""
     if rev is not None and rev.returncode == 0 and rev.stdout.strip():
-        origin["commit"] = rev.stdout.strip()
+        lines = rev.stdout.splitlines()
+        origin["commit"] = lines[0].strip()
+        prefix = lines[1].strip().rstrip("/") if len(lines) > 1 else ""
     # `-- .` scopes the answer to repo_path. Without it, a repo entry pointing at a
     # SUBDIRECTORY of a larger working tree reports the whole outer repo's state, so an
     # unrelated edit elsewhere would mark this repo's evidence dirty -- and the ADR would
@@ -3048,7 +3056,7 @@ def _evidence_origin(repo_path):
         # ADR-065: the ledger's own lock/tmp/recovery files are never tree content (a line that parses to
         # no path still counts as dirt, as it always did)
         origin["dirty"] = any(
-            not (ps and all(_is_ledger_footprint(x) for x in ps))
+            not (ps and all(_footprint_in(x, (prefix,)) for x in ps))
             for ps in (_porcelain_paths(ln) for ln in st.stdout.splitlines() if ln.strip()))
     return origin
 
@@ -8060,7 +8068,7 @@ def cmd_fastpath_eval(args):
                                      encoding="utf-8", errors="replace")
                 for path in unt.stdout.splitlines():
                     path = path.strip()
-                    if not path or _is_ledger_footprint(path, args.ledger):
+                    if not path or _footprint_in(path, ("",), args.ledger):
                         continue
                     files.append(path.replace("\\", "/"))
                     try:
@@ -9351,9 +9359,10 @@ def _sec_skip_factory(ledger_path, exc_real):
     under the ledger folder's own `.uscha/`. A file with one of those names that git TRACKS is content somebody
     committed, so it counts -- except the lock while it holds only what the engine writes into it (a pid, a command
     name, a time: no free text), because a committed lock is rewritten by every writer.
-    `_is_ledger_footprint` skips any path with a `.uscha` component or a footprint pattern at any depth; here that
-    would hide a secret in `any/.uscha/x`, in `sub/QA-LEDGER.json.lock` or in a committed `QA-LEDGER.json.evil.tmp`
-    from the stale check, so it is not used."""
+    Until 2.25.3 the other callers used a predicate that skipped any path with a `.uscha` component or a footprint
+    pattern at any depth, which would hide a secret in `any/.uscha/x`, in `sub/QA-LEDGER.json.lock` or in a committed
+    `QA-LEDGER.json.evil.tmp`; they now use `_footprint_in`, anchored to the directories a ledger lives in. This one
+    stays apart because it also asks git whether the file is tracked."""
     own_real = os.path.realpath(os.path.abspath(ledger_path))
     own = os.path.normcase(own_real)
     ldir = os.path.dirname(own)
@@ -16499,8 +16508,13 @@ def _seal_repo(ledger, ledger_path, rcfg, extra_exempt):
     if st is None:
         unmeasured.append("repo subtree state unreadable — seal UNMEASURED")
     else:
+        fdirs = set()
+        for fp_ in (os.path.abspath(path), os.path.dirname(os.path.abspath(ledger_path)) if ledger_path else None):
+            rel_ = _seal_rel(work_tree, fp_) if fp_ else None
+            if rel_ is not None:
+                fdirs.add("" if rel_ == "." else rel_)
         dirty = sorted(x for x in set(_porcelain_paths(st.stdout)) - exempt
-                       if not _is_ledger_footprint(x, ledger_path))
+                       if not _footprint_in(x, fdirs, ledger_path))
         if dirty:
             failures.append("repo subtree dirty: changes no snapshot covers (%s)" % dirty[0])
 
@@ -21388,7 +21402,7 @@ def cmd_slice_integrate(args):
         main_rel = _seal_rel(work, args.ledger) if work else None
         rxs = [_glob_rx(g) for g in sl["paths"]]
         for p in own:
-            if p in exempt or _is_ledger_footprint(p):     # ADR-065: a committed lock is never a leak
+            if p in exempt or _footprint_in(p, (os.path.dirname(main_rel) if main_rel else "",)):     # ADR-065: a committed lock is never a leak
                 continue
             if main_rel and p == main_rel:
                 raise _SliceRefusal("%s -> %s: the slice's own diff touches the main ledger, which "

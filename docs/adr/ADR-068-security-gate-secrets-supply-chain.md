@@ -143,8 +143,9 @@ A fresh-context review of the 2.22.0 candidate found defects, and the owner took
   a secret under `any/.uscha/x` hid from the stale check. It now skips only the exact names the engine writes (see the
   second adversarial review below for how that was tightened: the lock, a tmp of eight random characters, a recovery
   file of the engine's shape, the profiler's log and its one rotated generation under the ledger folder's own `.uscha`,
-  never a file git tracks); the ledger and the exceptions file are hashed apart. The same hole exists in `_is_ledger_footprint`'s other callers (the origin dirt check, the
-  small-change file count, the seal's dirt check, the slice path check); they are reported, not changed here.
+  never a file git tracks); the ledger and the exceptions file are hashed apart. The same hole existed in `_is_ledger_footprint`'s other callers (the origin dirt check, the
+  small-change file count, the seal's dirt check, the slice path check); 2.25.3 closed it: they call `_footprint_in`, which is anchored to the
+  directories a ledger lives in (AC-SEC-32).
 - **`--ignore-gitleaks-allow` is required (B3).** gitleaks honors a `gitleaks:allow` comment and leaves the finding
   out of its report. The flag is a root persistent flag of gitleaks v8.30.1 (`cmd/root.go`), so `gitleaks git` and
   `gitleaks dir` both accept it. A declared command that runs gitleaks without it reads UNMEASURED with that reason.

@@ -225,12 +225,14 @@ An existing `.gitignore` is never edited (ADR-049). The engine writes `.uscha/.g
 stages nothing. As defence in depth it also keeps the profiler's files out of tree measurements itself, by the
 same predicate ADR-065 introduced:
 
-- **`_is_ledger_footprint`** (458) also returns true for `.uscha/` and any path under it. Its four
-  call sites inherit the change:
-  - `origin.dirty` 2886;
-  - the fast-path untracked count 7668;
-  - the seal's dirty check 14509;
-  - the slice leak check 19076.
+- **`_footprint_in`** (named `_is_ledger_footprint` until 2.25.3) also returns true for the engine's own state under the
+  `.uscha/` beside the ledger (`profile.jsonl`, its rotated generation, the directory's self-ignore, the pass reports and the scan
+  reports). Since 2.25.3 it is anchored to the directories a ledger lives in, so `any/.uscha/x.py` and `sub/QA-LEDGER.json.lock` are
+  ordinary paths. Its four call sites inherit the change:
+  - `origin.dirty`;
+  - the fast-path untracked count;
+  - the seal's dirty check;
+  - the slice leak check.
 - **`_review_exclusions`** (3639) gets its paths from `_ledger_footprint_paths` (474), not from the
   predicate. That helper also returns `.uscha/profile.jsonl` and `.uscha/profile.jsonl.1`.
 - **`gitignore_bytes`** in `install-uscha.py` lists `.uscha/` in a generated `.gitignore`.

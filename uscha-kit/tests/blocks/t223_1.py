@@ -178,6 +178,81 @@ def case26():
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
+# --- AC-SEC-32: the footprint skip is anchored to the engine's own files in EVERY caller (the B2 class of ADR-068) -----------
+def fp_files(d):
+    r = q(d, "fastpath-eval", "--repo", "api", "--base", "main", "--json", merge=False)
+    try:
+        sigs = json.loads(r.stdout).get("signals") or []
+    except ValueError:
+        BAD.append("fastpath-eval rc=%s %s" % (r.returncode, r.stdout[-100:]))
+        return None
+    return [x.get("value") for x in sigs if x.get("name") == "max_files_changed"][0]
+
+
+def load_impl():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("uscha_engine_hyg", os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def case32():
+    p = []
+    d = project("c32")
+    cfgp = os.path.join(d, "uscha.config.json")
+    cfg = json.load(io.open(cfgp, encoding="utf-8"))
+    cfg["defaults"]["fast_path"] = {"enabled": True, "max_files_changed": 50, "max_loc_delta": 500}
+    write(cfgp, js(cfg))
+    q(d, "init", "--config", "uscha.config.json")
+    write(os.path.join(d, "a.py"), "v = 5" + NL)
+    base = fp_files(d)
+    # the small-change file count: the engine's own footprint at the ledger's directory is not a change, the same names elsewhere are
+    write(os.path.join(d, "QA-LEDGER.json.lock"), "x" + NL)
+    if fp_files(d) != base:
+        p.append("fastpath: the ledger's own lock counts: %r vs %r" % (fp_files(d), base))
+    for rel in (os.path.join("sub", "QA-LEDGER.json.lock"), os.path.join("any", ".uscha", "x.py")):
+        write(os.path.join(d, rel), "x" + NL)
+        got = fp_files(d)
+        if got != base + 1:
+            p.append("fastpath: %s is skipped (files %r, want %r)" % (rel, got, base + 1))
+        os.remove(os.path.join(d, rel))
+    # the origin's dirt check: a snapshot is not dirty over the ledger's own footprint, and is over the same names elsewhere
+    mod = load_impl()
+    e = project("c32e")
+    sh(e, "git", "add", "-A")
+    sh(e, "git", "commit", "-qm", "ledger")
+    clean = mod._evidence_origin(e)
+    write(os.path.join(e, "QA-LEDGER.json.lock"), "x" + NL)
+    own = mod._evidence_origin(e)
+    os.remove(os.path.join(e, "QA-LEDGER.json.lock"))
+    if clean.get("dirty") is not False or own.get("dirty") is not False:
+        p.append("origin: the ledger's own lock makes the tree dirty (%r vs %r)" % (own.get("dirty"), clean.get("dirty")))
+    for rel in (os.path.join("sub", "QA-LEDGER.json.lock"), os.path.join("any", ".uscha", "x.py"),
+                "QA-LEDGER.json.evil.tmp"):
+        write(os.path.join(e, rel), "x" + NL)
+        if mod._evidence_origin(e).get("dirty") is not True:
+            p.append("origin: an untracked %s does not make the tree dirty" % rel)
+        os.remove(os.path.join(e, rel))
+    # the helper itself, for the callers a fixture cannot reach (the seal's dirt check and the slice path check)
+    if getattr(mod, "_is_ledger_footprint", None) is not None:
+        p.append("the unanchored _is_ledger_footprint still exists")
+    ft = getattr(mod, "_footprint_in", None)
+    if ft is None:
+        p.append("no anchored _footprint_in")
+    else:
+        for path, dirs, want in (("QA-LEDGER.json.lock", [""], True), ("sub/QA-LEDGER.json.lock", [""], False),
+                                 ("sub/QA-LEDGER.json.lock", ["sub"], True), (".uscha/profile.jsonl", [""], True),
+                                 ("any/.uscha/x.py", [""], False), (".uscha/other.py", [""], False),
+                                 ("QA-LEDGER.json.evil.tmp", [""], False), ("QA-LEDGER.json.abcd1234.tmp", [""], True)):
+            if bool(ft(path, dirs)) is not want:
+                p.append("_footprint_in(%r, %r) is not %r" % (path, dirs, want))
+    impl = io.open(os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"), encoding="utf-8").read()
+    if "_is_ledger_footprint(" in impl:
+        p.append("a caller still names _is_ledger_footprint")
+    return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
+
+
 def measured(fn):
     del BAD[:]
     try:
@@ -188,7 +263,7 @@ def measured(fn):
         return False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-300:].replace(NL, " | "))
 
 
-CASES = [("AC-MG-25", case25), ("AC-MG-26", case26)]
+CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-SEC-32", case32)]
 try:
     for _k, _fn in CASES:
         res[_k], why[_k] = measured(_fn)
