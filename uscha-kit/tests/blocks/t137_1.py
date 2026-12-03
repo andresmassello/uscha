@@ -277,6 +277,9 @@ try:
 except OSError:
     ok = True                          # no git on PATH: cannot verify the precondition
 shutil.copytree(os.path.join(FIX, "fixture-healthy"), tmp_ng, dirs_exist_ok=True)
+# copytree ends with copystat(src, dst): the top-level temp dir now carries the FIXTURE's mtime (a checkout's age, days old), which `doctor`
+# reads as a stale `uscha-*` leftover in the suite's temp root. Date it as the directory this block just made.
+os.utime(tmp_ng, None)
 r = subprocess.run([sys.executable, ENG, "top", "--json", "--ledger", "QA-LEDGER.json"],
                    cwd=tmp_ng, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                    text=True, encoding="utf-8", errors="replace")

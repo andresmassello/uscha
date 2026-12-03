@@ -205,11 +205,22 @@ def case21():
         return None, "the base engine is not in git: the comparison is UNMEASURED"
     proj = mkproj(GOOD)
     home, hd = mkhome()
+    # the comparison must not depend on what else sits in the system temp: since 2.25.3 `doctor` warns about `uscha-*` entries older than
+    # 24 h there, and another block (or an earlier run) can leave one in the run root. Plant one, so the check proves the isolation
+    aged = os.path.join(tempfile.gettempdir(), "uscha-dh-aged-%d" % os.getpid())
+    os.makedirs(aged)
+    TMPS.append(aged)
+    os.utime(aged, (time.time() - 72 * 3600,) * 2)
     pairs_new = [(SK, "<E>"), (home, "<H>"), (proj, "<P>")]
     pairs_old = [(OLD_DIR, "<E>"), (home, "<H>"), (proj, "<P>")]
+    iso = tmp("uscha-dh-iso-")                    # an empty temp of the check's own: both engines see the same, empty, system temp
     for extra in (["--json"], []):
-        cn, on, en = run(NEW, proj, home, ["doctor"] + extra)
-        co, oo, eo = run(OLD, proj, home, ["doctor"] + extra)
+        saved_td, tempfile.tempdir = tempfile.tempdir, iso
+        try:
+            cn, on, en = run(NEW, proj, home, ["doctor"] + extra)
+            co, oo, eo = run(OLD, proj, home, ["doctor"] + extra)
+        finally:
+            tempfile.tempdir = saved_td
         # the base engine (1ca9649) still printed this one title in Spanish; T200 made it English
         oo = oo.replace("QA tools no instaladas", "QA tools not installed")
         if (cn, norm(on, pairs_new), en) != (co, norm(oo, pairs_old), eo):
