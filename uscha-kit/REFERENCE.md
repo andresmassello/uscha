@@ -729,7 +729,7 @@ from `profile --last --json`.
 
 Upgrade note: a `.uscha/` directory appears in each project the first time a 2.20.0 engine runs there, and
 each call appends one line. Set `USCHA_PROFILE=0` to turn it off; `doctor` advises when git does not ignore the
-log (it is tracked: `git rm --cached -r .uscha`). An existing `.gitignore` is never edited. Since 2.25.3 `doctor` also warns, as an advisory (exit code unchanged, nothing deleted), when the system temp holds top-level `uscha-*` entries untouched for over 24 hours (leftovers of a killed run), naming a few and the count. Limits: on Windows two concurrent appends can tear a
+log (it is tracked: `git rm --cached -r .uscha`). An existing `.gitignore` is never edited. Since 2.25.3 `doctor` also warns, as an advisory (exit code unchanged, nothing deleted), when the system temp holds top-level `uscha-*` entries untouched for over 24 hours (entries named `uscha-*`; a killed run or a crashed check can leave them), naming a few and the count. Limits: on Windows two concurrent appends can tear a
 line (the reader skips and counts it); a call killed before it ends leaves no line; `walk` is listing time,
 not per-file work; the derived rule cannot see the phase going back without a seal.
 
@@ -801,7 +801,7 @@ and a bound for every value, closed lists for the enums, `_now()` timestamps and
 without `salt`, 32 lowercase hex characters, and `kdf`, one of the two names the engine knows, and without the known
 fields of its entries). A field out of shape stays in the hash, so it makes the scan stale, as does a secret added to
 either file after the scan, and a `security-scan` followed by `readiness`, `doctor` or `pr-gate` does not stale
-itself. A ledger an older engine wrote in another shape reads stale once: scan again. A secret under `any/.uscha/x` makes the scan stale, and since 2.25.3 so does it in the origin dirt check, the small-change count, the seal's dirt check and the slice path check (they share the anchored `_footprint_in`). Limits of that rule: an untracked file with an exact
+itself. A ledger an older engine wrote in another shape reads stale once: scan again. A secret under `any/.uscha/x` makes the scan stale, and since 2.25.3 such a path counts as tree content in the origin dirt check, the small-change count, the seal's dirt check and the slice path check (they share the anchored `_footprint_in`, anchored to the repo and the ledger's folder). Limits of that rule: an untracked file with an exact
 engine name is not the tree under scan (and, untracked, is in no commit); the known fields of an exception entry
 (`reason`, `accepted_by`...) are not hashed, because editing an entry after the scan is the normal workflow and every
 entry in force is listed for the reviewer; a shape cannot tell a bounded free-text leaf of the engine's own records
@@ -949,7 +949,7 @@ walked by the engine, a nested git repository like any other) and only a **commi
 `git cat-file --batch`) hides a file -- never `.git/info/exclude`, `core.excludesFile`, the user-level ignore file, an untracked
 `.gitignore` (even a self-hiding one with `*`) or a locally modified one, with ONE exception since 2.25.3: a directory named like a tool cache
 (`.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.hypothesis`, `.tox`, `.nox`) whose own untracked `.gitignore` holds only comments and the single
-rule `*` is pruned (a self-hiding `*` anywhere else, another rule, or no file still counts). A file only your own global ignore hides (`.idea/`,
+rule `*` and holds no source-named file is pruned (a self-hiding `*` anywhere else, another rule, or no file still counts; a non-source file hidden there is the named residual: the walk looks at names, never at content). A file only your own global ignore hides (`.idea/`,
 `.DS_Store`) and an untracked artifact a test run
 rewrites (`.coverage`) therefore count as code: commit a `.gitignore` for them or list them in `method_guard.ignore` (signal 1; the floor's
 definition is immune to that key). One predicate decides what is code, hidden or visible (`bin/`, `vendor/`, `build/`, `pytest.ini`,

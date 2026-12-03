@@ -15,16 +15,17 @@ is read only when the review comparison already found a difference; an unreadabl
 
 `.mypy_cache/` holds its own untracked `.gitignore` of `*`; git ignores it and the engine counted 220 cache files as code (JD5R-01 of
 2.25.0 had named this a limit). The untracked walk now prunes a directory named like a tool cache (`.mypy_cache`, `.pytest_cache`,
-`.ruff_cache`, `.hypothesis`, `.tox`, `.nox`) whose own `.gitignore` holds only comments and the single rule `*`. It does not ask git:
+`.ruff_cache`, `.hypothesis`, `.tox`, `.nox`) whose own `.gitignore` is a regular file (not a link) holding only comments and the single rule `*`, AND that holds no source-named file. It does not ask git:
 git reads every untracked `.gitignore`, which is the agent-writable hiding JD4R-04 closed. A self-hiding `*` elsewhere, another rule or
-no file still counts; a committed nested `.gitignore` was always honoured. Cost: one `open()` per untracked cache directory, no git launch.
+no file still counts; a committed nested `.gitignore` was always honoured. Residual, named: a NON-source file (no extension the kit reads as code: `.py`, `.js`, `.sh`, `.sql`...) hidden inside a cache-named directory with a `*` `.gitignore` is not seen; a source-named file inside, a symlink, an unreadable entry or a cache over 50000 entries keeps the directory counted. The classifier is the source-name list, not the guard's `_mg_is_code`. Cost: one bounded `scandir` walk of the cache's own entries (names only, no open of cache files, no hash), cheaper than listing, reading and hashing every file as before; no git launch.
 
 ## c. Limits of 2.25.2 closed (AC-TM-04 amended, AC-TM-05)
 
-- `ensure_block_root()` acts only in a process given its program on stdin (`python - <args> < block.py`, `-c`): `tools/model-check.py` and
+- `ensure_block_root()` acts only in a process given its program on stdin (`python - <args> < block.py`; argv[0] `-`, `-c` or empty): `tools/model-check.py` and
   the witness helper import `_harness` as scripts and make no root.
 - A block run alone sweeps `uscha-block-*` roots older than 24 h (a hard kill leaves one). Age only, never a pid probe: on Windows
   `os.kill(pid, 0)` terminates the process.
+- T222 also plants a link named like a stale root: neither the link nor its target is removed (skipped, reason printed, where symlinks cannot be created).
 - T222's OK line counts the probes that ran (two on Windows, three on POSIX, plus the control, the importer script and the sweep).
 - T222 takes an absolute kit path (a relative one made `dirname()` empty, an empty cwd).
 
@@ -61,7 +62,11 @@ repo prefix from the `rev-parse HEAD` launch it already made (`--show-prefix`). 
 
 ## Known limits
 
-- An agent can put code in a directory named like a tool cache beside a `*` `.gitignore`; the reviewer of the diff is the check (b).
+- Tool-cache prune (b): a non-source file hidden in a cache-named directory with a `*` `.gitignore` is not seen (the residual above); no human check is claimed.
+- IM9-03: the origin dirt check's `--show-prefix` in a subdirectory of the repo and the symlink branch of the bare `.uscha/` rule are untested.
+- IM9-04, IM9-05, IM9-06, IM9-08, IM9-11, IM9-13: review notes of round 1 deferred past 2.25.3 (no behaviour change claimed here).
+- The origin check and the fast-path count anchor the footprint to the ledger's folder; `_evidence_origin` takes an optional `ledger_path`
+  (default: the last ledger the process used).
 - The sweep of `uscha-block-*` is by age (24 h): a root of a run that lasts longer would be swept (no block runs that long).
 - The tracked-file test of the stamp's skip is not in `_footprint_in`; a tracked, modified footprint-named file at the ledger's own
   directory is excused by the four callers as before.

@@ -120,7 +120,7 @@ BLOCK_RX = re.compile(r"^" + re.escape(BLOCK_PREFIX) + r"[A-Za-z0-9_]{8}$")     
 
 
 def _is_block_process():
-    """True for a process that was given its program on stdin (`python - <args> < block.py`, or `-c`): how the suite runs every
+    """True for a process that was given its program on stdin (`python - <args> < block.py`; argv[0] is `-`, `-c` or empty): how the suite runs every
     block. A script that merely imports `_harness` (tools/model-check.py, the witness helper run as a child) is not one and
     makes no root (2.25.3, AC-TM-05)."""
     return bool(sys.argv) and sys.argv[0] in ("-", "-c", "")
@@ -129,7 +129,7 @@ def _is_block_process():
 def sweep_block_roots(tmp, now=None, hours=STALE_HOURS):
     """Remove the `uscha-block-*` roots directly under `tmp` whose last change is older than `hours` (a hard kill skips the atexit
     cleanup); returns the names removed. One listing of `tmp`. Only a plain directory named exactly like a block root is touched
-    (a file, a link, a foreign or short name stays), and a root a live run is using was changed seconds ago, so it never ages out
+    (a file, a link, a foreign or short name stays), and the age is the root's own mtime, so a root a live run touched recently stays
     (no pid is probed: on Windows `os.kill(pid, 0)` terminates the process)."""
     now = time.time() if now is None else now
     gone = []

@@ -154,7 +154,7 @@ itself.
   in the engine. A block run alone (outside the suite) makes its own root since 2.25.2 (AC-TM-04): `_suite_tmp.ensure_block_root()`,
   called by `_harness` at import and by the few blocks that do not import it, points TEMP/TMP/TMPDIR at one `uscha-block-*` directory
   removed at exit; T222 scans every block for the cover and runs its probes alone (the OK line counts the ones that ran). Since 2.25.3 it acts
-  only in a process given its program on stdin (`python - <args> < block.py`, how the suite runs a block: `tools/model-check.py` and the witness
+  only in a process given its program on stdin (`python - <args> < block.py`, how the suite runs a block; argv[0] `-`, `-c` or empty: `tools/model-check.py` and the witness
   helper import `_harness` as scripts and make no root, AC-TM-05) and it sweeps `uscha-block-*` roots older than 24 h that a hard kill left
   (age only: on Windows `os.kill(pid, 0)` terminates the process, so no pid is probed). T224 measures that every engine verb that makes
   temp dirs (security-scan, cleanroom, golden-coverage, model-check, doctor's hook probe) leaves a fresh TEMP empty (AC-TM-07), and

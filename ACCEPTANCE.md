@@ -3212,7 +3212,7 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
   own comparison already found a difference.
 - [ ] AC-MG-26 - the untracked walk prunes a tool cache that ignores itself (2.25.3, ADR-070 amendment of 2026-12-03): `.mypy_cache/` and a nested
   `sub/.pytest_cache/` each holding a `.gitignore` of comments and `*` are not changed code; a self-hiding `*` in `src/`, a cache whose `.gitignore`
-  holds another rule, and a cache with no `.gitignore` still count; a COMMITTED nested `.gitignore` is still honoured.
+  holds another rule, a cache with no `.gitignore`, a cache whose `.gitignore` is a symlink, and a cache holding a source-named file (`.py`, `.sh`...) still count; a COMMITTED nested `.gitignore` is still honoured.
 - [ ] AC-MG-27 - the committed `.gitignore` keeps hiding `.claude/worktrees/` (2.25.3): an untracked file in an agent worktree there does not read
   as changed code under the repo's own committed rules, and the same project without that line shows it (the teeth). UNMEASURED from an extracted kit.
 - [ ] AC-MG-17 - signal 1 does not use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
@@ -3481,7 +3481,7 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   it (the control). Inside the suite nothing changes.
 - [ ] AC-TM-05 - the block-root cover is for block processes only, and a hard kill is swept (2.25.3): a script that merely imports `_harness`
   (`tools/model-check.py`, the witness helper) makes no `uscha-block-*` root; a block run alone removes `uscha-block-*` directories older than 24 h
-  and leaves a fresh one, a file, a link and a foreign or short name; T222 counts the probes it ran and takes a relative kit path (T222).
+  and leaves a fresh one, a file, a link (and its target) and a foreign or short name; T222 counts the probes it ran and resolves a relative kit path to absolute (T222).
 - [ ] AC-TM-07 - every engine verb that makes temp dirs leaves them empty (2.25.3, T224): with TEMP / TMP / TMPDIR at a fresh empty directory,
   `security-scan` (and `.uscha/` holds no `sec-tmp-*`), `cleanroom` (its tree was under the redirected temp), `golden-coverage`, `model-check`
   (TLC stand-in) and `doctor`'s hook probe each leave it empty, with a control process that does leave one. A verb whose tool is absent

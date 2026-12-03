@@ -20645,7 +20645,7 @@ def cmd_doctor(args):
     if _stale:
         warn("%d stale uscha-* entr%s in the system temp (untouched for over %d h)"
              % (len(_stale), "y" if len(_stale) == 1 else "ies", _DOCTOR_STALE_TEMP_HOURS),
-             "e.g. %s in %s; doctor deletes nothing -- leftovers of a killed run or a crashed check, "
+             "e.g. %s in %s; doctor deletes nothing -- entries named uscha-*, "
              "safe to remove by hand once no uscha command is running" % (", ".join(_stale[:3]), tempfile.gettempdir()))
 
     # --- proyecto (si hay config aca) ---------------------------------------

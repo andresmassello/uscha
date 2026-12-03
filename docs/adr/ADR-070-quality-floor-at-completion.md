@@ -508,10 +508,9 @@ HIGH. The claims above that they contradicted were corrected in place. Named lim
 - **JD5R-01 narrowed.** A tool cache that ignores itself was a named limit (counted as code, cure: a committed `.gitignore`). A real case
   showed the cost: `.mypy_cache/` holds its own untracked `.gitignore` of `*`, git ignores it, and the engine counted 220 cache files as
   changed code. The walk now prunes a directory when its NAME is a tool cache (`.mypy_cache`, `.pytest_cache`, `.ruff_cache`,
-  `.hypothesis`, `.tox`, `.nox`) AND its own `.gitignore` holds nothing but comments and the single rule `*`. Why not "ask git": git reads
+  `.hypothesis`, `.tox`, `.nox`) AND its own `.gitignore` is a regular file holding nothing but comments and the single rule `*` AND no source-named file is inside. Why not "ask git": git reads
   every untracked `.gitignore`, which is exactly the agent-writable hiding JD4R-04 closed; the name plus the exact content bounds the
-  exception to what the tools write. Residual, named: an agent can put code in a directory with one of those names beside such a file; the
-  reviewer of the diff is the check. A self-hiding `*` anywhere else (`pay/.gitignore`), another rule, or a cache with no `.gitignore`
+  exception to what the tools write. Residual, named: a NON-source file (no extension the kit reads as code: `.py`, `.js`, `.sh`, `.sql`...) hidden inside a cache-named directory with a `*` `.gitignore` is not seen; a source-named file inside, a symlink, an unreadable entry or a cache over 50000 entries keeps the directory counted. The classifier is the source-name list, not the guard's `_mg_is_code`. Cost: one bounded `scandir` walk of the cache's own entries (names only, no open of cache files, no hash), cheaper than listing, reading and hashing every file as before; no git launch. A self-hiding `*` anywhere else (`pay/.gitignore`), another rule, or a cache with no `.gitignore`
   still counts. AC-MG-26. `.coverage` (an artifact a run rewrites) still counts.
 - **B2 in the other callers (ADR-068).** `_is_ledger_footprint` skipped any path with a `.uscha` component or a footprint file name at any
   depth. It is replaced by `_footprint_in(path, dirs, ledger_path)`, anchored to the directories a ledger lives in (the repo root of the

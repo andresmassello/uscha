@@ -233,7 +233,7 @@ same predicate ADR-065 introduced:
   - the fast-path untracked count;
   - the seal's dirty check;
   - the slice leak check.
-- **`_review_exclusions`** (3639) gets its paths from `_ledger_footprint_paths` (474), not from the
+- **`_review_exclusions`** gets its paths from `_ledger_footprint_paths`, not from the
   predicate. That helper also returns `.uscha/profile.jsonl` and `.uscha/profile.jsonl.1`.
 - **`gitignore_bytes`** in `install-uscha.py` lists `.uscha/` in a generated `.gitignore`.
 - **`doctor`** gives one advisory line when `.uscha/` exists and git does not ignore the log (it is tracked, or
