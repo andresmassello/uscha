@@ -1,5 +1,5 @@
-import glob, os, re, shutil, subprocess, sys, tempfile
-kit = sys.argv[1]
+import glob, os, re, shutil, subprocess, sys, tempfile, time
+kit = os.path.abspath(sys.argv[1])      # a relative kit would make dirname() empty, and an empty cwd is an error
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar
@@ -76,9 +76,11 @@ time.sleep(60)
 """
 
 
-def run_probe(own, name, program, args, expect_nonempty=False, sigterm=False):
-    d = os.path.join(own, name)
-    os.makedirs(d)
+def run_probe(own, name, program, args, expect_nonempty=False, sigterm=False, env_dir=None, prelude=""):
+    d = env_dir or os.path.join(own, name)
+    os.makedirs(d, exist_ok=True)
+    if prelude:
+        program = prelude + program
     env = {k: v for k, v in os.environ.items() if k not in ("USCHA_SUITE_TMP", MARK, "USCHA_SUITE_PARENT_TMP")}
     env.update(TEMP=d, TMP=d, TMPDIR=d, PYTHONIOENCODING="utf-8")
     cmd = [sys.executable, "-"] + args
@@ -99,8 +101,16 @@ def run_probe(own, name, program, args, expect_nonempty=False, sigterm=False):
     return d, "" if r.returncode == 0 else "exited %s: %s" % (r.returncode, r.stdout.decode("utf-8", "replace").strip()[-120:])
 
 
+PROBE_SCRIPT = """import os, sys
+sys.path.insert(0, os.path.join(%r, "tests"))
+import _harness
+print(os.environ.get("USCHA_BLOCK_TMP") or "none")
+"""
+
+
 def probes(prelude):
-    p = []
+    """(problems, how many probes ran): the OK line counts what ran, not what the platform might have run."""
+    p, ran = [], 0
     own = tempfile.mkdtemp(prefix="uscha-tm-alone-")
     try:
         have_bash = "bash" if shutil.which("bash") else "nobash"
@@ -112,6 +122,7 @@ def probes(prelude):
             jobs.append(("c", PROBE_C, [kit], True))
         for name, prog, args, sig in jobs:
             d, err = run_probe(own, name, prog, args, sigterm=sig)
+            ran += 1
             left = sorted(os.listdir(d))
             if err:
                 p.append("probe %s: %s" % (name, err))
@@ -119,21 +130,59 @@ def probes(prelude):
                 p.append("probe %s left %d entries in the system temp: %s" % (name, len(left), ", ".join(left[:3])))
         # control: the same environment DOES receive a bare mkdtemp, so an empty directory above is a measurement
         d, err = run_probe(own, "control", "import tempfile; tempfile.mkdtemp()\n", [])
+        ran += 1
         if err or len(os.listdir(d)) != 1:
             p.append("control: a bare mkdtemp did not land in the redirected temp (%s)" % err)
+        # AC-TM-05: a script that merely imports _harness (tools/model-check.py, _witness.py as a child) is not a block process
+        sd = os.path.join(own, "script")
+        os.makedirs(sd)
+        script = os.path.join(sd, "importer.py")
+        with open(script, "w") as fh:
+            fh.write(PROBE_SCRIPT % os.path.join(kit))
+        tdir = os.path.join(own, "script-temp")
+        os.makedirs(tdir)
+        env = {k: v for k, v in os.environ.items() if k not in ("USCHA_SUITE_TMP", MARK, "USCHA_SUITE_PARENT_TMP")}
+        env.update(TEMP=tdir, TMP=tdir, TMPDIR=tdir, PYTHONIOENCODING="utf-8")
+        r = subprocess.run([sys.executable, script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=sd)
+        ran += 1
+        if r.returncode != 0 or r.stdout.decode("utf-8", "replace").strip() != "none" or os.listdir(tdir):
+            p.append("a script that imports _harness made a block root: %r %r" % (r.stdout[-80:], os.listdir(tdir)))
+        # AC-TM-05: a block run alone sweeps the roots a hard kill left behind -- only a block-root-shaped directory past the age
+        stale_dir = os.path.join(own, "sweep")
+        os.makedirs(stale_dir)
+        old = time.time() - 48 * 3600
+        for name, kind in (("uscha-block-oldold01", "d"), ("uscha-block-newnew01", "d"), ("uscha-block-x", "d"),
+                           ("uscha-block-oldfile1", "f"), ("uscha-other-oldold01", "d")):
+            full = os.path.join(stale_dir, name)
+            if kind == "d":
+                os.makedirs(full)
+            else:
+                open(full, "w").close()
+            if name not in ("uscha-block-newnew01",):
+                os.utime(full, (old, old))
+        d, err = run_probe(own, "sweep-run", "import os, subprocess, sys, tempfile\n" + prelude + "print(1)\n", [kit], env_dir=stale_dir)
+        ran += 1
+        left = sorted(os.listdir(stale_dir))
+        want = ["uscha-block-newnew01", "uscha-block-oldfile1", "uscha-block-x", "uscha-other-oldold01"]
+        if err or left != want:
+            p.append("sweep: %s left %r, want %r" % (err, left, want))
     finally:
         st.rmtree_robust(own)
-    return p
+    return p, ran
 
 
 try:
     sp, prelude = static()
-    pp = probes(prelude) if prelude else ["no prelude to probe"]
+    pp, ran = probes(prelude) if prelude else (["no prelude to probe"], 0)
     problems = sp + pp
-    res["AC-TM-04"] = not problems
-    why["AC-TM-04"] = "; ".join(problems)
+    res["AC-TM-04"] = not [x for x in problems if not x.startswith(("a script", "sweep"))]
+    why["AC-TM-04"] = "; ".join(x for x in problems if not x.startswith(("a script", "sweep")))
+    res["AC-TM-05"] = not [x for x in problems if x.startswith(("a script", "sweep"))]
+    why["AC-TM-05"] = "; ".join(x for x in problems if x.startswith(("a script", "sweep")))
 except Exception as exc:
     res["AC-TM-04"], why["AC-TM-04"] = False, "raised %s: %s" % (type(exc).__name__, exc)
+    res["AC-TM-05"], why["AC-TM-05"] = False, why["AC-TM-04"]
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
-print("OK every block is covered before its first temp dir; three probes run alone left nothing" if res["AC-TM-04"]
-      else "BAD AC-TM-04 | " + why["AC-TM-04"])
+bad = [k for k, v in res.items() if v is False]
+print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "
+       "a stale block root is swept" % ran) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))

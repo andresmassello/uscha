@@ -116,6 +116,40 @@ BLOCK_MARK = "USCHA_BLOCK_TMP"
 BLOCK_PREFIX = "uscha-block-"
 
 
+BLOCK_RX = re.compile(r"^" + re.escape(BLOCK_PREFIX) + r"[A-Za-z0-9_]{8}$")      # tempfile.mkdtemp's 8 random characters
+
+
+def _is_block_process():
+    """True for a process that was given its program on stdin (`python - <args> < block.py`, or `-c`): how the suite runs every
+    block. A script that merely imports `_harness` (tools/model-check.py, the witness helper run as a child) is not one and
+    makes no root (2.25.3, AC-TM-05)."""
+    return bool(sys.argv) and sys.argv[0] in ("-", "-c", "")
+
+
+def sweep_block_roots(tmp, now=None, hours=STALE_HOURS):
+    """Remove the `uscha-block-*` roots directly under `tmp` whose last change is older than `hours` (a hard kill skips the atexit
+    cleanup); returns the names removed. One listing of `tmp`. Only a plain directory named exactly like a block root is touched
+    (a file, a link, a foreign or short name stays), and a root a live run is using was changed seconds ago, so it never ages out
+    (no pid is probed: on Windows `os.kill(pid, 0)` terminates the process)."""
+    now = time.time() if now is None else now
+    gone = []
+    try:
+        entries = [e for e in os.scandir(tmp) if BLOCK_RX.match(e.name)]
+    except OSError:
+        return gone
+    for e in entries:
+        try:
+            if e.is_symlink() or not e.is_dir(follow_symlinks=False):
+                continue
+            if now - e.stat(follow_symlinks=False).st_mtime < hours * 3600:
+                continue
+        except OSError:
+            continue
+        if rmtree_robust(e.path):
+            gone.append(e.name)
+    return gone
+
+
 def ensure_block_root():
     """A block run ALONE (outside smoke-engine.sh) gets its own temp root, removed when the interpreter exits (2.25.2,
     AC-TM-04). Inside the suite USCHA_SUITE_TMP is set and nothing happens. Called before a block's first mkdtemp: by
@@ -125,10 +159,11 @@ def ensure_block_root():
     itself be a leftover). TMPDIR / TEMP / TMP and `tempfile.tempdir` point at it, so every tempfile call, every child
     process and every `mktemp` lands inside it. USCHA_BLOCK_TMP marks it so a child interpreter that imports this module
     does not make a second root. Idempotent; returns the root, or None when it did nothing."""
-    if os.environ.get("USCHA_SUITE_TMP") or os.environ.get(BLOCK_MARK):
+    if os.environ.get("USCHA_SUITE_TMP") or os.environ.get(BLOCK_MARK) or not _is_block_process():
         return None
     import atexit
     import signal
+    sweep_block_roots(os.path.realpath(tempfile.gettempdir()))     # what a hard kill of an earlier run left behind
     root = os.path.realpath(tempfile.mkdtemp(prefix=BLOCK_PREFIX))
     for key in ("TMPDIR", "TEMP", "TMP"):
         os.environ[key] = root
