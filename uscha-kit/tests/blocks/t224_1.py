@@ -125,12 +125,13 @@ def v_model_check():
     if not os.path.isfile(mc) or not glob.glob(os.path.join(root, "docs", "*", "models", "models.json")):
         return "unmeasured", "model-check: tools/model-check.py or the model manifests are not in this tree"
     t = fresh_dir("t")
+    marker = os.path.join(fresh_dir("mark"), "ran.txt")           # OUTSIDE the redirected temp: proves the stand-in TLC was started
     stub = os.path.join(fresh_dir("stub"), "tlc.py")
-    write(stub, "print('Model checking completed. No error has been found.')" + NL)
+    write(stub, "open(%r, 'a').write('x')" % marker + NL + "print('Model checking completed. No error has been found.')" + NL)
     p = run(root, [PY, mc, "run", "--root", root, "--tier", "ci", "--tlc-cmd", PYF + " " + stub.replace(chr(92), "/")], t)
     text = out(p)
-    if "TLC could not start" in text or not text.strip():
-        return "leak", "model-check did not run the stand-in TLC (rc %s): %s" % (p.returncode, text[-160:])
+    if not os.path.isfile(marker) or "No error has been found" not in text:
+        return "leak", "model-check did not run the stand-in TLC (marker %s, rc %s): %s" % (os.path.isfile(marker), p.returncode, text[-160:])
     if left(t):
         return "leak", "left %r" % left(t)
     return "ok", ""
@@ -215,10 +216,16 @@ def case08():
         return False, "doctor --json: " + err
     if base_rows:
         p.append("a clean temp reports stale entries: %r" % base_rows)
-    if len(rows) != 1 or "2" not in rows[0].get("title", "") or rows[0].get("level") != "warn":
-        p.append("the advisory is not one warn row counting the 2 stale entries: %r" % rows)
-    elif "uscha-old" not in rows[0].get("detail", ""):
-        p.append("the advisory does not name examples: %r" % rows[0].get("detail"))
+    lead = (rows[0].get("title", "").split() or [""])[0] if len(rows) == 1 else ""
+    if len(rows) != 1 or lead != "2" or rows[0].get("level") != "warn":
+        p.append("the advisory is not one warn row whose leading count is exactly 2: %r" % rows)
+    else:
+        det = rows[0].get("detail", "")
+        if "uscha-old" not in det:
+            p.append("the advisory does not name examples: %r" % det)
+        for name in ("uscha-fresh", "other-old", "uscha-suite"):
+            if name in det:
+                p.append("the advisory names %s, which is not a stale uscha-* entry" % name)
     if rc != base_rc:
         p.append("the exit code moved (%s vs %s)" % (rc, base_rc))
     gone = [n for n, f in made.items() if not os.path.lexists(f)]

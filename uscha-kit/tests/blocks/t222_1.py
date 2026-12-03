@@ -7,6 +7,7 @@ import _suite_tmp as st
 BLOCKS = os.path.join(kit, "tests", "blocks")
 MARK = getattr(st, "BLOCK_MARK", "USCHA_BLOCK_TMP")
 res, why = {}, {}
+SKIPS = []
 
 
 def read(path):
@@ -160,12 +161,29 @@ def probes(prelude):
                 open(full, "w").close()
             if name not in ("uscha-block-newnew01",):
                 os.utime(full, (old, old))
+        # a link named like a stale block root is never followed or removed (its target stays too); skipped, with the reason printed,
+        # where symlinks cannot be created (Windows without the privilege)
+        link_name, link_ok = "uscha-block-linklk01", False
+        target = os.path.join(own, "link-target")
+        os.makedirs(target)
+        open(os.path.join(target, "keep.txt"), "w").close()
+        try:
+            os.symlink(target, os.path.join(stale_dir, link_name), target_is_directory=True)
+            link_ok = True
+            try:
+                os.utime(os.path.join(stale_dir, link_name), (old, old), follow_symlinks=False)
+            except (NotImplementedError, OSError):
+                os.utime(target, (old, old))             # the link's own age cannot be set here; the target is aged instead
+        except (OSError, NotImplementedError, AttributeError) as exc:
+            SKIPS.append("a linked stale root: symlinks cannot be created here (%s)" % type(exc).__name__)
         d, err = run_probe(own, "sweep-run", "import os, subprocess, sys, tempfile\n" + prelude + "print(1)\n", [kit], env_dir=stale_dir)
         ran += 1
         left = sorted(os.listdir(stale_dir))
-        want = ["uscha-block-newnew01", "uscha-block-oldfile1", "uscha-block-x", "uscha-other-oldold01"]
-        if err or left != want:
-            p.append("sweep: %s left %r, want %r" % (err, left, want))
+        want = ["uscha-block-newnew01", "uscha-block-oldfile1", "uscha-block-x", "uscha-other-oldold01"] + ([link_name] if link_ok else [])
+        if err or sorted(left) != sorted(want):
+            p.append("sweep: %s left %r, want %r" % (err, left, sorted(want)))
+        if link_ok and not os.path.isfile(os.path.join(target, "keep.txt")):
+            p.append("sweep: the target of a linked stale root was removed")
     finally:
         st.rmtree_robust(own)
     return p, ran
@@ -185,4 +203,4 @@ except Exception as exc:
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
 print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "
-       "a stale block root is swept" % ran) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))
+       "a stale block root is swept%s" % (ran, (" (skipped: " + "; ".join(SKIPS) + ")") if SKIPS else "")) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))
