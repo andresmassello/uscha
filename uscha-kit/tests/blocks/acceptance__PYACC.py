@@ -497,7 +497,7 @@ FAMILIES = (
      _seq("AC-TM", 4, 5) + ("AC-TM-09",)),
     # AC-MG-27 reads the committed .gitignore of the repo root: None = UNMEASURED from an extracted kit.
     (".hygiene-cases.json", "hygiene-batch", "T223",                          # 2.25.3
-     ("AC-MG-25", "AC-MG-26", "AC-MG-27", "AC-MG-28", "AC-SEC-32")),
+     ("AC-MG-25", "AC-MG-26", "AC-MG-27", "AC-MG-28", "AC-MG-29", "AC-SEC-32")),
     # AC-TM-07 is None (UNMEASURED, with the named verb) when coverage.py, the model manifests or a shell to probe a hook are absent.
     (".engine-temp-cases.json", "engine-temp-hygiene", "T224",               # 2.25.3
      _seq("AC-TM", 7, 8)),

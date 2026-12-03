@@ -7,7 +7,7 @@ import _suite_tmp as st
 BLOCKS = os.path.join(kit, "tests", "blocks")
 MARK = getattr(st, "BLOCK_MARK", "USCHA_BLOCK_TMP")
 res, why = {}, {}
-SKIPS = []
+LINK_SKIPS = []                                  # the linked-root leg's own list: AC-TM-09 reads UNMEASURED from it alone
 
 
 def read(path):
@@ -177,15 +177,25 @@ def probes(prelude):
                 raise NotImplementedError("the link's own mtime cannot be aged")
             link_ok = True
         except (OSError, NotImplementedError, AttributeError) as exc:
-            if os.path.lexists(os.path.join(stale_dir, link_name)):
-                os.rmdir(os.path.join(stale_dir, link_name)) if os.name == "nt" else os.remove(os.path.join(stale_dir, link_name))
-            SKIPS.append("a linked stale root: no aged symlink can be made here (%s)" % type(exc).__name__)
+            try:                                                  # a half-made link: remove it, and never fail the cleanup itself
+                if os.path.lexists(os.path.join(stale_dir, link_name)):
+                    os.rmdir(os.path.join(stale_dir, link_name)) if os.name == "nt" else os.remove(os.path.join(stale_dir, link_name))
+            except OSError:
+                pass
+            LINK_SKIPS.append("a linked stale root: no aged symlink can be made here -- `os.utime(follow_symlinks=False)` is unsupported "
+                              "or the link was not created (%s)" % type(exc).__name__)
         d, err = run_probe(own, "sweep-run", "import os, subprocess, sys, tempfile\n" + prelude + "print(1)\n", [kit], env_dir=stale_dir)
         ran += 1
         left = sorted(os.listdir(stale_dir))
         want = ["uscha-block-newnew01", "uscha-block-oldfile1", "uscha-block-x", "uscha-other-oldold01"] + ([link_name] if link_ok else [])
-        if err or sorted(left) != sorted(want):
-            p.append("%s: %s left %r, want %r" % ("link" if link_ok and link_name not in left else "sweep", err, left, sorted(want)))
+        # each assertion carries its own tag, so a sweep that crashed or removed a plain root is never reported as the link's fault
+        if err:
+            p.append("sweep: the run failed: %s" % err)
+        plain = [x for x in left if x != link_name]
+        if sorted(plain) != sorted(x for x in want if x != link_name):
+            p.append("sweep: left %r, want %r" % (plain, sorted(x for x in want if x != link_name)))
+        if link_ok and link_name not in left:
+            p.append("link: the link itself was removed")
         if link_ok and not os.path.isfile(os.path.join(target, "keep.txt")):
             p.append("link: the target of a linked stale root was removed")
     finally:
@@ -205,8 +215,8 @@ try:
     # it is UNMEASURED with the reason -- never a pass, and it does not take the rest of AC-TM-05 with it
     res["AC-TM-09"] = not [x for x in problems if x.startswith("link")]
     why["AC-TM-09"] = "; ".join(x for x in problems if x.startswith("link"))
-    if res["AC-TM-09"] and SKIPS:
-        res["AC-TM-09"], why["AC-TM-09"] = None, "UNMEASURED: " + "; ".join(SKIPS)
+    if res["AC-TM-09"] and LINK_SKIPS:
+        res["AC-TM-09"], why["AC-TM-09"] = None, "UNMEASURED: " + "; ".join(LINK_SKIPS)
 except Exception as exc:
     res["AC-TM-04"], why["AC-TM-04"] = False, "raised %s: %s" % (type(exc).__name__, exc)
     res["AC-TM-05"], why["AC-TM-05"] = False, why["AC-TM-04"]
@@ -214,4 +224,4 @@ except Exception as exc:
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
 print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "
-       "a stale block root is swept%s" % (ran, (" (skipped: " + "; ".join(SKIPS) + ")") if SKIPS else "")) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))
+       "a stale block root is swept%s" % (ran, (" (skipped: " + "; ".join(LINK_SKIPS) + ")") if LINK_SKIPS else "")) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))

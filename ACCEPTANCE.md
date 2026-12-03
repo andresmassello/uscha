@@ -3216,11 +3216,12 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
   layout plus ONE entry the tool does not write -- an extensionless shebang file, `.pth`, `.html`, `Dockerfile`, `.mts`, `.py`, `.pyc`, a top-level `.json`,
   an unknown name in `v/cache`, a non-hex name or a sub-directory under the ruff version -- keeps the whole cache counted (each asserted in the exact
   listing and in signal 1); so do `.tox`, `.nox` and `.hypothesis`, a cache whose `.gitignore` holds another or an extra rule or is missing, and a self-hiding `*`
-  in `src/`; a COMMITTED nested `.gitignore` is still honoured. The prune walk is charged to the shared `_UNTRACKED_CAP`: over it the cache is counted and the listing fails closed.
-- [ ] AC-MG-28 - an entry that is not a plain file or directory keeps a tool cache counted (2.25.3, round 2): a symlink, and on Windows a junction (`mklink /J`,
-  a reparse point `is_symlink()` does not see before Python 3.12), inside each of the three caches, and a cache whose `.gitignore` is a symlink to a `*` file (the target
-  sits where the committed rules hide it, so the listing is judged on the cache's own entries; a regular `.gitignore` is the control that prunes). UNMEASURED, with the
-  reason, where a link cannot be made.
+  in `src/`; a COMMITTED nested `.gitignore` is still honoured. The prune walks share ONE pool of their own per listing (sized `_UNTRACKED_CAP`, never charged to the main budget): two caches that each fit and not together leave one refused, a pruned cache plus files over the main cap stays measured, a refused cache is charged once, and a cache nested in a refused one is not walked again. The cache directory must be a plain directory and its `.gitignore` exactly `*` as bytes (a NEL or a no-break space is not `*`); `missing_stubs` is part of a mypy version directory. Layouts: `uscha-kit/REFERENCE.md`.
+- [ ] AC-MG-28 - a SYMLINK keeps a tool cache counted (2.25.3, rounds 2-3): one replacing a layout directory (whose target holds a valid layout), one taking a
+  name the layout allows (`3.13/x.json`, `v/cache/lastfailed`, a hex name), a cache whose `.gitignore` is a symlink to a `*` file (a regular one is the control that
+  prunes), and the cache directory itself a symlink. UNMEASURED, with the reason, where a symlink cannot be made.
+- [ ] AC-MG-29 - a Windows JUNCTION (`mklink /J`, a reparse point `is_symlink()` does not see before Python 3.12) keeps a tool cache counted: replacing a layout directory
+  in each of the three caches, and as the cache directory itself. Measured on Windows; UNMEASURED off Windows (no junctions there).
 - [ ] AC-MG-27 - the committed `.gitignore` keeps hiding `.claude/worktrees/` (2.25.3): an untracked file in an agent worktree there does not read
   as changed code under the repo's own committed rules, and the same project without that line shows it (the teeth). UNMEASURED from an extracted kit.
 - [ ] AC-MG-17 - signal 1 does not use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
@@ -3491,7 +3492,7 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   (`tools/model-check.py`, the witness helper) makes no `uscha-block-*` root; a block run alone removes `uscha-block-*` directories older than 24 h
   and leaves a fresh one, a file and a foreign or short name; T222 counts the probes it ran and resolves a relative kit path to absolute (T222).
 - [ ] AC-TM-09 - the sweep never follows or removes a link named like a stale block root, nor its target (2.25.3, T222): the link's own mtime is asserted old before the
-  case is trusted. UNMEASURED, with the reason, where no symlink with its own old mtime can be made (Windows has no `utime` on a link).
+  case is trusted. UNMEASURED, with the reason, where no symlink with its own old mtime can be made (where `os.utime(follow_symlinks=False)` is unsupported).
 - [ ] AC-TM-07 - every engine verb that makes temp dirs leaves them empty (2.25.3, T224): with TEMP / TMP / TMPDIR at a fresh empty directory,
   `security-scan` (and `.uscha/` holds no `sec-tmp-*`), `cleanroom` (its tree was under the redirected temp), `golden-coverage`, `model-check`
   (TLC stand-in) and `doctor`'s hook probe each leave it empty, with a control process that does leave one. A verb whose tool is absent

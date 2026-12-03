@@ -23449,13 +23449,14 @@ def _git_listing(work):
 # virtualenv and can never prune safely).
 # Residual, named: a file whose NAME fits the layout (a `.json` or `.db` under `.mypy_cache`, `lastfailed` under `v/cache`, a hex name
 # under `.ruff_cache/<version>/`) is not read, so content an interpreter is told to run explicitly through such a file is not seen.
-# Cost: ONE lazy `scandir` walk of the cache's own entries -- names and entry types only, no open of a cache file, no hash -- charged to
-# the caller's shared `_UNTRACKED_CAP` budget (over it the directory is counted, and the listing then fails closed as before). It lists no
+# Cost: ONE lazy `scandir` walk of the cache's own entries -- names and entry types only, no open of a cache file, no hash -- charged to a
+# POOL of its own (one per listing, sized `_UNTRACKED_CAP`, shared by every prune walk), never to the main walk's budget: a pruned cache costs
+# the listing nothing, a refused one is charged once, by the main walk, and an empty pool refuses the cache (counted). It lists no
 # subtree twice: a cache-named directory inside a directory this walk already refused is not asked again. Where the filesystem reports
 # entry types (`d_type`); where it does not, `scandir` asks the OS (one `lstat` per entry).
 _TOOL_CACHE_NAMES = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache"))
 _CACHE_TAG_NAMES = frozenset((".gitignore", "CACHEDIR.TAG"))
-_VERSION_DIR_RX = re.compile(r"\A\d+(?:\.\d+)+\Z")
+_VERSION_DIR_RX = re.compile(r"\A[0-9]+(?:\.[0-9]+)+\Z")
 _HEX_NAME_RX = re.compile(r"\A[0-9a-f]+\Z")
 _MYPY_FILE_SUFFIXES = (".json", ".db", ".db-journal", ".db-wal", ".db-shm")
 _REPARSE_POINT = 0x400        # FILE_ATTRIBUTE_REPARSE_POINT: a Windows junction or mount point (`is_symlink()` is False for it before 3.12)
@@ -23468,7 +23469,9 @@ def _cache_entry_ok(tool, rel, name, is_dir):
     if tool == ".mypy_cache":
         if not rel:
             return (not is_dir and name in _CACHE_TAG_NAMES) or (is_dir and _VERSION_DIR_RX.match(name) is not None)
-        return is_dir or name.endswith(_MYPY_FILE_SUFFIXES)
+        if is_dir or name.endswith(_MYPY_FILE_SUFFIXES):
+            return True
+        return name == "missing_stubs" and "/" not in rel          # a plain file at the top of a version directory (mypy's own name)
     if tool == ".pytest_cache":
         if not rel:
             return (not is_dir and (name in _CACHE_TAG_NAMES or name == "README.md")) or (is_dir and name == "v")
@@ -23482,13 +23485,18 @@ def _cache_entry_ok(tool, rel, name, is_dir):
 
 def _self_ignoring_cache(work, d, budget):
     """Is the work-tree-relative directory `d` a tool cache that ignores itself and holds only what the tool writes (see above)?
-    `budget` is the caller's shared one-element list of remaining entries; each entry looked at is charged to it."""
+    `budget` is the listing's ONE pool for prune walks (a one-element list of remaining entries, shared by every walk of the listing and
+    separate from the main walk's budget); each entry looked at is charged to it, and an empty pool refuses the cache."""
     tool = d.rsplit("/", 1)[-1]
     if tool not in _TOOL_CACHE_NAMES:
         return False
     full = os.path.join(work, d)
     gi = os.path.join(full, ".gitignore")
     try:
+        # the directory ITSELF must be a plain directory: a symlink or a Windows junction/reparse point is somebody else's tree
+        st_ = os.lstat(full)
+        if not stat.S_ISDIR(st_.st_mode) or getattr(st_, "st_file_attributes", 0) & _REPARSE_POINT:
+            return False
         # lstat first: a link (to a `*` file elsewhere) or a FIFO (open() would hang) is not the tool's own file
         if not stat.S_ISREG(os.lstat(gi).st_mode):
             return False
@@ -23498,8 +23506,9 @@ def _self_ignoring_cache(work, d, budget):
         return False
     if len(text) > 4096:
         return False
-    rules = [ln.strip() for ln in text.decode("utf-8", "replace").splitlines()]
-    if [ln for ln in rules if ln and not ln.startswith("#")] != ["*"]:
+    # BYTES, not text: the string methods split on a NEL and strip a no-break space, which git does not
+    rules = [ln[:-1] if ln.endswith(b"\r") else ln for ln in text.split(b"\n")]
+    if [ln for ln in rules if ln and not ln.startswith(b"#")] != [b"*"]:
         return False
     stack = [(full, "")]
     while stack:
@@ -23546,6 +23555,7 @@ def _git_untracked_all(work):
                     rules[p.rsplit("/", 1)[0] if "/" in p else ""] = _ig_compile(data.decode("utf-8", "replace"))
         m = _IgMatcher(rules)
         out, budget = set(), [_UNTRACKED_CAP]
+        pool = [_UNTRACKED_CAP]          # the prune walks' own pool: a pruned cache never touches the main budget (2.25.2 had no such charge)
         for ent in others:
             if not ent.endswith("/"):
                 if not m.ignored(ent.split("/"), False):
@@ -23558,7 +23568,7 @@ def _git_untracked_all(work):
                 if m.ignored(d.split("/"), True):
                     continue
                 if not refused and d.rsplit("/", 1)[-1] in _TOOL_CACHE_NAMES:
-                    if _self_ignoring_cache(work, d, budget):
+                    if _self_ignoring_cache(work, d, pool):
                         continue
                     refused = True
                 try:

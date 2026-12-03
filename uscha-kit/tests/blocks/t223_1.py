@@ -167,7 +167,7 @@ LAYOUTS = {
     "mypy": (".mypy_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL,
         "3.13/cache.0.db": "x", "3.13/cache.1.db-journal": "x", "3.13/cache.2.db-wal": "x", "3.13/cache.2.db-shm": "x",
-        "3.13/@plugins_snapshot.json": "{}", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
+        "3.13/@plugins_snapshot.json": "{}", "3.13/missing_stubs": "", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
     "pytest": (".pytest_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL, "README.md": "# pytest cache" + NL,
         "v/cache/lastfailed": "{}", "v/cache/nodeids": "[]", "v/cache/stepwise": "[]"}),
@@ -186,6 +186,13 @@ EXTRAS = (
     ("pytest", "README.txt", "x", "a README.txt"),
     ("ruff", "0.15.20/notahex", "x", "a non-hex name under the version"), ("ruff", "0.15.20/sub/aabb", "x", "a sub-directory under the version"),
     ("ruff", "x.py", "x = 1" + NL, "a .py at the top of the cache"),
+    ("ruff", HEX19, "x", "a hex-named file at the top of the cache"),
+    ("pytest", "lastfailed", "{}", "lastfailed at the top of the cache"), ("pytest", "v/lastfailed", "{}", "lastfailed under v"),
+    ("pytest", "v/cache/sub/lastfailed", "{}", "lastfailed below v/cache"),
+    ("mypy", "3.13x/cache.0.db", "x", "a version directory named 3.13x"), ("mypy", "abc/cache.0.db", "x", "a version directory named abc"),
+    ("mypy", "\u0663.\u0661\u0663/cache.0.db", "x", "a version directory in Arabic-Indic digits"),
+    ("mypy", "3.13/pkg/missing_stubs", "", "missing_stubs below the version directory"), ("mypy", "3.13/x.ff", "x", "a .ff file"),
+    ("ruff", "0.15.20/" + "ABCDEF0123456789AB", "x", "an upper-case hex name"),
 )
 # the three names the cache exception lost: a venv, a test-runner dir, a hypothesis database. Nothing there is pruned.
 DROPPED = ((".tox", "pyvenv.cfg"), (".nox", "x.json"), (".hypothesis", "examples/ab"))
@@ -194,6 +201,16 @@ DROPPED = ((".tox", "pyvenv.cfg"), (".nox", "x.json"), (".hypothesis", "examples
 def listing(mod, d):
     """The engine's untracked listing without its own footprint (the ledger and its lock, `.uscha/`, the test run's report): what a user's tree adds."""
     return sorted(x for x in (mod._git_untracked_all(d) or ()) if not x.startswith(("QA-LEDGER.json", ".uscha/", "reports/")))
+
+
+def lean(prefix):
+    """A bare repository (one committed file): no engine files, so the untracked listing holds exactly what a test plants."""
+    d = tmp(prefix)
+    write(os.path.join(d, "a.py"), "v = 0" + NL)
+    write(os.path.join(d, ".gitignore"), "__pycache__/" + NL)
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+        sh(d, "git", "-c", "user.email=t@t", "-c", "user.name=t", *argv)
+    return d
 
 
 def lay(d, tool, extra=None, prefix=""):
@@ -262,31 +279,109 @@ def case26():
     write(os.path.join(f, "gen", "out", "o.py"), "o = 1" + NL)
     if drift_ids(f) != []:
         p.append("a committed nested .gitignore is not honoured: %r" % drift_ids(f))
-    # one budget: the prune walk is charged to the caller's _UNTRACKED_CAP and over it the directory is counted (then the listing fails)
-    b = project("c26b")
-    lay(b, "mypy")
-    for i in range(30):
-        write(os.path.join(b, ".mypy_cache", "3.13", "p%d.meta.json" % i), "{}")
+    # the cache's .gitignore is read as BYTES and must be exactly `*` (comments and blank lines aside; a CRLF is fine): a NEL, a
+    # no-break space or any other text the unicode string methods would strip or split is not `*`
+    for what, raw, want in (("`*` with CRLF line ends", b"# c\r\n*\r\n", True), ("`*` and a NEL", b"*\xc2\x85", False),
+                            ("`*` and a no-break space", b"*\xc2\xa0", False), ("`*` and a trailing space", b"* " + b"\n", False),
+                            ("`*` and a form feed", b"*\x0c", False)):
+        e = lean("c26g")
+        lay(e, "mypy")
+        with open(os.path.join(e, ".mypy_cache", ".gitignore"), "wb") as fh:
+            fh.write(raw)
+        if bool(mod._self_ignoring_cache(e, ".mypy_cache", [mod._UNTRACKED_CAP])) is not want:
+            p.append("a cache .gitignore of %s is %s" % (what, "not pruned" if want else "pruned"))
+    # the prune walks have ONE pool of their own, shared by every walk of a listing; the main budget is the walk of what counts
+    probe = lean("c26n")
+    lay(probe, "mypy")
+    n = sum(len(dn) + len(fn) for _r, dn, fn in os.walk(os.path.join(probe, ".mypy_cache")))
     saved = mod._UNTRACKED_CAP
     try:
-        mod._UNTRACKED_CAP = 12
-        if mod._git_untracked_all(b) is not None:
-            p.append("a cache over the shared budget does not fail closed")
-        mod._UNTRACKED_CAP = saved
-        if listing(mod, b):
-            p.append("the same cache is not pruned under the default budget: %r" % (listing(mod, b)[:3],))
+        # (a) two pruned caches that each fit the pool alone and not together: the second is refused (counted), the listing stays measured
+        e = lean("c26a")
+        lay(e, "mypy")
+        lay(e, "mypy", prefix="sub")
+        mod._UNTRACKED_CAP = n + 3
+        got = mod._git_untracked_all(e)
+        if got is None:
+            p.append("two caches that fit the pool one at a time make the listing fail (the pool is not shared, or it is the main budget)")
+        else:
+            roots = sorted(set(x.split("/.mypy_cache/")[0] if "/.mypy_cache/" in x else x.split("/")[0] for x in got if "mypy_cache" in x))
+            if len(roots) != 1:
+                p.append("the pool is not shared: both or neither of two caches is pruned %r" % roots)
+        # (b) a pruned cache plus untracked files whose sum is over the cap while each part fits: still measured, the files counted
+        e = lean("c26b")
+        lay(e, "mypy")
+        m = n - 2
+        for i in range(m):
+            write(os.path.join(e, "many", "f%d.txt" % i), "x")
+        mod._UNTRACKED_CAP = n + 2
+        got = mod._git_untracked_all(e)
+        if got is None or len([x for x in got if x.startswith("many/")]) != m or [x for x in got if "mypy_cache" in x]:
+            p.append("a pruned cache is charged to the listing budget (%s)" % ("None" if got is None else len(got)))
+        # (c) a refused cache that just fits the cap on its own is charged ONCE (it was charged by both walks)
+        e = lean("c26c")
+        lay(e, "mypy", ("3.13/run", "#!/bin/sh" + NL))
+        t = sum(len(dn) + len(fn) for _r, dn, fn in os.walk(os.path.join(e, ".mypy_cache")))
+        mod._UNTRACKED_CAP = t
+        got = mod._git_untracked_all(e)
+        if got is None or ".mypy_cache/3.13/run" not in got:
+            p.append("a refused cache is charged more than once (cap %d, entries %d: %s)" % (t, t, "None" if got is None else "listed"))
+        # a refused cache over the cap still fails closed: the main walk itself overflows
+        mod._UNTRACKED_CAP = t - 1
+        if mod._git_untracked_all(e) is not None:
+            p.append("a refused cache over the main budget does not fail the listing")
     finally:
         mod._UNTRACKED_CAP = saved
+    # (d) a cache-named directory inside a refused cache is not asked again: its own entries are listed once, by the main walk
+    e = lean("c26i")
+    lay(e, "mypy", ("evil.py", "x = 1" + NL))
+    write(os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache", ".gitignore"), CACHE_GI)
+    write(os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache", "3.13", "cache.0.db"), "x")
+    inner = os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache")
+    seen_calls = []
+    real_scandir = os.scandir
+
+    def spy(path="."):
+        seen_calls.append(os.fspath(path))
+        return real_scandir(path)
+    os.scandir = spy
+    try:
+        mod._git_untracked_all(e)
+    finally:
+        os.scandir = real_scandir
+    n_inner = len([c for c in seen_calls if os.path.normpath(c) == os.path.normpath(inner)])
+    if n_inner != 1:
+        p.append("a cache nested inside a refused cache is walked %d times, not once" % n_inner)
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
-# --- AC-MG-28: an entry that is not a plain file or directory keeps a cache counted (a link, a junction, a linked .gitignore) --------
+# --- AC-MG-28 / AC-MG-29: an entry that is not a plain file or directory keeps a cache counted (a symlink; a junction) ----------------
 def junction(link, target):
-    """Make a Windows junction with `mklink /J` (needs no privilege); None when it cannot be made here."""
+    """Make a Windows junction with `mklink /J` (needs no privilege): True, False when it failed, None off Windows."""
     if os.name != "nt":
         return None
     r = subprocess.run(["cmd", "/c", "mklink", "/J", link, target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return r.returncode == 0 and os.path.exists(link)
+
+
+def unlink(path, junc=False):
+    try:
+        if junc:
+            os.rmdir(path)                                      # never rmtree through a junction
+        elif os.path.lexists(path):
+            os.remove(path) if not os.path.isdir(path) or os.path.islink(path) else os.rmdir(path)
+    except OSError:
+        pass
+
+
+# where each tool's layout holds a DIRECTORY the link replaces, with a valid layout inside the target, and the FILE a link takes the name of
+REPL = {"mypy": ("3.13", {"cache.0.db": "x"}, "3.13/x.json"),
+        "pytest": ("v/cache", {"lastfailed": "{}"}, "v/cache/lastfailed"),
+        "ruff": ("0.15.20", {HEX19: "x"}, "0.15.20/" + HEX19[::-1])}
+
+
+def counted(mod, e, cdir):
+    return cdir + "/.gitignore" in listing(mod, e)
 
 
 def case28():
@@ -310,35 +405,103 @@ def case28():
         want = [] if regular else sorted([".mypy_cache/.gitignore"] + [".mypy_cache/" + x for x in LAYOUTS["mypy"][1] if x != ".gitignore"])
         if seen != want:
             p.append("%s: untracked listing %r, want %r" % (what, seen[:4], want[:4]))
-    # a link or a junction INSIDE the cache, to a directory the committed rules hide
     for tool in ("mypy", "pytest", "ruff"):
-        cdir, files = LAYOUTS[tool]
-        sub = {"mypy": "3.13", "pytest": "v", "ruff": "0.15.20"}[tool]
-        for kind in ("symlink", "junction"):
-            e = project("c28l")
-            tests(e)
-            lay(e, tool)
-            os.makedirs(os.path.join(e, "__pycache__", "target"))
-            link = os.path.join(e, cdir, sub, "lnk")
-            if kind == "symlink":
-                try:
-                    os.symlink(os.path.join(e, "__pycache__", "target"), link, target_is_directory=True)
-                except (OSError, NotImplementedError, AttributeError) as exc:
-                    SKIPS.append("a symlink inside %s: cannot be created here (%s)" % (cdir, type(exc).__name__))
-                    continue
-            else:
-                made = junction(link, os.path.join(e, "__pycache__", "target"))
-                if made is None:
-                    continue                                    # POSIX: a junction does not exist, the symlink leg covers it
-                if not made:
-                    SKIPS.append("a junction inside %s: mklink /J failed" % cdir)
-                    continue
-            if listing(mod, e) == []:
-                p.append("a %s inside %s is pruned" % (kind, cdir))
+        cdir = LAYOUTS[tool][0]
+        sub, inside, fname = REPL[tool]
+        # a symlink to a directory TAKES THE PLACE of a layout directory, its target holding a valid layout: only the link test refuses it
+        e = project("c28d")
+        tests(e)
+        lay(e, tool)
+        shutil.rmtree(os.path.join(e, cdir, *sub.split("/")), ignore_errors=True)
+        for rel, body in inside.items():
+            write(os.path.join(e, "__pycache__", "tgt", rel), body)
+        link = os.path.join(e, cdir, *sub.split("/"))
+        try:
+            os.symlink(os.path.join(e, "__pycache__", "tgt"), link, target_is_directory=True)
+        except (OSError, NotImplementedError, AttributeError) as exc:
+            SKIPS.append("a symlink replacing %s/%s: cannot be created here (%s)" % (cdir, sub, type(exc).__name__))
+        else:
+            if not counted(mod, e, cdir):
+                p.append("a symlink replacing %s/%s is pruned" % (cdir, sub))
             if "code-after-test-run" not in (drift_ids(e) or []):
-                p.append("a %s inside %s is invisible to signal 1" % (kind, cdir))
-            if kind == "junction":
-                os.rmdir(link)                                  # never rmtree through a junction
+                p.append("a symlink replacing %s/%s is invisible to signal 1" % (cdir, sub))
+        # a symlink to a FILE that takes a name the layout allows (x.json, lastfailed, a hex name)
+        e = project("c28f")
+        tests(e)
+        lay(e, tool)
+        write(os.path.join(e, "__pycache__", "file"), "x")
+        named = os.path.join(e, cdir, *fname.split("/"))
+        if os.path.lexists(named):
+            os.remove(named)                                    # the link takes the place of the layout's own file
+        try:
+            os.symlink(os.path.join(e, "__pycache__", "file"), named)
+        except (OSError, NotImplementedError, AttributeError) as exc:
+            SKIPS.append("a symlink named like a layout file in %s: cannot be created here (%s)" % (cdir, type(exc).__name__))
+        else:
+            if not counted(mod, e, cdir):
+                p.append("a symlink named %s/%s is pruned" % (cdir, fname))
+    # the cache directory ITSELF a link: refused (control: the same directory, regular, is pruned)
+    e = lean("c28s")
+    lay(e, "mypy")
+    if not mod._self_ignoring_cache(e, ".mypy_cache", [mod._UNTRACKED_CAP]):
+        p.append("control: a regular cache directory is not pruned")
+    real = os.path.join(e, "__pycache__", "realcache")
+    os.makedirs(os.path.dirname(real))
+    shutil.move(os.path.join(e, ".mypy_cache"), real)
+    try:
+        os.symlink(real, os.path.join(e, ".mypy_cache"), target_is_directory=True)
+    except (OSError, NotImplementedError, AttributeError) as exc:
+        SKIPS.append("a symlinked cache directory: symlinks cannot be created here (%s)" % type(exc).__name__)
+    else:
+        if mod._self_ignoring_cache(e, ".mypy_cache", [mod._UNTRACKED_CAP]):
+            p.append("a symlink as the cache directory itself is pruned")
+        unlink(os.path.join(e, ".mypy_cache"))
+    return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
+
+
+def case29():
+    p = []
+    mod = load_impl()
+    if os.name != "nt":
+        SKIPS.append("a junction exists only on Windows")
+        return True, ""
+    for tool in ("mypy", "pytest", "ruff"):
+        cdir = LAYOUTS[tool][0]
+        sub, inside, fname = REPL[tool]
+        # a junction TAKES THE PLACE of a layout directory, its target holding a valid layout (is_symlink() is False for it)
+        e = project("c29d")
+        tests(e)
+        lay(e, tool)
+        shutil.rmtree(os.path.join(e, cdir, *sub.split("/")), ignore_errors=True)
+        for rel, body in inside.items():
+            write(os.path.join(e, "__pycache__", "tgt", rel), body)
+        link = os.path.join(e, cdir, *sub.split("/"))
+        made = junction(link, os.path.join(e, "__pycache__", "tgt"))
+        if not made:
+            SKIPS.append("a junction replacing %s/%s: mklink /J failed" % (cdir, sub))
+            continue
+        try:
+            if not counted(mod, e, cdir):
+                p.append("a junction replacing %s/%s is pruned" % (cdir, sub))
+            if "code-after-test-run" not in (drift_ids(e) or []):
+                p.append("a junction replacing %s/%s is invisible to signal 1" % (cdir, sub))
+        finally:
+            unlink(link, junc=True)
+    # the cache directory ITSELF a junction
+    e = lean("c29s")
+    lay(e, "mypy")
+    real = os.path.join(e, "__pycache__", "realcache")
+    os.makedirs(os.path.dirname(real))
+    shutil.move(os.path.join(e, ".mypy_cache"), real)
+    made = junction(os.path.join(e, ".mypy_cache"), real)
+    if not made:
+        SKIPS.append("a junction as the cache directory: mklink /J failed")
+    else:
+        try:
+            if mod._self_ignoring_cache(e, ".mypy_cache", [mod._UNTRACKED_CAP]):
+                p.append("a junction as the cache directory itself is pruned")
+        finally:
+            unlink(os.path.join(e, ".mypy_cache"), junc=True)
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
@@ -513,7 +676,7 @@ def measured(fn):
         return False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-300:].replace(NL, " | "))
 
 
-CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-MG-28", case28), ("AC-SEC-32", case32), ("AC-MG-27", case27)]
+CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-MG-28", case28), ("AC-MG-29", case29), ("AC-SEC-32", case32), ("AC-MG-27", case27)]
 try:
     for _k, _fn in CASES:
         res[_k], why[_k] = measured(_fn)
