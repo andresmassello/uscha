@@ -26,4 +26,12 @@ are untouched.
   probes left their directories and the prelude probe failed. A first version re-ran eight real blocks (about 2.3 minutes, and it rewrote their
   sidecars); the synthetic version takes about 7 seconds.
 
+## Known limits (reviews of 2.25.2, none gated; deferred)
+
+- `ensure_block_root()` runs on any import of `_harness`, so `tools/model-check.py` and `tests/_witness.py` also get their own temp
+  root and SIGTERM handler when run outside the suite (CR8-01).
+- A hard kill (SIGKILL, `os._exit`, Windows `TerminateProcess`) leaves the `uscha-block-*` root, and no sweep removes it (CR8-02, JD8-03).
+- The SIGTERM leg is measured on the Linux cells only; on Windows T222 runs two probes (IM8-02, JD8-01, JD8-07).
+- The static scan matches the known creator calls only (`tempfile.*`, `mkdtemp`, `mktemp`), by text order (CR8-04, JD8-02).
+
 Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
