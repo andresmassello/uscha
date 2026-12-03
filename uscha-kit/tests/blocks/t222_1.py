@@ -168,22 +168,26 @@ def probes(prelude):
         os.makedirs(target)
         open(os.path.join(target, "keep.txt"), "w").close()
         try:
-            os.symlink(target, os.path.join(stale_dir, link_name), target_is_directory=True)
+            lpath = os.path.join(stale_dir, link_name)
+            os.symlink(target, lpath, target_is_directory=True)
+            os.utime(lpath, (old, old), follow_symlinks=False)
+            # trust the leg only when the LINK's own mtime is old: the sweep reads the entry itself, so a fresh link would pass for the
+            # wrong reason (age) instead of the one under test (what it is)
+            if os.lstat(lpath).st_mtime > time.time() - 24 * 3600:
+                raise NotImplementedError("the link's own mtime cannot be aged")
             link_ok = True
-            try:
-                os.utime(os.path.join(stale_dir, link_name), (old, old), follow_symlinks=False)
-            except (NotImplementedError, OSError):
-                os.utime(target, (old, old))             # the link's own age cannot be set here; the target is aged instead
         except (OSError, NotImplementedError, AttributeError) as exc:
-            SKIPS.append("a linked stale root: symlinks cannot be created here (%s)" % type(exc).__name__)
+            if os.path.lexists(os.path.join(stale_dir, link_name)):
+                os.rmdir(os.path.join(stale_dir, link_name)) if os.name == "nt" else os.remove(os.path.join(stale_dir, link_name))
+            SKIPS.append("a linked stale root: no aged symlink can be made here (%s)" % type(exc).__name__)
         d, err = run_probe(own, "sweep-run", "import os, subprocess, sys, tempfile\n" + prelude + "print(1)\n", [kit], env_dir=stale_dir)
         ran += 1
         left = sorted(os.listdir(stale_dir))
         want = ["uscha-block-newnew01", "uscha-block-oldfile1", "uscha-block-x", "uscha-other-oldold01"] + ([link_name] if link_ok else [])
         if err or sorted(left) != sorted(want):
-            p.append("sweep: %s left %r, want %r" % (err, left, sorted(want)))
+            p.append("%s: %s left %r, want %r" % ("link" if link_ok and link_name not in left else "sweep", err, left, sorted(want)))
         if link_ok and not os.path.isfile(os.path.join(target, "keep.txt")):
-            p.append("sweep: the target of a linked stale root was removed")
+            p.append("link: the target of a linked stale root was removed")
     finally:
         st.rmtree_robust(own)
     return p, ran
@@ -193,13 +197,20 @@ try:
     sp, prelude = static()
     pp, ran = probes(prelude) if prelude else (["no prelude to probe"], 0)
     problems = sp + pp
-    res["AC-TM-04"] = not [x for x in problems if not x.startswith(("a script", "sweep"))]
-    why["AC-TM-04"] = "; ".join(x for x in problems if not x.startswith(("a script", "sweep")))
+    res["AC-TM-04"] = not [x for x in problems if not x.startswith(("a script", "sweep", "link"))]
+    why["AC-TM-04"] = "; ".join(x for x in problems if not x.startswith(("a script", "sweep", "link")))
     res["AC-TM-05"] = not [x for x in problems if x.startswith(("a script", "sweep"))]
     why["AC-TM-05"] = "; ".join(x for x in problems if x.startswith(("a script", "sweep")))
+    # AC-TM-09 is the linked-root leg alone: where no symlink with its own old mtime can be made (Windows has no utime on a link),
+    # it is UNMEASURED with the reason -- never a pass, and it does not take the rest of AC-TM-05 with it
+    res["AC-TM-09"] = not [x for x in problems if x.startswith("link")]
+    why["AC-TM-09"] = "; ".join(x for x in problems if x.startswith("link"))
+    if res["AC-TM-09"] and SKIPS:
+        res["AC-TM-09"], why["AC-TM-09"] = None, "UNMEASURED: " + "; ".join(SKIPS)
 except Exception as exc:
     res["AC-TM-04"], why["AC-TM-04"] = False, "raised %s: %s" % (type(exc).__name__, exc)
     res["AC-TM-05"], why["AC-TM-05"] = False, why["AC-TM-04"]
+    res["AC-TM-09"], why["AC-TM-09"] = False, why["AC-TM-04"]
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
 print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "

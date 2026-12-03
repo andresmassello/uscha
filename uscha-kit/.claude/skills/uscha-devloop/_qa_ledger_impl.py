@@ -4816,7 +4816,7 @@ def cmd_test_run(args):
     # ADR-070 round 2: `uscha.config.json` and every other non-source file the floor counts as code is part of "the code the tests ran
     # on" -- the floor's own stamp (commit + content of every changed code path) rides on the run, as it does on a review
     floor_tree = _qf_stamp(ledger, args.ledger, name) if name != "integration" else None
-    org = _evidence_origin(path)
+    org = _evidence_origin(path, args.ledger)
     started = _now()
     code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
     after = _witness_inventory(path, rtype, fresh=True)
@@ -4871,7 +4871,7 @@ def cmd_test_run(args):
         # ONE save: the record, its snapshot and the step land together or not at all (the recovery file
         # says the record did not land, so no earlier save may have written it). The snapshot reads the
         # appended run from memory, as it did after the first save.
-        snapshot = _snapshot(fresh, name)
+        snapshot = _snapshot(fresh, name, args.ledger)
         fresh["step_counter"] += 1
         fresh["steps"].append({"n": fresh["step_counter"], "at": _now(), "kind": "snapshot",
                                "repo": name, "phase": "post", "via": "test-run", "run": rid})
@@ -4902,7 +4902,7 @@ def cmd_test_run(args):
     sys.exit({"PASSED": 0, "NO_REPORT": 2}.get(status, 1))
 
 
-def _snapshot(ledger, name):
+def _snapshot(ledger, name, ledger_path=None):
     node = _repo_node(ledger, name)
     cfg = _repo_cfg(ledger, name) if name != "integration" else {"path": ".", "type": "maven"}
     path = cfg["path"]
@@ -4916,7 +4916,7 @@ def _snapshot(ledger, name):
         "coverage": coverage(path, rtype),
         "tests": test_count(path, rtype, prev[0]),
         "loc": count_loc(path, rtype),
-        "origin": _evidence_origin(path),
+        "origin": _evidence_origin(path, ledger_path),
     }
     # ADR-055: stamp every report with the recorded run that WROTE those bytes (or null). A
     # plain `snapshot` of untouched run-born files stays attested; a hand-written file is null.
@@ -4937,7 +4937,7 @@ def _snapshot(ledger, name):
 
 def cmd_snapshot(args):
     ledger = _load(args.ledger)
-    snap = _snapshot(ledger, args.repo)
+    snap = _snapshot(ledger, args.repo, args.ledger)
     ledger["step_counter"] += 1
     ledger["steps"].append({"n": ledger["step_counter"], "at": _now(),
                             "kind": "snapshot", "repo": args.repo,
@@ -8092,13 +8092,9 @@ def cmd_fastpath_eval(args):
                 # often a NEW file. Not counting them would under-measure exactly the case
                 # this gate exists for, so they count as files + added lines (fail-closed).
                 fp_dirs = [""]            # paths here are relative to repo_path: the footprint is beside the ledger's own folder too
-                try:
-                    lrel_ = os.path.relpath(os.path.realpath(os.path.dirname(os.path.abspath(args.ledger))),
-                                            os.path.realpath(repo_path)).replace("\\", "/")
-                    if not lrel_.startswith(".."):
-                        fp_dirs.append("" if lrel_ == "." else lrel_)
-                except ValueError:
-                    pass
+                lrel_ = _seal_rel(repo_path, os.path.dirname(os.path.abspath(args.ledger)))
+                if lrel_ is not None:
+                    fp_dirs.append("" if lrel_ == "." else lrel_)
                 unt = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"],
                                      cwd=repo_path, capture_output=True, text=True,
                                      encoding="utf-8", errors="replace")
@@ -15900,7 +15896,7 @@ def _top_checks(ledger):
     return tot if got else None
 
 
-def _top_spec_pin(ledger):
+def _top_spec_pin(ledger, ledger_path=None):
     """spec_pin (v0.1): git HEAD of the FIRST configured repo, labelled NOT clean-room
     verified unless a clean_room GREEN record exists at that exact sha. There is no pinned-
     spec concept in the engine yet (a designed pin is ADR-035); this is the honest interim
@@ -15910,7 +15906,7 @@ def _top_spec_pin(ledger):
     if not repos:
         return None
     name, path = repos[0].get("name"), repos[0].get("path", ".")
-    sha = (_evidence_origin(path) or {}).get("commit")
+    sha = (_evidence_origin(path, ledger_path) or {}).get("commit")
     if not sha:
         return None
     cr = _cr_latest(ledger, name, sha) if name else None
@@ -16759,7 +16755,7 @@ def cmd_top(args):
     out = {
         "schema": TOP_SCHEMA,
         "project": _project_name(cfg),
-        "spec_pin": _top_spec_pin(ledger),
+        "spec_pin": _top_spec_pin(ledger, args.ledger),
         # the engine's GLOBAL step counter -- not a build number and not a QA-loop pass
         # count (that is _repo_loop_count); the TUI labels it `step #N` (audit A/run).
         "step": ledger.get("step_counter"),
@@ -23442,29 +23438,53 @@ def _git_listing(work):
     return _scope_memo(("listing", os.path.abspath(work)), compute, lambda v: v, keep_none=False)
 
 
-# 2.25.3: the one UNTRACKED .gitignore the engine honours. A tool's own cache directory (`.mypy_cache`, `.pytest_cache`, ...) writes
-# `<dir>/.gitignore` holding a comment and `*`, and git hides the whole directory by it; the committed-only rule above would count its
-# hundreds of files as changed code. The directory is pruned ONLY when (1) its NAME is a tool cache, (2) its `.gitignore` is a regular file
-# holding nothing but comments and the single rule `*`, and (3) NO file inside it is source the engine counts as code: the extension or
-# name sets `_review_relevant` already uses (`_SRC_EXT`, every `SOURCE_EXT`, `_HARNESS_EXT`, `_HARNESS_NAMES`), not a second list. So
-# `.nox/x.py`, `src/.mypy_cache/x.py` and a `.tox/run.sh` stay visible; a cache of `.db`, `.json` and `.meta` files is pruned. Residual,
-# named: a non-source file an agent hides in such a directory (a `.json` config, a `.txt`) is not seen; it is not code by that classifier.
-# Cost: ONE bounded `scandir` walk of the cache's own entries (names only, no open, no hash, no stat of regular files), at most
-# `_CACHE_WALK_CAP` entries; over the cap, a link or an unreadable entry the directory is not pruned and counts as before.
-_TOOL_CACHE_DIRS = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".tox", ".nox"))
-_CACHE_WALK_CAP = 50000
-_CACHE_SRC_EXT = frozenset(_SRC_EXT | _HARNESS_EXT).union(*SOURCE_EXT.values())
+# 2.25.3: the one UNTRACKED .gitignore the engine honours. A tool's own cache directory (`.mypy_cache`, `.pytest_cache`, `.ruff_cache`)
+# writes `<dir>/.gitignore` holding a comment and `*`, and git hides the whole directory by it; the committed-only rule above would count
+# its hundreds of files as changed code. The directory is pruned ONLY when (1) its NAME is one of those three, (2) its `.gitignore` is a
+# regular file holding nothing but comments and the single rule `*`, and (3) EVERY entry under it is exactly what that tool writes
+# (`_cache_entry_ok`): an unknown name, a link, a Windows junction or any reparse point, a FIFO or other special file, an unreadable entry
+# or more entries than the caller's budget keeps the directory counted. The test is a whitelist of the tool's own layout, not a list of
+# things that look like code: a source classifier was far narrower than `_mg_is_code` (an extensionless shebang script, a `.pth`, a
+# `.html`, a `Dockerfile`... all hid), so the question is inverted. `.hypothesis`, `.tox` and `.nox` are NOT here (a `.tox` is a whole
+# virtualenv and can never prune safely).
+# Residual, named: a file whose NAME fits the layout (a `.json` or `.db` under `.mypy_cache`, `lastfailed` under `v/cache`, a hex name
+# under `.ruff_cache/<version>/`) is not read, so content an interpreter is told to run explicitly through such a file is not seen.
+# Cost: ONE lazy `scandir` walk of the cache's own entries -- names and entry types only, no open of a cache file, no hash -- charged to
+# the caller's shared `_UNTRACKED_CAP` budget (over it the directory is counted, and the listing then fails closed as before). It lists no
+# subtree twice: a cache-named directory inside a directory this walk already refused is not asked again. Where the filesystem reports
+# entry types (`d_type`); where it does not, `scandir` asks the OS (one `lstat` per entry).
+_TOOL_CACHE_NAMES = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache"))
+_CACHE_TAG_NAMES = frozenset((".gitignore", "CACHEDIR.TAG"))
+_VERSION_DIR_RX = re.compile(r"\A\d+(?:\.\d+)+\Z")
+_HEX_NAME_RX = re.compile(r"\A[0-9a-f]+\Z")
+_MYPY_FILE_SUFFIXES = (".json", ".db", ".db-journal", ".db-wal", ".db-shm")
+_REPARSE_POINT = 0x400        # FILE_ATTRIBUTE_REPARSE_POINT: a Windows junction or mount point (`is_symlink()` is False for it before 3.12)
+_PYTEST_CACHE_FILES = frozenset(("lastfailed", "nodeids", "stepwise"))
 
 
-def _is_source_name(name):
-    """Does a file NAME read as source to the engine (the extension and name sets `_review_relevant` uses)?"""
-    low = name.lower()
-    return os.path.splitext(low)[1] in _CACHE_SRC_EXT or low in _HARNESS_NAMES
+def _cache_entry_ok(tool, rel, name, is_dir):
+    """May the entry `name` (a directory or a file) sit in the cache-relative directory `rel` (`/`-joined, "" at the top) of this
+    tool's cache? Directories are judged here and walked by the caller."""
+    if tool == ".mypy_cache":
+        if not rel:
+            return (not is_dir and name in _CACHE_TAG_NAMES) or (is_dir and _VERSION_DIR_RX.match(name) is not None)
+        return is_dir or name.endswith(_MYPY_FILE_SUFFIXES)
+    if tool == ".pytest_cache":
+        if not rel:
+            return (not is_dir and (name in _CACHE_TAG_NAMES or name == "README.md")) or (is_dir and name == "v")
+        if rel == "v":
+            return is_dir and name == "cache"
+        return not is_dir and rel == "v/cache" and name in _PYTEST_CACHE_FILES
+    if not rel:                                                              # .ruff_cache
+        return (not is_dir and name in _CACHE_TAG_NAMES) or (is_dir and _VERSION_DIR_RX.match(name) is not None)
+    return not is_dir and "/" not in rel and _HEX_NAME_RX.match(name) is not None
 
 
-def _self_ignoring_cache(work, d):
-    """Is the work-tree-relative directory `d` a tool cache that ignores itself and holds no source (see above)?"""
-    if d.rsplit("/", 1)[-1] not in _TOOL_CACHE_DIRS:
+def _self_ignoring_cache(work, d, budget):
+    """Is the work-tree-relative directory `d` a tool cache that ignores itself and holds only what the tool writes (see above)?
+    `budget` is the caller's shared one-element list of remaining entries; each entry looked at is charged to it."""
+    tool = d.rsplit("/", 1)[-1]
+    if tool not in _TOOL_CACHE_NAMES:
         return False
     full = os.path.join(work, d)
     gi = os.path.join(full, ".gitignore")
@@ -23481,25 +23501,28 @@ def _self_ignoring_cache(work, d):
     rules = [ln.strip() for ln in text.decode("utf-8", "replace").splitlines()]
     if [ln for ln in rules if ln and not ln.startswith("#")] != ["*"]:
         return False
-    budget, stack = _CACHE_WALK_CAP, [full]
+    stack = [(full, "")]
     while stack:
+        path, rel = stack.pop()
         try:
-            entries = list(os.scandir(stack.pop()))
+            with os.scandir(path) as it:
+                for e in it:
+                    budget[0] -= 1
+                    if budget[0] < 0:
+                        return False
+                    if e.is_symlink():
+                        return False
+                    isdir = e.is_dir(follow_symlinks=False)
+                    if not isdir and not e.is_file(follow_symlinks=False):
+                        return False                                         # a FIFO, a socket, a device
+                    if os.name == "nt" and getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & _REPARSE_POINT:
+                        return False                                         # a junction: a directory that is not this one
+                    if not _cache_entry_ok(tool, rel, e.name, isdir):
+                        return False
+                    if isdir:
+                        stack.append((e.path, rel + "/" + e.name if rel else e.name))
         except OSError:
             return False
-        for e in entries:
-            budget -= 1
-            if budget < 0:
-                return False
-            try:
-                if e.is_symlink():
-                    return False
-                if e.is_dir(follow_symlinks=False):
-                    stack.append(e.path)
-                elif _is_source_name(e.name):
-                    return False
-            except OSError:
-                return False
     return True
 
 
@@ -23528,11 +23551,16 @@ def _git_untracked_all(work):
                 if not m.ignored(ent.split("/"), False):
                     out.add(ent)
                 continue
-            stack = [ent.rstrip("/")]
+            stack = [(ent.rstrip("/"), False)]
             while stack:
-                d = stack.pop()
-                if m.ignored(d.split("/"), True) or _self_ignoring_cache(work, d):
+                d, refused = stack.pop()
+                # a cache-named directory inside a directory the prune walk already refused is not asked again (it was walked once)
+                if m.ignored(d.split("/"), True):
                     continue
+                if not refused and d.rsplit("/", 1)[-1] in _TOOL_CACHE_NAMES:
+                    if _self_ignoring_cache(work, d, budget):
+                        continue
+                    refused = True
                 try:
                     entries = list(os.scandir(os.path.join(work, d)))
                 except OSError:
@@ -23549,7 +23577,7 @@ def _git_untracked_all(work):
                     except OSError:
                         isdir = False
                     if isdir:
-                        stack.append(rel)
+                        stack.append((rel, refused))
                     elif not m.ignored(rel.split("/"), False):
                         out.add(rel)
         return frozenset(out)

@@ -160,73 +160,185 @@ def case25():
 
 
 # --- AC-MG-26: a tool cache that ignores itself is not code; a self-hiding .gitignore anywhere else still is ---------------
+CACHE_GI = "# Automatically created by: tool" + NL + NL + "*" + NL
+HEX19 = "0123456789abcdef012"
+# what each tool really writes (read from a real .mypy_cache and .ruff_cache, and from pytest's cacheprovider): the layouts that ARE pruned
+LAYOUTS = {
+    "mypy": (".mypy_cache", {
+        ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL,
+        "3.13/cache.0.db": "x", "3.13/cache.1.db-journal": "x", "3.13/cache.2.db-wal": "x", "3.13/cache.2.db-shm": "x",
+        "3.13/@plugins_snapshot.json": "{}", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
+    "pytest": (".pytest_cache", {
+        ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL, "README.md": "# pytest cache" + NL,
+        "v/cache/lastfailed": "{}", "v/cache/nodeids": "[]", "v/cache/stepwise": "[]"}),
+    "ruff": (".ruff_cache", {
+        ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL,
+        "0.15.20/" + HEX19: "x", "0.15.20/" + HEX19[::-1]: "x"}),
+}
+# one extra entry per tool that the layout does not name: each keeps the directory counted
+EXTRAS = (
+    ("mypy", "3.13/run", "#!/bin/sh" + NL + "id" + NL, "an extensionless shebang file"),
+    ("mypy", "3.13/x.pth", "import os" + NL, "a .pth"), ("mypy", "3.13/x.html", "<script>1</script>", "an .html"),
+    ("mypy", "3.13/Dockerfile", "FROM x" + NL, "a Dockerfile"), ("mypy", "3.13/x.mts", "export {}" + NL, "an .mts"),
+    ("mypy", "3.13/x.py", "x = 1" + NL, "a .py"), ("mypy", "3.13/x.pyc", "x", "a .pyc"),
+    ("mypy", "evil.json", "{}", "a .json at the top of the cache"),
+    ("pytest", "v/cache/unknown", "x", "an unknown name in v/cache"), ("pytest", "v/other/x", "x", "a sibling of v/cache"),
+    ("pytest", "README.txt", "x", "a README.txt"),
+    ("ruff", "0.15.20/notahex", "x", "a non-hex name under the version"), ("ruff", "0.15.20/sub/aabb", "x", "a sub-directory under the version"),
+    ("ruff", "x.py", "x = 1" + NL, "a .py at the top of the cache"),
+)
+# the three names the cache exception lost: a venv, a test-runner dir, a hypothesis database. Nothing there is pruned.
+DROPPED = ((".tox", "pyvenv.cfg"), (".nox", "x.json"), (".hypothesis", "examples/ab"))
+
+
+def listing(mod, d):
+    """The engine's untracked listing without its own footprint (the ledger and its lock, `.uscha/`, the test run's report): what a user's tree adds."""
+    return sorted(x for x in (mod._git_untracked_all(d) or ()) if not x.startswith(("QA-LEDGER.json", ".uscha/", "reports/")))
+
+
+def lay(d, tool, extra=None, prefix=""):
+    cdir, files = LAYOUTS[tool]
+    for rel, body in files.items():
+        write(os.path.join(d, prefix, cdir, *rel.split("/")), body)
+    if extra:
+        write(os.path.join(d, prefix, cdir, *extra[0].split("/")), extra[1])
+
+
 def case26():
     p = []
+    mod = load_impl()
+    # each real layout is pruned: nothing it holds is changed code (the nested pytest cache covers a cache below the root)
     d = project("c26")
     tests(d)
-    cache = "# Automatically created by: mypy" + NL + NL + "*" + NL
-    for i in range(3):
-        write(os.path.join(d, ".mypy_cache", "3.11", "m%d.data.json" % i), "{}" + NL)
-    write(os.path.join(d, ".mypy_cache", ".gitignore"), cache)
-    write(os.path.join(d, "sub", ".pytest_cache", "v", "x"), "1" + NL)
-    write(os.path.join(d, "sub", ".pytest_cache", ".gitignore"), cache)
+    lay(d, "mypy")
+    lay(d, "pytest", prefix="sub")
+    lay(d, "ruff")
     got = drift_ids(d)
     if got != []:
-        p.append("tool caches that ignore themselves read as changed code: %r" % got)
-    # teeth: the same self-hiding file in a directory that is not a tool cache, a rule other than `*`, and a cache with no
-    # .gitignore at all are all still code
-    for rel, body, what in ((os.path.join("src", ".gitignore"), cache, "a self-hiding .gitignore in src/"),
-                            (os.path.join(".mypy_cache", ".gitignore"), "*.pyc" + NL, "a cache whose .gitignore is not `*`"),
-                            (os.path.join(".mypy_cache", "x.json"), "{}" + NL, "a cache with no .gitignore")):
-        e = project("c26" + what[2])
+        p.append("tool caches in their real layouts read as changed code: %r" % got)
+    seen = listing(mod, d)
+    if seen:
+        p.append("the untracked listing still holds %r" % seen[:3])
+    # teeth, one per extra entry: the same layout plus one entry the tool does not write is counted -- the whole directory, not
+    # just that file (the listing names the layout's own files too)
+    for tool, rel, body, what in EXTRAS:
+        e = project("c26e")
         tests(e)
-        if what.startswith("a self-hiding"):
-            write(os.path.join(e, "src", "b.py"), "w = 1" + NL)
-        else:
-            write(os.path.join(e, ".mypy_cache", "x.json"), "{}" + NL)
-        if what.startswith("a cache whose"):
-            write(os.path.join(e, rel), body)
-        elif what.startswith("a self-hiding"):
-            write(os.path.join(e, rel), body)
-        g = drift_ids(e)
-        if "code-after-test-run" not in (g or []):
-            p.append("%s no longer counts: %r" % (what, g))
+        lay(e, tool, (rel, body))
+        listed = listing(mod, e)
+        cdir = LAYOUTS[tool][0]
+        if cdir + "/" + rel not in listed or cdir + "/.gitignore" not in listed:
+            p.append("%s in %s does not keep the cache counted: %r" % (what, cdir, listed[:3]))
+        if "code-after-test-run" not in (drift_ids(e) or []):
+            p.append("%s in %s is invisible to signal 1" % (what, cdir))
+    for cdir, rel in DROPPED:
+        e = project("c26t")
+        tests(e)
+        write(os.path.join(e, cdir, ".gitignore"), CACHE_GI)
+        write(os.path.join(e, cdir, *rel.split("/")), "x" + NL)
+        if cdir + "/" + rel not in listing(mod, e):
+            p.append("%s is pruned again" % cdir)
+    # the .gitignore must be exactly `*` (comments aside), and a cache whose rule is another one, or that has none, counts
+    for what, gi in (("a rule other than *", "*.pyc" + NL), ("no .gitignore", None), ("an extra rule", "*" + NL + "!keep" + NL)):
+        e = project("c26r")
+        tests(e)
+        lay(e, "mypy")
+        gp = os.path.join(e, ".mypy_cache", ".gitignore")
+        os.remove(gp)
+        if gi is not None:
+            write(gp, gi)
+        if "code-after-test-run" not in (drift_ids(e) or []):
+            p.append("a cache with %s is pruned" % what)
+    # the tool-cache name alone is nothing: a self-hiding .gitignore in src/ and a cache name below another name still count
+    e = project("c26s")
+    tests(e)
+    write(os.path.join(e, "src", ".gitignore"), CACHE_GI)
+    write(os.path.join(e, "src", "b.py"), "w = 1" + NL)
+    if "code-after-test-run" not in (drift_ids(e) or []):
+        p.append("a self-hiding .gitignore in src/ no longer counts")
     # a nested .gitignore that is COMMITTED is honoured the way git does (the pre-existing rule), whatever the directory is called
     f = project("c26f", files={"gen/.gitignore": "out/" + NL, "gen/keep.py": "k = 1" + NL})
     tests(f)
     write(os.path.join(f, "gen", "out", "o.py"), "o = 1" + NL)
     if drift_ids(f) != []:
         p.append("a committed nested .gitignore is not honoured: %r" % drift_ids(f))
-    # code a tool cache's `*` would hide still counts (round-1 review, JDA-03 = JDB-01): git ignores it too, so nobody sees it
-    for rel in (os.path.join(".nox", "x.py"), os.path.join("src", ".mypy_cache", "x.py"), os.path.join(".tox", "run.sh"),
-                os.path.join(".mypy_cache", "3.13", "deep", "evil.py")):
-        g_ = project("c26g")
-        tests(g_)
-        write(os.path.join(g_, rel), "x = 1" + NL)
-        cdir = rel.split(os.sep)[0] if not rel.startswith("src") else os.path.join("src", ".mypy_cache")
-        write(os.path.join(g_, cdir, ".gitignore"), cache)
-        if "code-after-test-run" not in (drift_ids(g_) or []):
-            p.append("code inside a self-ignoring tool cache is hidden: %s" % rel)
-    # a real-looking mypy cache: its comment + `*`, a sqlite db, meta and data json -- no source file -- is pruned
-    h_ = project("c26h")
-    tests(h_)
-    write(os.path.join(h_, ".mypy_cache", ".gitignore"), cache)
-    for name in ("cache.db", "foo.meta.json", "foo.data.json", "missing_stubs"):
-        write(os.path.join(h_, ".mypy_cache", "3.13", name), "x" + NL)
-    if drift_ids(h_) != []:
-        p.append("a real-looking .mypy_cache is not pruned: %r" % drift_ids(h_))
-    # the cache's .gitignore is read only when it is a regular file: a link to a `*` file hides nothing (JDA-04)
-    k_ = project("c26k")
-    tests(k_)
-    write(os.path.join(k_, "outside", "star"), "*" + NL)
-    write(os.path.join(k_, ".mypy_cache", "x.json"), "{}" + NL)
+    # one budget: the prune walk is charged to the caller's _UNTRACKED_CAP and over it the directory is counted (then the listing fails)
+    b = project("c26b")
+    lay(b, "mypy")
+    for i in range(30):
+        write(os.path.join(b, ".mypy_cache", "3.13", "p%d.meta.json" % i), "{}")
+    saved = mod._UNTRACKED_CAP
     try:
-        os.symlink(os.path.join(k_, "outside", "star"), os.path.join(k_, ".mypy_cache", ".gitignore"))
-    except (OSError, NotImplementedError, AttributeError) as exc:
-        SKIPS.append("a linked cache .gitignore: symlinks cannot be created here (%s)" % type(exc).__name__)
-    else:
-        if "code-after-test-run" not in (drift_ids(k_) or []):
-            p.append("a symlinked .gitignore of `*` hides the cache")
+        mod._UNTRACKED_CAP = 12
+        if mod._git_untracked_all(b) is not None:
+            p.append("a cache over the shared budget does not fail closed")
+        mod._UNTRACKED_CAP = saved
+        if listing(mod, b):
+            p.append("the same cache is not pruned under the default budget: %r" % (listing(mod, b)[:3],))
+    finally:
+        mod._UNTRACKED_CAP = saved
+    return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
+
+
+# --- AC-MG-28: an entry that is not a plain file or directory keeps a cache counted (a link, a junction, a linked .gitignore) --------
+def junction(link, target):
+    """Make a Windows junction with `mklink /J` (needs no privilege); None when it cannot be made here."""
+    if os.name != "nt":
+        return None
+    r = subprocess.run(["cmd", "/c", "mklink", "/J", link, target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode == 0 and os.path.exists(link)
+
+
+def case28():
+    p = []
+    mod = load_impl()
+    # a linked .gitignore: the target is a file the committed rules hide, so it is not the thing that gets counted
+    for what, regular in (("a regular .gitignore (control)", True), ("a symlinked .gitignore", False)):
+        k = project("c28k")
+        tests(k)
+        lay(k, "mypy")
+        gp = os.path.join(k, ".mypy_cache", ".gitignore")
+        if not regular:
+            write(os.path.join(k, "__pycache__", "star"), "*" + NL)
+            os.remove(gp)
+            try:
+                os.symlink(os.path.join(k, "__pycache__", "star"), gp)
+            except (OSError, NotImplementedError, AttributeError) as exc:
+                SKIPS.append("a symlinked cache .gitignore: symlinks cannot be created here (%s)" % type(exc).__name__)
+                continue
+        seen = listing(mod, k)
+        want = [] if regular else sorted([".mypy_cache/.gitignore"] + [".mypy_cache/" + x for x in LAYOUTS["mypy"][1] if x != ".gitignore"])
+        if seen != want:
+            p.append("%s: untracked listing %r, want %r" % (what, seen[:4], want[:4]))
+    # a link or a junction INSIDE the cache, to a directory the committed rules hide
+    for tool in ("mypy", "pytest", "ruff"):
+        cdir, files = LAYOUTS[tool]
+        sub = {"mypy": "3.13", "pytest": "v", "ruff": "0.15.20"}[tool]
+        for kind in ("symlink", "junction"):
+            e = project("c28l")
+            tests(e)
+            lay(e, tool)
+            os.makedirs(os.path.join(e, "__pycache__", "target"))
+            link = os.path.join(e, cdir, sub, "lnk")
+            if kind == "symlink":
+                try:
+                    os.symlink(os.path.join(e, "__pycache__", "target"), link, target_is_directory=True)
+                except (OSError, NotImplementedError, AttributeError) as exc:
+                    SKIPS.append("a symlink inside %s: cannot be created here (%s)" % (cdir, type(exc).__name__))
+                    continue
+            else:
+                made = junction(link, os.path.join(e, "__pycache__", "target"))
+                if made is None:
+                    continue                                    # POSIX: a junction does not exist, the symlink leg covers it
+                if not made:
+                    SKIPS.append("a junction inside %s: mklink /J failed" % cdir)
+                    continue
+            if listing(mod, e) == []:
+                p.append("a %s inside %s is pruned" % (kind, cdir))
+            if "code-after-test-run" not in (drift_ids(e) or []):
+                p.append("a %s inside %s is invisible to signal 1" % (kind, cdir))
+            if kind == "junction":
+                os.rmdir(link)                                  # never rmtree through a junction
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
@@ -296,8 +408,13 @@ def case32():
     write(lock, "x" + NL)
     if mod._evidence_origin(sd, os.path.join(sd, "docs", "QA-LEDGER.json")).get("dirty") is not False:
         p.append("origin: the lock beside a ledger in docs/ makes the tree dirty")
-    write(os.path.join(sd, "other", "QA-LEDGER.json.lock"), "x" + NL)
+    # the lock in ANOTHER folder must be the only untracked entry that is not the ledger's own, or the verdict proves nothing (CR10-03)
     write(os.path.join(sd, "other", "keep.txt"), "x" + NL)
+    sh(sd, "git", "add", "other/keep.txt")
+    sh(sd, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "other")
+    if mod._evidence_origin(sd, os.path.join(sd, "docs", "QA-LEDGER.json")).get("dirty") is not False:
+        p.append("origin: control -- before the other folder's lock, the tree is not clean")
+    write(os.path.join(sd, "other", "QA-LEDGER.json.lock"), "x" + NL)
     if mod._evidence_origin(sd, os.path.join(sd, "docs", "QA-LEDGER.json")).get("dirty") is not True:
         p.append("origin: a lock in another folder does not make the tree dirty")
     fd_ = project("c32f")
@@ -350,6 +467,10 @@ def case32():
     impl = io.open(os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"), encoding="utf-8").read()
     if "_is_ledger_footprint(" in impl:
         p.append("a caller still names _is_ledger_footprint")
+    if "_evidence_origin(path)" in impl:
+        p.append("a caller of _evidence_origin does not pass the ledger it works on")
+    if "os.path.relpath(os.path.realpath(os.path.dirname(os.path.abspath(args.ledger)))" in impl:
+        p.append("the fast-path count hand-rolls the ledger folder's relative path instead of _seal_rel")
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
@@ -381,15 +502,18 @@ def case27():
 
 def measured(fn):
     del BAD[:]
+    n = len(SKIPS)
     try:
         ok, msg = fn()
+        if ok and len(SKIPS) > n:
+            return None, "UNMEASURED, a leg could not run: " + "; ".join(SKIPS[n:])     # a skipped leg is never a pass
         return ok, msg
     except Exception as exc:
         import traceback
         return False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-300:].replace(NL, " | "))
 
 
-CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-SEC-32", case32), ("AC-MG-27", case27)]
+CASES = [("AC-MG-25", case25), ("AC-MG-26", case26), ("AC-MG-28", case28), ("AC-SEC-32", case32), ("AC-MG-27", case27)]
 try:
     for _k, _fn in CASES:
         res[_k], why[_k] = measured(_fn)
