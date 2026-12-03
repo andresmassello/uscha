@@ -23589,6 +23589,17 @@ def _mg_repo_drift(ledger, ledger_path, name, cfg, sealed):
             elif n.stdout.strip().isdigit() and int(n.stdout.strip()) > 0:
                 cur = _review_stamp(path, rtype, ledger_path)
                 rmoved = _review_moved(path, rtype, rv["tree"], cur, ledger_path) if cur else None
+                if rmoved:
+                    # 2.25.3: what the floor excuses is not a change here either -- the release ritual's recorded bump
+                    # (ADR-070) and the ledger's own footprint. The floor's answer is read ONLY when the review's own
+                    # comparison already found a difference (a clean turn launches nothing more), and an unreadable
+                    # floor answer keeps the review's (fail closed).
+                    ft = rv.get("floor_tree")
+                    if isinstance(ft, dict) and ft.get("commit"):
+                        fm, fproblem = _qf_moved(ledger, ledger_path, name, ft, {})
+                        if fm is not None and fproblem is None:
+                            fset = set(fm)
+                            rmoved = [p for p in rmoved if p in fset]
                 if rmoved is None or rmoved:
                     out["items"].append(_mg_item(2, "commit-after-review", "%s commit(s) on the branch after the last "
                                                  "recorded review (%s) changed what it looked at -- review again"

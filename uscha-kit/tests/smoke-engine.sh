@@ -5364,6 +5364,15 @@ case "$T222" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T222";;
 esac
 
+# T223 (2.25.3): hygiene batch -- signal 2 excuses the ritual's own commits, nested .gitignore files are honoured, the footprint skip is
+# anchored in every caller. AC-MG-25, AC-MG-26, AC-SEC-32. Own sidecar; a plain block (a few seconds). Before T217.
+echo "== T223 (2.25.3): signal 2 and the ritual, nested .gitignore, anchored footprint skip =="
+T223=$("$PY" - "$KIT" < "$KIT/tests/blocks/t223_1.py")
+case "$T223" in
+  OK*) PASS=$((PASS+1)); echo "  ok   signal 2 excuses the release bump and the ledger commit, nested .gitignore is honoured, the footprint skip is anchored (AC-MG-25, AC-MG-26, AC-SEC-32): $T223";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T223";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="
