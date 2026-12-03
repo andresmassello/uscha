@@ -3,10 +3,11 @@ kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar, read_ledger, run_q
+import _suite_tmp as st
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 NL = chr(10)
 CR = "code-review"
-TMPS, BAD = [], []
+TMPS, BAD, SKIPS = [], [], []
 res, why = {}, {}
 HOME_ISO = tempfile.mkdtemp(prefix="uscha-mg2-home-")
 TMPS.append(HOME_ISO)
@@ -134,6 +135,27 @@ def case25():
         g = drift_ids(e)
         if "commit-after-review" not in (g or []):
             p.append("%s no longer blocks: %r" % (what, g))
+    # an unreadable floor answer keeps the review's list (fail closed): the same ritual state, with the review's floor stamp pointing at
+    # a commit that does not exist, blocks again
+    u = project("c25u")
+    tests(u)
+    review(u)
+    write(os.path.join(u, "VERSION"), "1.0.1" + NL)
+    q(u, "release-bump", "--version", "1.0.1", "--version-path", "VERSION")
+    commit(u, "X")
+    tests(u)
+    commit(u, "X+1 ledger")
+    if drift_ids(u) != []:
+        p.append("control: the ritual state of the unreadable-floor case is not quiet: %r" % drift_ids(u))
+    lp = os.path.join(u, "QA-LEDGER.json")
+    doc = json.load(io.open(lp, encoding="utf-8"))
+    for rv in doc.get("reviews") or []:
+        if isinstance(rv.get("floor_tree"), dict):
+            rv["floor_tree"]["commit"] = "0" * 40
+    doc.pop("integrity", None)
+    write(lp, json.dumps(doc, indent=2))
+    if "commit-after-review" not in (drift_ids(u) or []):
+        p.append("an unreadable floor answer dropped the review's moved list")
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
@@ -175,6 +197,36 @@ def case26():
     write(os.path.join(f, "gen", "out", "o.py"), "o = 1" + NL)
     if drift_ids(f) != []:
         p.append("a committed nested .gitignore is not honoured: %r" % drift_ids(f))
+    # code a tool cache's `*` would hide still counts (round-1 review, JDA-03 = JDB-01): git ignores it too, so nobody sees it
+    for rel in (os.path.join(".nox", "x.py"), os.path.join("src", ".mypy_cache", "x.py"), os.path.join(".tox", "run.sh"),
+                os.path.join(".mypy_cache", "3.13", "deep", "evil.py")):
+        g_ = project("c26g")
+        tests(g_)
+        write(os.path.join(g_, rel), "x = 1" + NL)
+        cdir = rel.split(os.sep)[0] if not rel.startswith("src") else os.path.join("src", ".mypy_cache")
+        write(os.path.join(g_, cdir, ".gitignore"), cache)
+        if "code-after-test-run" not in (drift_ids(g_) or []):
+            p.append("code inside a self-ignoring tool cache is hidden: %s" % rel)
+    # a real-looking mypy cache: its comment + `*`, a sqlite db, meta and data json -- no source file -- is pruned
+    h_ = project("c26h")
+    tests(h_)
+    write(os.path.join(h_, ".mypy_cache", ".gitignore"), cache)
+    for name in ("cache.db", "foo.meta.json", "foo.data.json", "missing_stubs"):
+        write(os.path.join(h_, ".mypy_cache", "3.13", name), "x" + NL)
+    if drift_ids(h_) != []:
+        p.append("a real-looking .mypy_cache is not pruned: %r" % drift_ids(h_))
+    # the cache's .gitignore is read only when it is a regular file: a link to a `*` file hides nothing (JDA-04)
+    k_ = project("c26k")
+    tests(k_)
+    write(os.path.join(k_, "outside", "star"), "*" + NL)
+    write(os.path.join(k_, ".mypy_cache", "x.json"), "{}" + NL)
+    try:
+        os.symlink(os.path.join(k_, "outside", "star"), os.path.join(k_, ".mypy_cache", ".gitignore"))
+    except (OSError, NotImplementedError, AttributeError) as exc:
+        SKIPS.append("a linked cache .gitignore: symlinks cannot be created here (%s)" % type(exc).__name__)
+    else:
+        if "code-after-test-run" not in (drift_ids(k_) or []):
+            p.append("a symlinked .gitignore of `*` hides the cache")
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
@@ -234,6 +286,45 @@ def case32():
         if mod._evidence_origin(e).get("dirty") is not True:
             p.append("origin: an untracked %s does not make the tree dirty" % rel)
         os.remove(os.path.join(e, rel))
+    # a ledger in a SUBFOLDER: its footprint is anchored to that folder too (round-1 review CR9-01 = JDA-07 = JDB-02)
+    sd = tmp("c32s")
+    write(os.path.join(sd, "docs", "QA-LEDGER.json"), "{}" + NL)
+    write(os.path.join(sd, "a.py"), "v = 1" + NL)
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+        sh(sd, "git", "-c", "user.email=t@t", "-c", "user.name=t", *argv)
+    lock = os.path.join(sd, "docs", "QA-LEDGER.json.lock")
+    write(lock, "x" + NL)
+    if mod._evidence_origin(sd, os.path.join(sd, "docs", "QA-LEDGER.json")).get("dirty") is not False:
+        p.append("origin: the lock beside a ledger in docs/ makes the tree dirty")
+    write(os.path.join(sd, "other", "QA-LEDGER.json.lock"), "x" + NL)
+    write(os.path.join(sd, "other", "keep.txt"), "x" + NL)
+    if mod._evidence_origin(sd, os.path.join(sd, "docs", "QA-LEDGER.json")).get("dirty") is not True:
+        p.append("origin: a lock in another folder does not make the tree dirty")
+    fd_ = project("c32f")
+    cfgp = os.path.join(fd_, "uscha.config.json")
+    cfg = json.load(io.open(cfgp, encoding="utf-8"))
+    cfg["defaults"]["fast_path"] = {"enabled": True, "max_files_changed": 50, "max_loc_delta": 500}
+    write(cfgp, js(cfg))
+    os.makedirs(os.path.join(fd_, "docs"))
+    q(fd_, "init", "--config", "uscha.config.json", "--out", "docs/QA-LEDGER.json")
+    write(os.path.join(fd_, "a.py"), "v = 5" + NL)
+
+    def fp_sub():
+        r_ = q(fd_, "fastpath-eval", "--ledger", "docs/QA-LEDGER.json", "--repo", "api", "--base", "main", "--json", merge=False)
+        try:
+            return [x.get("value") for x in json.loads(r_.stdout).get("signals") or [] if x.get("name") == "max_files_changed"][0]
+        except (ValueError, IndexError):
+            BAD.append("fastpath-eval (docs ledger) rc=%s %s %s" % (r_.returncode, r_.stdout[-100:], (r_.stderr or "")[-200:]))
+    # every engine command leaves the ledger's lock beside the ledger, so the lock is already there: the count must equal the changed files
+    # plus the untracked ones that are not lock files (the footprint), which is what git itself says
+    git_changed = len([x for x in sh(fd_, "git", "diff", "--name-only", "main").stdout.splitlines() if x.strip()])
+    git_untracked = [x for x in sh(fd_, "git", "ls-files", "--others", "--exclude-standard").stdout.splitlines() if x.strip()]
+    want = git_changed + len([x for x in git_untracked if not x.endswith(".lock")])
+    if not any(x == "docs/QA-LEDGER.json.lock" for x in git_untracked):
+        p.append("control: no lock beside the ledger in docs/ to measure")
+    got_sub = fp_sub()
+    if got_sub != want:
+        p.append("fastpath: the lock beside a ledger in docs/ counts (files %r, want %r)" % (got_sub, want))
     # a bare untracked `.uscha/` directory entry (git lists it as one line): the engine's own state is not dirt, anything else in it is
     shutil.rmtree(os.path.join(e, ".uscha"), ignore_errors=True)          # the directory's own self-ignore would hide everything in it
     write(os.path.join(e, ".uscha", "profile.jsonl"), "{}" + NL)
@@ -304,8 +395,8 @@ try:
         res[_k], why[_k] = measured(_fn)
 finally:
     for _t in TMPS:
-        shutil.rmtree(_t, ignore_errors=True)
+        st.rmtree_robust(_t)
 sidecar(kit, ".hygiene-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
-print(("OK %d cases" % len(res)) if not bad
+print(("OK %d cases%s" % (len(res), (" (skipped: " + "; ".join(SKIPS) + ")") if SKIPS else "")) if not bad
       else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))

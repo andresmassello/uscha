@@ -78,6 +78,7 @@ import os
 import posixpath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -3028,7 +3029,7 @@ def _scope_path(ledger, name):
     return cfg.get("path", ".")
 
 
-def _evidence_origin(repo_path):
+def _evidence_origin(repo_path, ledger_path=None):
     """WHERE the evidence came from: the commit it was measured at, and whether the tree
     was clean (ADR-007). The engine's freshness check compares file MTIMES, so until now a
     snapshot could say "tests green" without being able to say green AT WHAT -- provenance
@@ -3073,10 +3074,17 @@ def _evidence_origin(repo_path):
         top = os.path.abspath(repo_path)             # the work tree's root, which `status` names paths against
         for _ in (prefix.split("/") if prefix else []):
             top = os.path.dirname(top)
+        # the footprint sits beside THE ledger: the repo's own root and the ledger's folder (the one loaded, when the caller names none)
+        lp = ledger_path or _LAST_LEDGER_PATH
+        fdirs = [prefix]
+        if lp:
+            lrel_ = _seal_rel(top, os.path.dirname(os.path.abspath(lp)))
+            if lrel_ is not None:
+                fdirs.append("" if lrel_ == "." else lrel_)
         # ADR-065: the ledger's own lock/tmp/recovery files are never tree content (a line that parses to
         # no path still counts as dirt, as it always did)
         origin["dirty"] = any(
-            not (ps and all(_footprint_in(x, (prefix,), root=top) for x in ps))
+            not (ps and all(_footprint_in(x, fdirs, lp, root=top) for x in ps))
             for ps in (_porcelain_paths(ln) for ln in st.stdout.splitlines() if ln.strip()))
     return origin
 
@@ -8083,12 +8091,20 @@ def cmd_fastpath_eval(args):
                 # UNTRACKED files are invisible to `git diff` -- and a small change is very
                 # often a NEW file. Not counting them would under-measure exactly the case
                 # this gate exists for, so they count as files + added lines (fail-closed).
+                fp_dirs = [""]            # paths here are relative to repo_path: the footprint is beside the ledger's own folder too
+                try:
+                    lrel_ = os.path.relpath(os.path.realpath(os.path.dirname(os.path.abspath(args.ledger))),
+                                            os.path.realpath(repo_path)).replace("\\", "/")
+                    if not lrel_.startswith(".."):
+                        fp_dirs.append("" if lrel_ == "." else lrel_)
+                except ValueError:
+                    pass
                 unt = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"],
                                      cwd=repo_path, capture_output=True, text=True,
                                      encoding="utf-8", errors="replace")
                 for path in unt.stdout.splitlines():
                     path = path.strip()
-                    if not path or _footprint_in(path, ("",), args.ledger):
+                    if not path or _footprint_in(path, fp_dirs, args.ledger):
                         continue
                     files.append(path.replace("\\", "/"))
                     try:
@@ -23428,25 +23444,63 @@ def _git_listing(work):
 
 # 2.25.3: the one UNTRACKED .gitignore the engine honours. A tool's own cache directory (`.mypy_cache`, `.pytest_cache`, ...) writes
 # `<dir>/.gitignore` holding a comment and `*`, and git hides the whole directory by it; the committed-only rule above would count its
-# hundreds of files as changed code. Honoured ONLY for a directory with a tool-cache NAME whose .gitignore holds nothing but comments and
-# the single rule `*`: a self-hiding `*` anywhere else (`src/.gitignore`), a different rule, or no file at all hides nothing. Residual: an
-# agent can put code in a directory named `.mypy_cache` beside such a file; a human reviewer of the diff is the check on that.
+# hundreds of files as changed code. The directory is pruned ONLY when (1) its NAME is a tool cache, (2) its `.gitignore` is a regular file
+# holding nothing but comments and the single rule `*`, and (3) NO file inside it is source the engine counts as code: the extension or
+# name sets `_review_relevant` already uses (`_SRC_EXT`, every `SOURCE_EXT`, `_HARNESS_EXT`, `_HARNESS_NAMES`), not a second list. So
+# `.nox/x.py`, `src/.mypy_cache/x.py` and a `.tox/run.sh` stay visible; a cache of `.db`, `.json` and `.meta` files is pruned. Residual,
+# named: a non-source file an agent hides in such a directory (a `.json` config, a `.txt`) is not seen; it is not code by that classifier.
+# Cost: ONE bounded `scandir` walk of the cache's own entries (names only, no open, no hash, no stat of regular files), at most
+# `_CACHE_WALK_CAP` entries; over the cap, a link or an unreadable entry the directory is not pruned and counts as before.
 _TOOL_CACHE_DIRS = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".tox", ".nox"))
+_CACHE_WALK_CAP = 50000
+_CACHE_SRC_EXT = frozenset(_SRC_EXT | _HARNESS_EXT).union(*SOURCE_EXT.values())
+
+
+def _is_source_name(name):
+    """Does a file NAME read as source to the engine (the extension and name sets `_review_relevant` uses)?"""
+    low = name.lower()
+    return os.path.splitext(low)[1] in _CACHE_SRC_EXT or low in _HARNESS_NAMES
 
 
 def _self_ignoring_cache(work, d):
-    """Is the work-tree-relative directory `d` a tool cache that ignores itself (see above)?"""
+    """Is the work-tree-relative directory `d` a tool cache that ignores itself and holds no source (see above)?"""
     if d.rsplit("/", 1)[-1] not in _TOOL_CACHE_DIRS:
         return False
+    full = os.path.join(work, d)
+    gi = os.path.join(full, ".gitignore")
     try:
-        with open(os.path.join(work, d, ".gitignore"), "rb") as fh:
+        # lstat first: a link (to a `*` file elsewhere) or a FIFO (open() would hang) is not the tool's own file
+        if not stat.S_ISREG(os.lstat(gi).st_mode):
+            return False
+        with open(gi, "rb") as fh:
             text = fh.read(4097)
     except OSError:
         return False
     if len(text) > 4096:
         return False
     rules = [ln.strip() for ln in text.decode("utf-8", "replace").splitlines()]
-    return [ln for ln in rules if ln and not ln.startswith("#")] == ["*"]
+    if [ln for ln in rules if ln and not ln.startswith("#")] != ["*"]:
+        return False
+    budget, stack = _CACHE_WALK_CAP, [full]
+    while stack:
+        try:
+            entries = list(os.scandir(stack.pop()))
+        except OSError:
+            return False
+        for e in entries:
+            budget -= 1
+            if budget < 0:
+                return False
+            try:
+                if e.is_symlink():
+                    return False
+                if e.is_dir(follow_symlinks=False):
+                    stack.append(e.path)
+                elif _is_source_name(e.name):
+                    return False
+            except OSError:
+                return False
+    return True
 
 
 def _git_untracked_all(work):
