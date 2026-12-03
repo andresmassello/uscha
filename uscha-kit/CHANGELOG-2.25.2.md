@@ -34,4 +34,4 @@ are untouched.
 - The SIGTERM leg is measured on the Linux cells only; on Windows T222 runs two probes (IM8-02, JD8-01, JD8-07).
 - The static scan matches the known creator calls only (`tempfile.*`, `mkdtemp`, `mktemp`), by text order (CR8-04, JD8-02).
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 512 checks · 0 fail; acceptance 805/805.
