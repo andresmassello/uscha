@@ -5354,14 +5354,13 @@ pj_finish
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# T222 (2.25.2): AC-TM-04 -- a block run ALONE (outside this script) leaves nothing in the system temp. Runs the three heavy blocks the
-# field report named and five more, each with TEMP / TMP / TMPDIR at an empty directory of its own and the suite's markers removed, and
-# asserts the directory is empty afterwards. After the barrier, serial with everything else: the blocks it re-runs rewrite their own
-# sidecars with the values they just wrote. Before T217, so T217 still sees anything it leaks.
-echo "== T222 (2.25.2): a block run alone removes its own temp directories =="
+# T222 (2.25.2): AC-TM-04 -- a block run ALONE (outside this script) leaves nothing in the system temp. A static scan of every block (a
+# temp creator is covered by _harness or the prelude before its first call, with teeth on mutated copies) plus three tiny probes run alone
+# with TEMP / TMP / TMPDIR at an empty directory and the suite's markers unset. Seconds, and it re-runs no real block. Before T217.
+echo "== T222 (2.25.2): every block is covered before its first temp dir; probes run alone leave nothing =="
 T222=$("$PY" - "$KIT" < "$KIT/tests/blocks/t222_1.py")
 case "$T222" in
-  OK*) PASS=$((PASS+1)); echo "  ok   a block run outside the suite leaves nothing in the system temp (AC-TM-04): $T222";;
+  OK*) PASS=$((PASS+1)); echo "  ok   blocks are covered before their first temp dir and probes run alone leave nothing in the system temp (AC-TM-04): $T222";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T222";;
 esac
 

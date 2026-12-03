@@ -3458,6 +3458,10 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   folder, the coverage map's `uscha-gc-*`, the clean-room's `uscha-cleanroom-*`) with `_rmtree_robust`, which removes a tree
   holding a read-only file and never raises; no function that makes a temp directory lacks it and no such directory is removed with `ignore_errors=True`.
 - [ ] AC-TM-04 - a smoke block run ALONE (`python - <args> < tests/blocks/<block>.py`, outside `smoke-engine.sh`) makes its temp dirs in a root
-  of its own (`_suite_tmp.ensure_block_root`, called at `_harness` import and by the blocks that do not import it) and removes it at exit:
-  with TEMP / TMP / TMPDIR at an empty directory and the suite's markers unset, t218_1, t220_1, t211_1, t112_1, t139_1, t77b_1, t99_1 and t79_1
-  leave it empty, and a bare `mkdtemp` in the same environment does land in it (the control). Inside the suite nothing changes. Measured by T222.
+  of its own (`_suite_tmp.ensure_block_root`, called at `_harness` import and by the blocks that do not import it) and removes it at exit.
+  Measured two ways by T222: (1) a static scan over every `tests/blocks/*.py` -- a block that creates temp dirs (`tempfile.*`, `mkdtemp`,
+  `mktemp`) imports `_harness` or carries the prelude before its first such call, and the scan flags a mutated copy with the prelude
+  removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) three synthetic probes run alone with TEMP / TMP / TMPDIR at an
+  empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and `mktemp -d`), one through the
+  no-`_harness` prelude, one SIGTERMed mid-run (POSIX only) -- each leave it empty, and a bare `mkdtemp` in the same environment does land in
+  it (the control). Inside the suite nothing changes.

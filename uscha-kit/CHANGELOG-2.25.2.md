@@ -18,8 +18,12 @@ are untouched.
   `with tempfile.TemporaryDirectory(...)`, which already removes the directory, and are unchanged.
 - **Not a sub-directory of `uscha-suite/`.** That base would itself be a top-level leftover, so the block root sits directly in
   the temp. The cost: a block killed with SIGKILL leaves its `uscha-block-*` root, and no sweep reaches it.
-- **Measured by T222.** It runs t218_1, t220_1, t211_1, t112_1, t139_1, t77b_1, t99_1 and t79_1 alone, each with TEMP / TMP /
-  TMPDIR at an empty directory the check owns and the suite's markers unset, and asserts the directory is empty; a control run
-  of a bare `mkdtemp` proves the redirect reaches it. Written RED first: the three heavy blocks left 38, 35 and 22 entries.
+- **Measured by T222, in seconds.** (1) A static scan over every `tests/blocks/*.py`: a block that creates temp dirs imports `_harness`
+  or carries the prelude before its first such call; mutated copies (prelude removed, moved below a `mkdtemp`, `_harness` import removed)
+  must be flagged. (2) Three tiny probes run alone with TEMP / TMP / TMPDIR at an empty directory and the suite's markers unset: one
+  importing `_harness` (tempfile, a child interpreter, `mktemp -d`), one through the prelude, one SIGTERMed mid-run (POSIX only; Windows has no
+  deliverable SIGTERM). A control proves a bare `mkdtemp` lands in the redirected dir. Written RED first: with the helper reverted the
+  probes left their directories and the prelude probe failed. A first version re-ran eight real blocks (about 2.3 minutes, and it rewrote their
+  sidecars); the synthetic version takes about 7 seconds.
 
 Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
