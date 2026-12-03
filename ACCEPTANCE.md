@@ -3439,7 +3439,7 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
 - [ ] AC-QF-58 - ADR-070, the SPEC, REFERENCE and CHANGELOG-2.25.0 state round 4: the hardened invocation and what was left out, the
   committed-`.gitignore` rule, `--no-filters`, `core.worktree`, replace refs, the residuals and the moved ceilings.
 
-## The suite's temp root (2.25.0) - closes on green `AC-TM-nn` smoke assertions (T216, T217)
+## The suite's temp root (2.25.0) - closes on green `AC-TM-nn` smoke assertions (T216, T217, T222)
 
 A field report: a Windows logon got slower daily because %TEMP% held ~49,000 top-level directories, almost all left behind
 by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<run-id>/`, exports it as `USCHA_SUITE_TMP` and as
@@ -3457,3 +3457,7 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
 - [ ] AC-TM-03 - the engine removes the temp directories it makes (model-check's `uscha-tlc-*`, the security scan's report
   folder, the coverage map's `uscha-gc-*`, the clean-room's `uscha-cleanroom-*`) with `_rmtree_robust`, which removes a tree
   holding a read-only file and never raises; no function that makes a temp directory lacks it and no such directory is removed with `ignore_errors=True`.
+- [ ] AC-TM-04 - a smoke block run ALONE (`python - <args> < tests/blocks/<block>.py`, outside `smoke-engine.sh`) makes its temp dirs in a root
+  of its own (`_suite_tmp.ensure_block_root`, called at `_harness` import and by the blocks that do not import it) and removes it at exit:
+  with TEMP / TMP / TMPDIR at an empty directory and the suite's markers unset, t218_1, t220_1, t211_1, t112_1, t139_1, t77b_1, t99_1 and t79_1
+  leave it empty, and a bare `mkdtemp` in the same environment does land in it (the control). Inside the suite nothing changes. Measured by T222.

@@ -151,7 +151,9 @@ itself.
   hard-coded `/tmp` or `C:\Temp`, a path built from `os.environ["USERPROFILE"]`, and a child that resets `TEMP`; T217 (AC-TM-01)
   lists the system temp before and after the run and names any new `uscha-*`, `pf4-*` or `tmp.*` entry. Do not `rmtree` a
   temp dir with `ignore_errors=True` and call it cleaned (Windows leaves it behind): `_suite_tmp.rmtree_robust` in tests, `_rmtree_robust`
-  in the engine. A block run alone (outside the suite) still uses the system temp, as before.
+  in the engine. A block run alone (outside the suite) makes its own root since 2.25.2 (AC-TM-04): `_suite_tmp.ensure_block_root()`,
+  called by `_harness` at import and by the few blocks that do not import it, points TEMP/TMP/TMPDIR at one `uscha-block-*` directory
+  removed at exit; T222 runs eight blocks alone and asserts an empty temp. A new block that makes temp dirs imports `_harness` first.
 
 - **The smoke suite should still parse under bash 3.2** — the one macOS ships (2007, GPLv3). macOS was measured up to 2.25.0 (whose tag was red on it) and is unsupported since 2.25.1 (ADR-071): **no CI cell measures bash 3.2 any more**, so these are writing rules kept on purpose, guarded by the static checks (AC-PJ-03, `bash -n`), not by a run.
   Inside a `VAR=$(... <<'PY' ... PY )` block, a **literal `'` or `"` in a Python character

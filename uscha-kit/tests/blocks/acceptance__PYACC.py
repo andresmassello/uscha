@@ -493,6 +493,8 @@ FAMILIES = (
      _seq("AC-TM", 2, 3)),
     (".suite-tmp-leak-cases.json", "suite-temp-leak", "T217",                # 2.25.0
      _seq("AC-TM", 1, 1)),
+    (".suite-tmp-alone-cases.json", "suite-temp-alone", "T222",              # 2.25.2
+     _seq("AC-TM", 4, 4)),
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),
