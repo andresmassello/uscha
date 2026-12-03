@@ -5373,6 +5373,15 @@ case "$T223" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T223";;
 esac
 
+# T224 (2.25.3): every engine verb that makes a temp dir leaves TEMP / TMP / TMPDIR empty (security-scan, cleanroom, golden-coverage,
+# model-check, doctor's hook probe), and doctor reports stale uscha-* entries in the system temp. AC-TM-07, AC-TM-08. Before T217.
+echo "== T224 (2.25.3): engine temp hygiene, measured per verb; doctor's stale-temp advisory =="
+T224=$("$PY" - "$KIT" < "$KIT/tests/blocks/t224_1.py")
+case "$T224" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the engine verbs that make temp dirs leave none, doctor names stale uscha-* entries and deletes nothing (AC-TM-07, AC-TM-08): $T224";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T224";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="

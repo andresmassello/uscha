@@ -20165,6 +20165,28 @@ def _doctor_hook_commands(doc):
     return found
 
 
+_DOCTOR_STALE_TEMP_HOURS = 24
+
+
+def _doctor_stale_temp():
+    """Sorted names of the top-level `uscha-*` entries of the system temp not touched for over `_DOCTOR_STALE_TEMP_HOURS` hours:
+    what a killed run, a crashed check or a pre-2.25 suite leaves behind. ONE listing of the temp directory, no walk, no
+    deletion. `uscha-suite` is the suite's own base (it sweeps itself) and is not counted."""
+    out, cut = [], time.time() - _DOCTOR_STALE_TEMP_HOURS * 3600
+    try:
+        with os.scandir(tempfile.gettempdir()) as it:
+            for e in it:
+                if e.name.startswith("uscha-") and e.name != "uscha-suite":
+                    try:
+                        if e.stat(follow_symlinks=False).st_mtime < cut:
+                            out.append(e.name)
+                    except OSError:
+                        continue
+    except OSError:
+        pass
+    return sorted(out)
+
+
 def _doctor_hook_unprobed(command, name, hook_dirs):
     """None when `command` is a plain `[interpreter] <script>` naming the guard `name` under one of
     `hook_dirs`; else why doctor does not run it."""
@@ -20581,6 +20603,14 @@ def cmd_doctor(args):
                     err("hook %s: NOT RUNNABLE" % name,
                         "%s -- %s (%s); the guard is registered but dead: re-run `uscha install`"
                         % (_why, command, where))
+
+    # --- stale uscha-* entries in the system temp (2.25.3): advisory, never an error, never deletes anything -----
+    _stale = _doctor_stale_temp()
+    if _stale:
+        warn("%d stale uscha-* entr%s in the system temp (untouched for over %d h)"
+             % (len(_stale), "y" if len(_stale) == 1 else "ies", _DOCTOR_STALE_TEMP_HOURS),
+             "e.g. %s in %s; doctor deletes nothing -- leftovers of a killed run or a crashed check, "
+             "safe to remove by hand once no uscha command is running" % (", ".join(_stale[:3]), tempfile.gettempdir()))
 
     # --- proyecto (si hay config aca) ---------------------------------------
     qa_order = ["code-review", "judgment-day", "improve"]   # default del kit
