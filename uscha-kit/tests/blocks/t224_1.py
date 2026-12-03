@@ -220,7 +220,7 @@ def case08():
     if len(rows) != 1 or lead != "2" or rows[0].get("level") != "warn":
         p.append("the advisory is not one warn row whose leading count is exactly 2: %r" % rows)
     else:
-        det = rows[0].get("detail", "")
+        det = rows[0].get("detail", "").replace(t, "<temp>")   # the suite's own temp root is named uscha-suite-*: judge the entries, not the path
         if "uscha-old" not in det:
             p.append("the advisory does not name examples: %r" % det)
         for name in ("uscha-fresh", "other-old", "uscha-suite"):
