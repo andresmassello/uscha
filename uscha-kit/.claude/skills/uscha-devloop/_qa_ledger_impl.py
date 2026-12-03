@@ -477,7 +477,22 @@ def _land(path, command, record, body):
 _FOOTPRINT_NAME_RX = re.compile(r"^QA-LEDGER[^/]*\.json\.([^/]+)$")
 
 
-def _footprint_in(path, dirs, ledger_path=None):
+def _uscha_tree_is_ours(full, parts):
+    """Does the untracked directory `full` (git names it `parts`, ending in `.uscha`) hold ONLY the state the engine writes there? A
+    plain `git status` lists such a directory as one entry, so what is inside is read from disk: a file the engine does not write,
+    or a link, makes it ordinary content."""
+    lrel = "/".join(list(parts[:-1]) + ["x"])
+    for cur, subdirs, files in os.walk(full):
+        if any(os.path.islink(os.path.join(cur, n)) for n in subdirs + files):
+            return False
+        rel = os.path.relpath(cur, full).replace("\\", "/")
+        here = list(parts) if rel == "." else list(parts) + rel.split("/")
+        if not all(_uscha_dir_is_ours(here + [f], lrel) for f in files):
+            return False
+    return True
+
+
+def _footprint_in(path, dirs, ledger_path=None, root=None):
     """Is this path (as git names it) the write protocol's own footprint -- the lock, a tmp or a recovery file BESIDE a ledger, or the
     engine's own state under the `.uscha` beside it -- where `dirs` are the directories (git-relative, '' for the root) a ledger may
     live in? Anchored (2.25.3, the B2 class of ADR-068): the same names in any other directory are ordinary paths, a tmp is the
@@ -496,6 +511,8 @@ def _footprint_in(path, dirs, ledger_path=None):
             rest = name[len(stem):] if name.startswith(stem) else None
         if rest is not None and (rest == "lock" or _SEC_TMP_RX.match(rest) or _SEC_RECOVERY_RX.match(rest)):
             return True
+    if root and path.endswith("/") and parts[-1] == ".uscha" and "/".join(parts[:-1]) in dirs:
+        return _uscha_tree_is_ours(os.path.join(root, *parts), parts)           # a bare directory entry: its content decides
     return any(_uscha_dir_is_ours(parts, (d + "/" if d else "") + "x") for d in dirs)
 
 
@@ -3053,10 +3070,13 @@ def _evidence_origin(repo_path):
     # be claiming a per-path fact the code did not deliver.
     st = _git("status", "--porcelain", "--", ".")
     if st is not None and st.returncode == 0:
+        top = os.path.abspath(repo_path)             # the work tree's root, which `status` names paths against
+        for _ in (prefix.split("/") if prefix else []):
+            top = os.path.dirname(top)
         # ADR-065: the ledger's own lock/tmp/recovery files are never tree content (a line that parses to
         # no path still counts as dirt, as it always did)
         origin["dirty"] = any(
-            not (ps and all(_footprint_in(x, (prefix,)) for x in ps))
+            not (ps and all(_footprint_in(x, (prefix,), root=top) for x in ps))
             for ps in (_porcelain_paths(ln) for ln in st.stdout.splitlines() if ln.strip()))
     return origin
 

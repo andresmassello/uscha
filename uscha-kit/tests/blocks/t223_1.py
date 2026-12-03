@@ -234,6 +234,15 @@ def case32():
         if mod._evidence_origin(e).get("dirty") is not True:
             p.append("origin: an untracked %s does not make the tree dirty" % rel)
         os.remove(os.path.join(e, rel))
+    # a bare untracked `.uscha/` directory entry (git lists it as one line): the engine's own state is not dirt, anything else in it is
+    shutil.rmtree(os.path.join(e, ".uscha"), ignore_errors=True)          # the directory's own self-ignore would hide everything in it
+    write(os.path.join(e, ".uscha", "profile.jsonl"), "{}" + NL)
+    if mod._evidence_origin(e).get("dirty") is not False:
+        p.append("origin: an untracked .uscha holding only the profiler's log makes the tree dirty")
+    write(os.path.join(e, ".uscha", "evil.py"), "x = 1" + NL)
+    if mod._evidence_origin(e).get("dirty") is not True:
+        p.append("origin: an untracked .uscha holding another file does not make the tree dirty")
+    shutil.rmtree(os.path.join(e, ".uscha"))
     # the helper itself, for the callers a fixture cannot reach (the seal's dirt check and the slice path check)
     if getattr(mod, "_is_ledger_footprint", None) is not None:
         p.append("the unanchored _is_ledger_footprint still exists")
