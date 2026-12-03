@@ -23447,11 +23447,13 @@ def _git_listing(work):
 # things that look like code: a source classifier was far narrower than `_mg_is_code` (an extensionless shebang script, a `.pth`, a
 # `.html`, a `Dockerfile`... all hid), so the question is inverted. `.hypothesis`, `.tox` and `.nox` are NOT here (a `.tox` is a whole
 # virtualenv and can never prune safely).
-# Residual, named: a file whose NAME fits the layout (a `.json` or `.db` under `.mypy_cache`, `lastfailed` under `v/cache`, a hex name
-# under `.ruff_cache/<version>/`) is not read, so content an interpreter is told to run explicitly through such a file is not seen.
+# Residual, named: a file whose NAME fits the layout -- a `.json` or `.db*` file, `missing_stubs` (the cache top) or `CACHEDIR.TAG` under
+# `.mypy_cache`; `CACHEDIR.TAG`, `README.md`, `lastfailed`, `nodeids` or `stepwise` under `.pytest_cache`; `CACHEDIR.TAG` or a hex name under
+# `.ruff_cache/<version>/` -- is not read, so content an interpreter is told to run explicitly through such a file is not seen.
 # Cost: ONE lazy `scandir` walk of the cache's own entries -- names and entry types only, no open of a cache file, no hash -- charged to a
 # POOL of its own (one per listing, sized `_UNTRACKED_CAP`, shared by every prune walk), never to the main walk's budget: a pruned cache costs
-# the listing nothing, a refused one is charged once, by the main walk, and an empty pool refuses the cache (counted). It lists no
+# the listing nothing; a refused one is charged to the main budget once, by the main walk, and its prune walk refunds the pool (a refusal
+# must not starve a later cache); only a pool that ran out refuses the cache and stays spent (counted). It lists no
 # subtree twice: a cache-named directory inside a directory this walk already refused is not asked again. Where the filesystem reports
 # entry types (`d_type`); where it does not, `scandir` asks the OS (one `lstat` per entry).
 _TOOL_CACHE_NAMES = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache"))
@@ -23468,10 +23470,10 @@ def _cache_entry_ok(tool, rel, name, is_dir):
     tool's cache? Directories are judged here and walked by the caller."""
     if tool == ".mypy_cache":
         if not rel:
-            return (not is_dir and name in _CACHE_TAG_NAMES) or (is_dir and _VERSION_DIR_RX.match(name) is not None)
-        if is_dir or name.endswith(_MYPY_FILE_SUFFIXES):
-            return True
-        return name == "missing_stubs" and "/" not in rel          # a plain file at the top of a version directory (mypy's own name)
+            # `missing_stubs` is mypy's own file at the cache TOP (`missing_stubs_file(options.cache_dir)`), never inside a version directory
+            return (not is_dir and (name in _CACHE_TAG_NAMES or name == "missing_stubs")) or \
+                   (is_dir and _VERSION_DIR_RX.match(name) is not None)
+        return is_dir or name.endswith(_MYPY_FILE_SUFFIXES)
     if tool == ".pytest_cache":
         if not rel:
             return (not is_dir and (name in _CACHE_TAG_NAMES or name == "README.md")) or (is_dir and name == "v")
@@ -23510,6 +23512,17 @@ def _self_ignoring_cache(work, d, budget):
     rules = [ln[:-1] if ln.endswith(b"\r") else ln for ln in text.split(b"\n")]
     if [ln for ln in rules if ln and not ln.startswith(b"#")] != [b"*"]:
         return False
+    start = budget[0]
+    ok = _cache_walk(tool, full, budget)
+    if ok is None:
+        return False                      # the pool ran out: the cache is refused and the pool stays spent, so the next one is refused too
+    if not ok:
+        budget[0] = start                 # a refusal that is not an overrun gives back what this walk took: it must not starve a later cache
+    return ok
+
+
+def _cache_walk(tool, full, budget):
+    """True when every entry under `full` is what `tool` writes, False at the first one that is not, None when the pool ran out."""
     stack = [(full, "")]
     while stack:
         path, rel = stack.pop()
@@ -23518,7 +23531,7 @@ def _self_ignoring_cache(work, d, budget):
                 for e in it:
                     budget[0] -= 1
                     if budget[0] < 0:
-                        return False
+                        return None
                     if e.is_symlink():
                         return False
                     isdir = e.is_dir(follow_symlinks=False)

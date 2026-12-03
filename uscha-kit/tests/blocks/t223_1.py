@@ -167,7 +167,7 @@ LAYOUTS = {
     "mypy": (".mypy_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL,
         "3.13/cache.0.db": "x", "3.13/cache.1.db-journal": "x", "3.13/cache.2.db-wal": "x", "3.13/cache.2.db-shm": "x",
-        "3.13/@plugins_snapshot.json": "{}", "3.13/missing_stubs": "", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
+        "3.13/@plugins_snapshot.json": "{}", "missing_stubs": "", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
     "pytest": (".pytest_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL, "README.md": "# pytest cache" + NL,
         "v/cache/lastfailed": "{}", "v/cache/nodeids": "[]", "v/cache/stepwise": "[]"}),
@@ -191,6 +191,7 @@ EXTRAS = (
     ("pytest", "v/cache/sub/lastfailed", "{}", "lastfailed below v/cache"),
     ("mypy", "3.13x/cache.0.db", "x", "a version directory named 3.13x"), ("mypy", "abc/cache.0.db", "x", "a version directory named abc"),
     ("mypy", "\u0663.\u0661\u0663/cache.0.db", "x", "a version directory in Arabic-Indic digits"),
+    ("mypy", "3.13/missing_stubs", "", "missing_stubs inside a version directory (mypy writes it at the cache top)"),
     ("mypy", "3.13/pkg/missing_stubs", "", "missing_stubs below the version directory"), ("mypy", "3.13/x.ff", "x", "a .ff file"),
     ("ruff", "0.15.20/" + "ABCDEF0123456789AB", "x", "an upper-case hex name"),
 )
@@ -283,7 +284,8 @@ def case26():
     # no-break space or any other text the unicode string methods would strip or split is not `*`
     for what, raw, want in (("`*` with CRLF line ends", b"# c\r\n*\r\n", True), ("`*` and a NEL", b"*\xc2\x85", False),
                             ("`*` and a no-break space", b"*\xc2\xa0", False), ("`*` and a trailing space", b"* " + b"\n", False),
-                            ("`*` and a form feed", b"*\x0c", False)):
+                            ("`*` and a form feed", b"*\x0c", False),
+                            ("`*` after a UTF-8 BOM (refused on purpose)", b"\xef\xbb\xbf*" + b"\n", False)):
         e = lean("c26g")
         lay(e, "mypy")
         with open(os.path.join(e, ".mypy_cache", ".gitignore"), "wb") as fh:
@@ -332,26 +334,28 @@ def case26():
             p.append("a refused cache over the main budget does not fail the listing")
     finally:
         mod._UNTRACKED_CAP = saved
-    # (d) a cache-named directory inside a refused cache is not asked again: its own entries are listed once, by the main walk
+    # (d) a cache-named directory inside a refused cache is not asked again: the enclosing cache was refused, so its whole tree counts --
+    # the nested cache's own files too, although they would pass for a layout of their own
     e = lean("c26i")
     lay(e, "mypy", ("evil.py", "x = 1" + NL))
     write(os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache", ".gitignore"), CACHE_GI)
     write(os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache", "3.13", "cache.0.db"), "x")
-    inner = os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache")
-    seen_calls = []
-    real_scandir = os.scandir
-
-    def spy(path="."):
-        seen_calls.append(os.fspath(path))
-        return real_scandir(path)
-    os.scandir = spy
+    got = mod._git_untracked_all(e) or frozenset()
+    for rel in (".mypy_cache/3.13/.mypy_cache/.gitignore", ".mypy_cache/3.13/.mypy_cache/3.13/cache.0.db", ".mypy_cache/3.13/cache.0.db"):
+        if rel not in got:
+            p.append("%s is not listed although its enclosing cache was refused" % rel)
+    # a refused cache gives back what its walk took: a legitimate cache LATER in the same listing is still pruned although the pool
+    # holds exactly that cache's entries (a refused cache that kept its charge would starve it)
+    e = lean("c26r")
+    lay(e, "ruff", ("x.py", "x = 1" + NL))
+    lay(e, "mypy", prefix="sub")
+    mod._UNTRACKED_CAP = n
     try:
-        mod._git_untracked_all(e)
+        got = mod._git_untracked_all(e)
     finally:
-        os.scandir = real_scandir
-    n_inner = len([c for c in seen_calls if os.path.normpath(c) == os.path.normpath(inner)])
-    if n_inner != 1:
-        p.append("a cache nested inside a refused cache is walked %d times, not once" % n_inner)
+        mod._UNTRACKED_CAP = saved
+    if got is None or ".ruff_cache/x.py" not in got or [x for x in got if x.startswith("sub/")]:
+        p.append("a refused cache starves a legitimate one that follows it (%s)" % ("None" if got is None else sorted(got)[:3]))
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
