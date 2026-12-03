@@ -70,6 +70,12 @@ repo prefix from the `rev-parse HEAD` launch it already made (`--show-prefix`). 
   cannot be made, and AC-TM-09 where `os.utime(follow_symlinks=False)` is unsupported (it is, on Windows with Python before 3.13 and in some builds).
 - IM11-01, IM11-02, IM11-07, IM11-08, CR11-06: round-3 review notes deferred past 2.25.3; CR11-06 and the mypy `.ff` and pytest plugin files stay
   OUT of the layouts on purpose (they count, fail closed).
+- IM13-01, IM13-02, JDA5-02, JDA5-03: round-5 review notes deferred past 2.25.3: the prune docstring still describes the charge before
+  the refund; the overrun path (the pool stays spent) is pinned only through the two-cache case; the nested-cache case asserts the listing,
+  not the number of walks; mypy's `.worker_options.<id>.data` at the cache top is not in the layout (it counts, fail closed).
+- CR14-01, JDA6-01, JDA6-02, IM14-01..05: round-6 review notes deferred past 2.25.3: T201 case21 plants its aged entry in the
+  suite's shared temp root (no block reads it today), and its comment overstates what the plant proves (the advisory is measured by
+  AC-TM-08); T151's `fork()` copy keeps the fixture's mtime like T137 did (harmless while T201 is isolated).
 - JDB3-04: case variants of the layout names (`CACHEDIR.tag`, `Lastfailed`) are not tested; on a case-insensitive filesystem a name
   that differs only in case is the layout's own file.
 - IM9-03: the origin dirt check's `--show-prefix` in a subdirectory of the repo and the symlink branch of the bare `.uscha/` rule are untested.
