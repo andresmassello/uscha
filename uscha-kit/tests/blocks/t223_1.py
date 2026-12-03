@@ -137,6 +137,47 @@ def case25():
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 
+# --- AC-MG-26: a tool cache that ignores itself is not code; a self-hiding .gitignore anywhere else still is ---------------
+def case26():
+    p = []
+    d = project("c26")
+    tests(d)
+    cache = "# Automatically created by: mypy" + NL + NL + "*" + NL
+    for i in range(3):
+        write(os.path.join(d, ".mypy_cache", "3.11", "m%d.data.json" % i), "{}" + NL)
+    write(os.path.join(d, ".mypy_cache", ".gitignore"), cache)
+    write(os.path.join(d, "sub", ".pytest_cache", "v", "x"), "1" + NL)
+    write(os.path.join(d, "sub", ".pytest_cache", ".gitignore"), cache)
+    got = drift_ids(d)
+    if got != []:
+        p.append("tool caches that ignore themselves read as changed code: %r" % got)
+    # teeth: the same self-hiding file in a directory that is not a tool cache, a rule other than `*`, and a cache with no
+    # .gitignore at all are all still code
+    for rel, body, what in ((os.path.join("src", ".gitignore"), cache, "a self-hiding .gitignore in src/"),
+                            (os.path.join(".mypy_cache", ".gitignore"), "*.pyc" + NL, "a cache whose .gitignore is not `*`"),
+                            (os.path.join(".mypy_cache", "x.json"), "{}" + NL, "a cache with no .gitignore")):
+        e = project("c26" + what[2])
+        tests(e)
+        if what.startswith("a self-hiding"):
+            write(os.path.join(e, "src", "b.py"), "w = 1" + NL)
+        else:
+            write(os.path.join(e, ".mypy_cache", "x.json"), "{}" + NL)
+        if what.startswith("a cache whose"):
+            write(os.path.join(e, rel), body)
+        elif what.startswith("a self-hiding"):
+            write(os.path.join(e, rel), body)
+        g = drift_ids(e)
+        if "code-after-test-run" not in (g or []):
+            p.append("%s no longer counts: %r" % (what, g))
+    # a nested .gitignore that is COMMITTED is honoured the way git does (the pre-existing rule), whatever the directory is called
+    f = project("c26f", files={"gen/.gitignore": "out/" + NL, "gen/keep.py": "k = 1" + NL})
+    tests(f)
+    write(os.path.join(f, "gen", "out", "o.py"), "o = 1" + NL)
+    if drift_ids(f) != []:
+        p.append("a committed nested .gitignore is not honoured: %r" % drift_ids(f))
+    return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
+
+
 def measured(fn):
     del BAD[:]
     try:
@@ -147,7 +188,7 @@ def measured(fn):
         return False, "raised %s: %s %s" % (type(exc).__name__, exc, traceback.format_exc()[-300:].replace(NL, " | "))
 
 
-CASES = [("AC-MG-25", case25)]
+CASES = [("AC-MG-25", case25), ("AC-MG-26", case26)]
 try:
     for _k, _fn in CASES:
         res[_k], why[_k] = measured(_fn)

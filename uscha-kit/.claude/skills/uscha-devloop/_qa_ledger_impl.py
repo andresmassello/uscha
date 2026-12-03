@@ -23362,6 +23362,29 @@ def _git_listing(work):
     return _scope_memo(("listing", os.path.abspath(work)), compute, lambda v: v, keep_none=False)
 
 
+# 2.25.3: the one UNTRACKED .gitignore the engine honours. A tool's own cache directory (`.mypy_cache`, `.pytest_cache`, ...) writes
+# `<dir>/.gitignore` holding a comment and `*`, and git hides the whole directory by it; the committed-only rule above would count its
+# hundreds of files as changed code. Honoured ONLY for a directory with a tool-cache NAME whose .gitignore holds nothing but comments and
+# the single rule `*`: a self-hiding `*` anywhere else (`src/.gitignore`), a different rule, or no file at all hides nothing. Residual: an
+# agent can put code in a directory named `.mypy_cache` beside such a file; a human reviewer of the diff is the check on that.
+_TOOL_CACHE_DIRS = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache", ".hypothesis", ".tox", ".nox"))
+
+
+def _self_ignoring_cache(work, d):
+    """Is the work-tree-relative directory `d` a tool cache that ignores itself (see above)?"""
+    if d.rsplit("/", 1)[-1] not in _TOOL_CACHE_DIRS:
+        return False
+    try:
+        with open(os.path.join(work, d, ".gitignore"), "rb") as fh:
+            text = fh.read(4097)
+    except OSError:
+        return False
+    if len(text) > 4096:
+        return False
+    rules = [ln.strip() for ln in text.decode("utf-8", "replace").splitlines()]
+    return [ln for ln in rules if ln and not ln.startswith("#")] == ["*"]
+
+
 def _git_untracked_all(work):
     """frozenset of every untracked file of the work tree (work-tree relative, `/`) that no COMMITTED .gitignore hides, or None when it
     cannot be listed. Untracked directories are walked here (a nested git repository is walked like any other directory: its files
@@ -23390,7 +23413,7 @@ def _git_untracked_all(work):
             stack = [ent.rstrip("/")]
             while stack:
                 d = stack.pop()
-                if m.ignored(d.split("/"), True):
+                if m.ignored(d.split("/"), True) or _self_ignoring_cache(work, d):
                     continue
                 try:
                     entries = list(os.scandir(os.path.join(work, d)))
