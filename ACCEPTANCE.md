@@ -3082,6 +3082,10 @@ The third adversarial review (ADR-068 amendment of 2026-11-30), measured by T207
   T `YYYY-MM-DDTHH:MM:SS+00:00` and a real date) or empty; any other byte makes it count.
 - [ ] AC-SEC-31 - REFERENCE, the ADR, the SPEC, ACCEPTANCE and the changelog say exactly that, including the limits
   that remain: the bounded free-text leaves of the engine's records and the known fields of an exception entry.
+- [ ] AC-SEC-32 - the footprint skip is anchored in every caller (2.25.3, the B2 class of ADR-068): the origin dirt check, the small-change file
+  count, the seal's dirt check and the slice path check call `_footprint_in`, which excuses a lock, a tmp or a recovery file only in the
+  directories a ledger lives in (and the exact `.uscha` state there); `sub/QA-LEDGER.json.lock`, `any/.uscha/x.py` and
+  `QA-LEDGER.json.evil.tmp` count; the unanchored `_is_ledger_footprint` no longer exists.
 
 ## The golden guard reads paths, not text (2.22.0, smoke T208)
 
@@ -3201,6 +3205,16 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
   position of an engine segment (`$V`, `$V --reason x`, `--json $V`, `--ledger L.json $V`, `$(echo method-exit)`) is refused
   even with no `--confirm` / `--requested-by`. Only an option that takes a value (`--ledger`, `--cwd`, `--repo`, `--config`)
   consumes the next token.
+
+- [ ] AC-MG-25 - signal 2 excuses what the quality floor excuses (2.25.3, ADR-069 amendment of 2026-12-03): after a review, a ritual
+  commit X that rewrites the recorded version surfaces (`release-bump`) and a ledger-only commit X+1 leave `commit-after-review` quiet,
+  while a recorded path edited after its record, a code edit and a new tracked file still raise it. The floor is read only when the review's
+  own comparison already found a difference.
+- [ ] AC-MG-26 - the untracked walk prunes a tool cache that ignores itself (2.25.3, ADR-070 amendment of 2026-12-03): `.mypy_cache/` and a nested
+  `sub/.pytest_cache/` each holding a `.gitignore` of comments and `*` are not changed code; a self-hiding `*` in `src/`, a cache whose `.gitignore`
+  holds another rule, and a cache with no `.gitignore` still count; a COMMITTED nested `.gitignore` is still honoured.
+- [ ] AC-MG-27 - the committed `.gitignore` keeps hiding `.claude/worktrees/` (2.25.3): an untracked file in an agent worktree there does not read
+  as changed code under the repo's own committed rules, and the same project without that line shows it (the teeth). UNMEASURED from an extracted kit.
 - [ ] AC-MG-17 - signal 1 does not use the engine's shared skip list: code under `bin`, `out`, `build`, `vendor`,
   `generated`, `testdata` and `coverage` counts, tracked or untracked and not ignored; a git-ignored directory, Markdown
   and a `method_guard.ignore` path still do not.
@@ -3461,7 +3475,17 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   of its own (`_suite_tmp.ensure_block_root`, called at `_harness` import and by the blocks that do not import it) and removes it at exit.
   Measured two ways by T222: (1) a static scan over every `tests/blocks/*.py` -- a block that creates temp dirs (`tempfile.*`, `mkdtemp`,
   `mktemp`) imports `_harness` or carries the prelude before its first such call, and the scan flags a mutated copy with the prelude
-  removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) three synthetic probes run alone with TEMP / TMP / TMPDIR at an
+  removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) synthetic probes (three on POSIX, two on Windows, where there is no real SIGTERM) run alone with TEMP / TMP / TMPDIR at an
   empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and `mktemp -d`), one through the
   no-`_harness` prelude, one SIGTERMed mid-run (POSIX only) -- each leave it empty, and a bare `mkdtemp` in the same environment does land in
   it (the control). Inside the suite nothing changes.
+- [ ] AC-TM-05 - the block-root cover is for block processes only, and a hard kill is swept (2.25.3): a script that merely imports `_harness`
+  (`tools/model-check.py`, the witness helper) makes no `uscha-block-*` root; a block run alone removes `uscha-block-*` directories older than 24 h
+  and leaves a fresh one, a file, a link and a foreign or short name; T222 counts the probes it ran and takes a relative kit path (T222).
+- [ ] AC-TM-07 - every engine verb that makes temp dirs leaves them empty (2.25.3, T224): with TEMP / TMP / TMPDIR at a fresh empty directory,
+  `security-scan` (and `.uscha/` holds no `sec-tmp-*`), `cleanroom` (its tree was under the redirected temp), `golden-coverage`, `model-check`
+  (TLC stand-in) and `doctor`'s hook probe each leave it empty, with a control process that does leave one. A verb whose tool is absent
+  (coverage.py, the model manifests, a shell to probe a hook) makes the criterion UNMEASURED and says which; it never passes silently.
+- [ ] AC-TM-08 - `doctor` reports stale temp entries (2.25.3, T224): top-level `uscha-*` entries of the system temp untouched for over 24 h
+  (not `uscha-suite`, not a fresh one, not another prefix) are counted in one `warn` row naming examples; the exit code does not move; nothing
+  is deleted; a clean temp prints no such row.

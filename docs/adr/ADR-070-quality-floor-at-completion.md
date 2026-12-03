@@ -502,3 +502,20 @@ HIGH. The claims above that they contradicted were corrected in place. Named lim
 - IM5-03 (three listings in `test-run` and `review-start`), IM5-04 (`lexists` twice per skip-worktree path), IM5-05 (a pattern with many
   stars backtracks), CR5-03 and IM5-06 (a file is hashed whole in memory), JD5R-04 (the walk follows Windows junctions), JD5R-07 (the
   mask sorts JSON keys).
+
+### Amendment of 2026-12-03 (2.25.3): one untracked `.gitignore` is read, and the other callers of the footprint predicate are anchored
+
+- **JD5R-01 narrowed.** A tool cache that ignores itself was a named limit (counted as code, cure: a committed `.gitignore`). A real case
+  showed the cost: `.mypy_cache/` holds its own untracked `.gitignore` of `*`, git ignores it, and the engine counted 220 cache files as
+  changed code. The walk now prunes a directory when its NAME is a tool cache (`.mypy_cache`, `.pytest_cache`, `.ruff_cache`,
+  `.hypothesis`, `.tox`, `.nox`) AND its own `.gitignore` holds nothing but comments and the single rule `*`. Why not "ask git": git reads
+  every untracked `.gitignore`, which is exactly the agent-writable hiding JD4R-04 closed; the name plus the exact content bounds the
+  exception to what the tools write. Residual, named: an agent can put code in a directory with one of those names beside such a file; the
+  reviewer of the diff is the check. A self-hiding `*` anywhere else (`pay/.gitignore`), another rule, or a cache with no `.gitignore`
+  still counts. AC-MG-26. `.coverage` (an artifact a run rewrites) still counts.
+- **B2 in the other callers (ADR-068).** `_is_ledger_footprint` skipped any path with a `.uscha` component or a footprint file name at any
+  depth. It is replaced by `_footprint_in(path, dirs, ledger_path)`, anchored to the directories a ledger lives in (the repo root of the
+  caller, the ledger's own folder), with the tmp and recovery shapes the engine writes (`_SEC_TMP_RX`, `_SEC_RECOVERY_RX`) and `.uscha`
+  only as the exact state `_uscha_dir_is_ours` lists. The origin dirt check reads the repo's prefix from the launch it already made
+  (`rev-parse HEAD --show-prefix`), so no caller gains a git launch. Not changed: the stamp's own skip (`_sec_skip_factory`) keeps its
+  additional tracked-file test. AC-SEC-32.

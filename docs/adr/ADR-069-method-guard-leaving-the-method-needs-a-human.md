@@ -173,6 +173,16 @@ the 2026-11-30 interview.
 
 ## Implementation Plan
 
+### Amendment of 2026-12-03 (2.25.3): signal 2 excuses what the floor excuses
+
+The ritual's own commits blocked every turn after a release: the bump commit X changes the six version surfaces the quality floor already
+excuses through the RB-n release-bump record (ADR-070), and the X+1 commit carries the ledger. Signal 2 now asks the floor: when the
+review's own stamp comparison finds moved paths, the paths the floor (`_qf_moved`, from the review's `floor_tree`) does not call moved
+are dropped -- the recorded bump while a path still holds the bytes the ritual wrote, and the ledger's footprint. Anything else still
+counts: a recorded path edited after the record, a code edit, a new tracked file. The floor is read only when the review's comparison
+already found a difference (a clean turn launches nothing more), and a floor answer that cannot be read keeps the review's (fail closed).
+AC-MG-25.
+
 - Affected paths: the engine (drift read, `method-exit` / `method-resume`, the `drift_ignored` and
   `guard_error` events, `readiness`, `pr-gate` message, `doctor`), `uscha-status`, two hooks (`Stop`
   turn-close, PreToolUse confirmation guard), `install-uscha.py`, `uscha.config.json` schema
