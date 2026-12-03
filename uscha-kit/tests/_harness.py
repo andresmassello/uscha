@@ -39,6 +39,11 @@ import sys
 import tempfile
 import time
 
+# A block run ALONE (outside smoke-engine.sh) makes its temp dirs in a root of its own, removed at exit (2.25.2, AC-TM-04).
+# Done here, at import, because every block imports this module before its first mkdtemp; inside the suite it does nothing.
+import _suite_tmp
+_suite_tmp.ensure_block_root()
+
 
 # --------------------------------------------------------------------------- #
 # diamond-bench cache

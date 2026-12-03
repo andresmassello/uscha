@@ -112,6 +112,45 @@ def start():
     return tempfile.mkdtemp(prefix="r%d-%d-" % (int(time.time()), os.getpid()), dir=base)
 
 
+BLOCK_MARK = "USCHA_BLOCK_TMP"
+BLOCK_PREFIX = "uscha-block-"
+
+
+def ensure_block_root():
+    """A block run ALONE (outside smoke-engine.sh) gets its own temp root, removed when the interpreter exits (2.25.2,
+    AC-TM-04). Inside the suite USCHA_SUITE_TMP is set and nothing happens. Called before a block's first mkdtemp: by
+    `_harness` at import (so every block that imports it is covered) and by the few blocks that do not import it.
+
+    The root is ONE `uscha-block-*` directory made straight in the system temp (not under `uscha-suite/`: that base would
+    itself be a leftover). TMPDIR / TEMP / TMP and `tempfile.tempdir` point at it, so every tempfile call, every child
+    process and every `mktemp` lands inside it. USCHA_BLOCK_TMP marks it so a child interpreter that imports this module
+    does not make a second root. Idempotent; returns the root, or None when it did nothing."""
+    if os.environ.get("USCHA_SUITE_TMP") or os.environ.get(BLOCK_MARK):
+        return None
+    import atexit
+    import signal
+    root = os.path.realpath(tempfile.mkdtemp(prefix=BLOCK_PREFIX))
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[key] = root
+    os.environ[BLOCK_MARK] = root
+    tempfile.tempdir = root
+
+    def _cleanup():
+        try:
+            os.chdir(os.path.dirname(root))     # a block that chdir-ed into its temp dir would pin it on Windows
+        except OSError:
+            pass
+        rmtree_robust(root)
+    atexit.register(_cleanup)
+    try:
+        # a plain SIGTERM would skip atexit; turn it into a normal exit (only over the default handler)
+        if signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    except (ValueError, OSError):
+        pass
+    return root
+
+
 def snapshot():
     """{name: ctime} of the top-level entries of the system temp that carry a creator prefix (one listing). The system temp
     is the one the suite started in (USCHA_SUITE_PARENT_TMP), not the run root the suite exported afterwards."""

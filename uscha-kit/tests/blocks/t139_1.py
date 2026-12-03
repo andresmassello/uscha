@@ -1,4 +1,8 @@
 import io, os, shutil, subprocess, sys, tempfile
+# a block run alone makes its temp dirs in a root of its own, removed at exit (AC-TM-04); inside the suite this does nothing
+_d = os.path.abspath(sys.argv[1])
+while not os.path.isfile(os.path.join(_d, "tests", "_suite_tmp.py")) and _d != os.path.dirname(_d): _d = os.path.dirname(_d)
+sys.path.insert(0, os.path.join(_d, "tests")); import _suite_tmp; _suite_tmp.ensure_block_root()
 kit, root = sys.argv[1], sys.argv[2]
 QL = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 doc = os.path.join(root, "docs", "uscha-claude-code-doc-EN.html")
