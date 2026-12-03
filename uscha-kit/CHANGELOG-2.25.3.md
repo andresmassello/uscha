@@ -87,4 +87,4 @@ repo prefix from the `rev-parse HEAD` launch it already made (`--show-prefix`). 
 - The tracked-file test of the stamp's skip is not in `_footprint_in`; a tracked, modified footprint-named file at the ledger's own
   directory is excused by the four callers as before.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 514 checks · 0 fail; acceptance 813/815.
