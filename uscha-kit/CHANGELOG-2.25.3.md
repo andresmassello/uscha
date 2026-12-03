@@ -38,7 +38,8 @@ code; the same project without the line shows it (the teeth). UNMEASURED from an
 `_is_ledger_footprint` skipped any `.uscha` component or footprint name at any depth. The origin dirt check, the small-change file count,
 the seal's dirt check and the slice path check now use `_footprint_in(path, dirs, ledger_path)`, anchored to the directories a ledger lives
 in, with the engine's own tmp and recovery shapes; `any/.uscha/x.py`, `sub/QA-LEDGER.json.lock` and `QA-LEDGER.json.evil.tmp` count. The
-stamp's own skip keeps its extra tracked-file test.
+stamp's own skip keeps its extra tracked-file test. The origin check lists untracked directories as one entry, so a bare `.uscha/` entry is
+the engine's footprint only while every file in it is state the engine writes (read from disk, no git launch); any other file or a link makes it dirt.
 
 ## f. Engine temp hygiene, measured (AC-TM-07)
 

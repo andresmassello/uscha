@@ -517,5 +517,6 @@ HIGH. The claims above that they contradicted were corrected in place. Named lim
   depth. It is replaced by `_footprint_in(path, dirs, ledger_path)`, anchored to the directories a ledger lives in (the repo root of the
   caller, the ledger's own folder), with the tmp and recovery shapes the engine writes (`_SEC_TMP_RX`, `_SEC_RECOVERY_RX`) and `.uscha`
   only as the exact state `_uscha_dir_is_ours` lists. The origin dirt check reads the repo's prefix from the launch it already made
-  (`rev-parse HEAD --show-prefix`), so no caller gains a git launch. Not changed: the stamp's own skip (`_sec_skip_factory`) keeps its
+  (`rev-parse HEAD --show-prefix`), so no caller gains a git launch; a bare untracked `.uscha/` entry there counts as footprint only while every
+  file in it is engine state (read from disk). Not changed: the stamp's own skip (`_sec_skip_factory`) keeps its
   additional tracked-file test. AC-SEC-32.
