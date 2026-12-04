@@ -21,7 +21,7 @@ round-3 notes of T222 (b2), the copy and temp-root hygiene of the fixtures (b3),
 - IM15-03: the `tests_claimed` condition is written readably. IM15-04: the run's commit is recorded beside `tests_source` as `tests_commit`.
 - Rule 12: the TLA model (`QualityFloor.tla`) has no steps; its tests verdict is `EngineGreen = recGreen /\ recVer = code`. The model is unchanged;
   a superseded step can be sealed only when `EngineGreen` holds (the supersession needs the latest run PASSED on the current code). That decision is
-  written in the ADR amendment, point 5, marked `(origin: agent)`: **the owner confirms it**.
+  written in the ADR amendment, point 5, marked `(origin: agent, confirmed: 2026-12-04)`: the owner confirmed the model stays unchanged.
 
 RED first: the faithful 2.25.3 replay (failed run, fix, steps, green run) did not seal before the fix and seals after it, with readiness, the phase
 and `converged` agreeing; the fail-closed cases (an edit after the green run, red-green-red, a claim over a green run and over a failed one, a
@@ -61,7 +61,7 @@ Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
 - CR5-02: the committed `.gitignore` matcher reads POSIX bracket classes (`[[:alpha:]]` and the rest; an unknown class matches nothing). Round 1
   rewrote the bracket reader after probing git: a bracket never matches `/` (the first fix let `x/a[[:punct:]]b`, `src/a[!x]b`, `src/a[^x]b` and
   `src/a[--0]b` hide `x/a/b`, which fails open), a backslash inside it is an escape, `[b-a]` is `b` (the rule is kept), an unterminated `[` matches
-  nothing. Differential against `git ls-files -o --exclude-standard` over the probed shapes; not a proof for every shape, and C locale only.
+  nothing. Differential against `git ls-files -o --exclude-standard` over the probed shapes; not a proof for every shape. Round 2 reads a rule and a name as bytes, as wildmatch does.
 - IM9-03, IM9-11: the origin dirt check in a subdirectory (prefix branch) and `_footprint_in` with a custom ledger name are pinned.
 - IM9-05: the bare `.uscha/` walk is bounded by the untracked cap (fails closed). IM9-06: one stale-sweep core for both sweeps.
 - IM6-05: published claims do not drift back to macOS; the publish receipt lines are pinned. IM6-04 is covered by T223 (AC-MG-27).
@@ -87,6 +87,15 @@ Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
   refactor, optional); IM11-07 (follow-up that matches the docs); IM9-04 (a no-commit repository's prefix has no observable effect: any status
   line there is dirt anyway; the engine change was tried and reverted); IM9-08 (`_TOOL_CACHE_DIRS` does not exist, the list is three names);
   CR10-07 (the skip reason is on the OK line and AC-TM-09 already reads UNMEASURED with it); CR11-06 and mypy `.ff` / pytest plugin files (fail closed on purpose); IM9-04/AC-MG-29/AC-TM-09 platform UNMEASURED.
+- Round 3 (0 gated; the matcher agreed with git over about 250 non-ASCII rule/name pairs, root and nested), left as notes:
+  - JDA13-01, CR21-02: a name that is not valid UTF-8 (possible on Linux only) reaches the matcher from `git ls-files` decoded with
+    `errors="replace"`, and a directory with such a name is skipped by the walk. That can hide such a file, so it fails open on that platform only.
+  - JDA13-02, CR21-01: a leading UTF-8 BOM in a `.gitignore` is not stripped, while git strips it. This fails closed.
+  - JDA13-03: a name holding a newline is not matched by `**`. This fails closed.
+  - JDA13-04: the trailing-space trim after an escaped backslash differs from git's. This was reasoned from git's source, not reproduced.
+  - CR21-03: a comment in `t227_1.py` says the names are written as `\u` escapes, but they are raw UTF-8.
+  - CR21-04: `_ig_b` is recomputed per rule.
+  - IM21-05: optional wording.
 - AC-DF-01 and AC-TM-09 read UNMEASURED by design; AC-TM-04, AC-SM-32 and AC-MG-30 can too on a box without Git Bash, a symlink or the workflows.
 
 Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.

@@ -564,15 +564,15 @@ fix the reader, not the stamp (IM15-02, option a):
    `NeverCompleteRed`, it would be vacuous. The link to the engine is the replays, measured against the real engine: AC-QF-59 seals the faithful
    2.25.3 case (a failed run, the fix, the steps, a green run) and refuses once the tree moves again; AC-QF-60 refuses over a latest red run, a
    tree that moved after the green run, a claim (over a green run and over a failed one), a failing snapshot and every missing piece of evidence.
-   `(origin: agent)` -- the reasoning that the model does not reach this rule was written by the agent; the owner confirms it, or asks for the
-   model to be extended with a step, before the ritual.
+   `(origin: agent, confirmed: 2026-12-04)` -- the reasoning that the model does not reach this rule was written by the agent; the owner
+   confirmed it on 2026-12-04: the model stays unchanged.
 
 AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and the wording), smoke T225.
 
 ### Amendment of 2026-12-04 (2.26.0): the committed `.gitignore` matcher reads POSIX bracket classes (CR5-02) and the older pins
 
 - **CR5-02 fixed.** `[[:alpha:]]`, `[![:digit:]]`, `[[:upper:][:digit:]]`, `[a-c[:digit:]]` and the other named classes (`alnum`, `blank`, `cntrl`,
-  `graph`, `lower`, `print`, `punct`, `space`, `xdigit`) are read as wildmatch reads them (C locale). Before, the class body stopped at the first `]`, so
+  `graph`, `lower`, `print`, `punct`, `space`, `xdigit`) are read as wildmatch reads them (ASCII, as wildmatch). Before, the class body stopped at the first `]`, so
   `![[:alpha:]]*.py` over `*.py` left `a1.py` and `B2.py` hidden although git lists them (fails open), and Python 3.13 printed a `FutureWarning`
   (JD5R-06) at every compile. The characters Python reads as set operations (`[`, `&`, `~`, `|`) are escaped in a class, a class name wildmatch does
   not know matches nothing (as there). Measured against `git ls-files -o --exclude-standard` over 12 rule shapes and 31 paths (AC-QF-61), with
@@ -583,12 +583,12 @@ AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and 
   end of a range), a range whose low end is above its high end is just its low end (`[b-a]` is `b`: the rule is NOT dropped, because a dropped
   negation fails open), and a `[` without its closing `]` (`a[abc`, `a[]b`) matches nothing, as wildmatch aborts. Each shape was probed against git
   first and is pinned in AC-QF-61 as a differential. What this does NOT claim: git's own reading of every shape (the pin is nineteen shapes and the
-  older twelve, not a proof), and `core.ignorecase=true` (below). Three exotic shapes differ from git in the SAFE direction (the engine lists more): `[[:punct:]--b-x]`, `*[[:punct:].-[:foo:]` and `[:-[:punct:]` (CR20-02), named and not fixed.
+  older twelve, plus nine non-ASCII shapes in round 2; not a proof), and `core.ignorecase=true` (below). Three exotic shapes differ from git in the SAFE direction (the engine lists more): `[[:punct:]--b-x]`, `*[[:punct:].-[:foo:]` and `[:-[:punct:]` (CR20-02), named and not fixed.
 - **Round 2 (2026-12-04, JDA12-01 / CR20-01, fails open): the matcher reads BYTES, as wildmatch does.** It matched decoded characters, so `?`, `[^x]`,
   `[!x]` and `*` consumed one CHARACTER where git consumes one BYTE: `a?b`, `a[^x]b` and `a[!x]b` hid `aéb` (two bytes between `a` and `b`) and `?.txt` hid
   `é.txt`, while git lists them; `a[é]b` and `a[à-ÿ]b` diverged the other way. Both the rule text (the committed blob, read as bytes) and every name are now
   put in one alphabet, the UTF-8 bytes decoded as latin-1 (`_ig_b`), so one character is one byte and `[^/]` and `(?!/)` stay exact. Pinned in AC-QF-61
-  with nine non-ASCII shapes against git first (RED before, GREEN after). A name that is not valid UTF-8 round-trips through `surrogateescape`.
+  with nine non-ASCII shapes against git first (RED before, GREEN after). A name that is not valid UTF-8 round-trips through `surrogateescape` only when it comes from `os.scandir`; a name from `git ls-files` is decoded with `errors="replace"` (Known limits).
 - **A residual the fix found, not fixed.** The matcher is case-exact; against git with `core.ignorecase=true` (the default on Windows) a NEGATED
   bracket class (`[!a]x`, `[^[:lower:]]q.ini`) hides a name git shows (`Ax`). The claim "case-exact can only show more" held for every shape but
   this one.

@@ -3487,7 +3487,7 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
   Round 1 (JDA11-01/02/03, CR19-01/03) adds nineteen one-rule directories read the same way: a bracket never matches `/` (`x/a[[:punct:]]b`,
   `src/a[!x]b`, `src/a[^x]b`, `src/a[--0]b` over a nested path, `a/b[0-9]/c`), a backslash inside a bracket makes the next character literal
   (`a[\]]b`, `a[\-x]b`), `[b-a]` is just `b`, an unterminated `[abc` or `[]b` matches nothing, an unknown class matches nothing. Round 2 (JDA12-01, CR20-01) adds nine non-ASCII shapes
-  (`a?b`, `a[^x]b`, `a[!x]b` over `aéb`; `?.txt` over `é.txt`; `a[é]b`; `a[à-ÿ]b`; a nested `?`): the matcher reads bytes, as wildmatch does.
+  (`a?b`, `a[^x]b`, `a[!x]b`, `a??b`, `a*b` over names with `é`; `?.txt` over `é.txt`; `a[é]b`; `a[à-ÿ]b`; a nested `src/é?/z`): the matcher reads bytes, as wildmatch does.
 - [ ] AC-MG-30 - the origin dirt check and the footprint predicate have the pins they lacked (2.26.0, IM9-03/05/11): in a subdirectory of the work tree
   the ledger's own lock is not dirt while another file, and a lock-named file in a directory that is not the ledger's, are; a bare untracked
   `.uscha/` of engine state is footprint, one with a file the engine does not write or a link is not (the link leg is UNMEASURED where no symlink can be
