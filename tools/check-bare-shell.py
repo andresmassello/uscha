@@ -119,6 +119,17 @@ def default_files():
                   + glob.glob(os.path.join(ROOT, "tools", "*.py")))
 
 
+def display(path):
+    """The path as printed: relative to the repo when that works, else absolute with forward slashes.
+    relpath raises ValueError across Windows drives (a temp dir on C: against a repo on D:)."""
+    if not os.path.isabs(path):
+        return path
+    try:
+        return os.path.relpath(path, ROOT).replace(os.sep, "/")
+    except ValueError:
+        return path.replace(os.sep, "/")
+
+
 def main(argv):
     files = argv or default_files()
     hits = 0
@@ -127,7 +138,7 @@ def main(argv):
             text = fh.read()
         for line, msg in scan_source(text, path):
             hits += 1
-            print("%s:%d: %s" % (os.path.relpath(path, ROOT).replace(os.sep, "/") if os.path.isabs(path) else path, line, msg))
+            print("%s:%d: %s" % (display(path), line, msg))
     if hits:
         print("check-bare-shell: %d finding(s)" % hits)
         return 1

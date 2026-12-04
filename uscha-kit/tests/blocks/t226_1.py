@@ -86,6 +86,22 @@ def case31():
     r = subprocess.run([sys.executable, TOOL, bad], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, timeout=120)
     if r.returncode != 1 or "bad.py:2:" not in r.stdout.replace(os.sep, "/"):
         p.append("the tool did not refuse a bad file at its line: rc=%s %s" % (r.returncode, r.stdout.strip()[:200]))
+    # a path on another drive than the repo (a temp dir on C: against a repo on D:) makes relpath raise ValueError on Windows:
+    # the tool must still report the finding, with the file named. Simulated here on any OS.
+    m2 = load()
+    real_relpath = os.path.relpath  # m2.os is the shared os module: put it back in the finally
+    m2.os.path.relpath = lambda *a, **k: (_ for _ in ()).throw(ValueError("path is on mount 'C:', start on mount 'D:'"))
+    import contextlib
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            rc = m2.main([os.path.abspath(bad)])
+        if rc != 1 or "bad.py:2:" not in buf.getvalue().replace(os.sep, "/"):
+            p.append("a cross-drive path did not report the finding: rc=%s %s" % (rc, buf.getvalue().strip()[:120]))
+    except ValueError as exc:
+        p.append("a cross-drive path crashed the tool: %s" % exc)
+    finally:
+        os.path.relpath = real_relpath
     return (not p), "; ".join(p[:4]) or "bare bash/sh launches are flagged by AST, fixtures and resolved paths are not, the hatch needs a reason"
 
 
