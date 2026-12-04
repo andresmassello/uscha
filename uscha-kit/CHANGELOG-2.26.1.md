@@ -14,10 +14,14 @@ when it raises. T226 gains a tooth that reproduces the crash on any OS (it makes
 on a planted bad file and requires rc 1 with the file and line named); it failed before the fix and passes after.
 
 The other `relpath` calls in `tools/*.py` and `tests/blocks/*.py` compare paths inside one tree (a walk root against its own files, the kit
-against its own files), so they cannot straddle drives; none was changed.
+against its own files), so they cannot straddle drives in what CI runs; none was changed. One exception, outside CI: `tools/extract-heredocs.py`
+prints `relpath(--blocks)` against the cwd on its extract path, which raises for a `--blocks` on another drive (CR22-01, IM22-01; Known limits).
 
 ## Known limits
 
 - The tooth simulates the cross-drive error; only the Windows CI cell with the repo and the temp on different drives measures the real thing.
+- Review notes left: the tooth asserts the file and line, not the absolute forward-slash form (JDA14-01, IM22-02); it patches the shared
+  `os.path.relpath` and restores it in `finally` (CR22-02, IM22-03); printing a non-cp1252 path to a cp1252 console can raise, pre-existing,
+  runner paths are ASCII (JDA14-02); the docstring names the CI layout, not every cross-mount case (IM22-04).
 
 Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
