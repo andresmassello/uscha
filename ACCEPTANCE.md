@@ -2830,7 +2830,8 @@ never timed (T192).
   exits 0 over those files and, by AST, flags (import aliases, `from subprocess import run` and star imports followed; `bash.exe` / `sh.exe` count in any case; also not seen: `asyncio.create_subprocess_exec`, `pty.spawn`, `os.system(command=...)`, a module held in a variable, an attribute chain)
   a `subprocess.*` / `Popen` / `os.system` / `os.exec*` call whose argv[0] (or first word of a command string) is the literal `bash` / `sh`,
   while string fixtures that are never launched (t209 / t214 guard inputs) and a resolved path are not flagged; a `# bare-shell: ok -- <why>`
-  comment on the call or the line above excuses one (a reason is required); a mutated copy of a real block is found at its line.
+  comment on the call or the line above excuses one (a reason is required); a mutated copy of a real block is found at its line; a file on another
+  Windows drive than the repo (where `os.path.relpath` raises `ValueError`) is reported by its absolute path, never a crash (2.26.1).
   UNMEASURED from an extracted kit (the tool lives at the repo root).
 - [ ] AC-SM-09 - every `test_runs` record also stores the suite's jobs mode and the core count: `env_jobs` (the
   `USCHA_JOBS` the run saw, or `default`) and `cores` (`os.cpu_count()`), so a `wall_ms` is comparable with
