@@ -120,13 +120,51 @@ print(os.environ.get("USCHA_BLOCK_TMP") or "none")
 """
 
 
+_INSTALLER = []
+
+
 def load_installer():
-    """install-uscha.py as a module (its name has a hyphen): the Git Bash resolver lives there."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("uscha_installer_t222", os.path.join(kit, "install-uscha.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    """install-uscha.py as a module (its name has a hyphen): the Git Bash resolver lives there. Loaded once and registered in
+    sys.modules (a second call returns the same module object, so the refusal tooth patches the module `resolve_bash` read)."""
+    if not _INSTALLER:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("uscha_installer_t222", os.path.join(kit, "install-uscha.py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _INSTALLER.append(mod)
+    return _INSTALLER[0]
+
+
+def ci_is_true(value):
+    """`CI` is read as true only for 1 or true (any case): `CI=false`, `CI=0` and an empty value are not CI (CR18-01)."""
+    return str(value or "").strip().lower() in ("1", "true")
+
+
+def bash_leg_verdict(have_bash, osname, ci):
+    """(problem, skip) for the bash leg of probe a, a pure function of three inputs (IM18-01): with a resolved bash both are None;
+    without one, a Windows CI cell is a problem (the leg cannot be measured where it must be) and anywhere else it is a SKIP the
+    caller reports as UNMEASURED, never as a pass (JDA10-01)."""
+    if have_bash != "nobash":
+        return None, None
+    if osname == "nt" and ci:
+        return "no Git Bash resolves on a CI Windows cell (find_git_bash returned nothing): the bash leg cannot be measured", None
+    return None, "no usable bash: the bash leg of probe a and the fake-bash tooth did not run"
+
+
+def bash_leg_problems():
+    """Literal cases of `bash_leg_verdict` and `ci_is_true`, asserted on every cell."""
+    out = []
+    for have, osname, ci, want in (("C:/Git/bin/bash.exe", "nt", True, (False, False)), ("nobash", "nt", True, (True, False)),
+                                   ("nobash", "nt", False, (False, True)), ("nobash", "posix", True, (False, True))):
+        problem, skip = bash_leg_verdict(have, osname, ci)
+        if (problem is not None, skip is not None) != want:
+            out.append("teeth: bash_leg_verdict(%r, %r, %r) returned %r" % (have, osname, ci, (problem, skip)))
+    for value, want in (("1", True), ("true", True), ("TRUE", True), (" True ", True), ("false", False), ("0", False), ("", False), (None, False),
+                        ("yes", False)):
+        if ci_is_true(value) is not want:
+            out.append("teeth: ci_is_true(%r) is not %s" % (value, want))
+    return out
 
 
 def resolve_bash():
@@ -159,6 +197,17 @@ def installer_refusal_problems():
             got = inst.find_git_bash()
             if (got == literal) != accepted or (not accepted and got is not None):
                 out.append("teeth: find_git_bash returned %r for %s (accepted should be %s)" % (got, literal, accepted))
+        # the candidates that come BEFORE the PATH lookup (JDA10-02): with System32's bash the only one on PATH, each of these must win
+        # over it, and be the path the installer builds
+        shutil.which = lambda name: "C:\\Windows\\System32\\bash.exe" if name == "bash" else None
+        for var, value, expect in (("CLAUDE_CODE_GIT_BASH_PATH", "D:\\tools\\bash.exe", "D:\\tools\\bash.exe"),
+                                   ("ProgramFiles", "D:\\PF", str(real_path("D:\\PF") / "Git" / "bin" / "bash.exe")),
+                                   ("LOCALAPPDATA", "D:\\LA", str(real_path("D:\\LA") / "Programs" / "Git" / "bin" / "bash.exe"))):
+            os.environ[var] = value
+            got = inst.find_git_bash()
+            if got != expect:
+                out.append("teeth: find_git_bash with %s=%s returned %r, not %r" % (var, value, got, expect))
+            os.environ.pop(var, None)
     finally:
         inst.Path, shutil.which = real_path, real_which
         os.environ.clear()
@@ -172,10 +221,12 @@ def probes(prelude):
     own = tempfile.mkdtemp(prefix="uscha-tm-alone-")
     try:
         have_bash = resolve_bash()
-        if have_bash == "nobash":
-            BASH_SKIPS.append("no usable bash: the bash leg of probe a and the fake-bash tooth did not run")
-            if os.name == "nt" and os.environ.get("CI"):
-                p.append("no Git Bash resolves on a CI Windows cell (find_git_bash returned nothing): the bash leg cannot be measured")
+        problem, skip = bash_leg_verdict(have_bash, os.name, ci_is_true(os.environ.get("CI")))
+        if skip:
+            BASH_SKIPS.append(skip)
+        if problem:
+            p.append(problem)
+        p.extend(bash_leg_problems())
         p.extend(installer_refusal_problems())
         b_prog = ("import os, subprocess, sys, tempfile\n" + prelude + "tempfile.mkdtemp(prefix='uscha-b-')\n"
                   "subprocess.run([sys.executable, '-c', %r], check=True)\n" % CHILD)
@@ -203,7 +254,7 @@ def probes(prelude):
             d, err = run_probe(own, "tooth", PROBE_A, [kit, fake])
             ran += 1
             if "outside the probe temp" not in err:
-                p.append("teeth: a bash whose mktemp lands outside the probe temp does not turn probe a red (%s)" % err)
+                p.append("teeth: a bash whose mktemp lands outside the probe temp does not turn probe a red (%s)" % err[-400:])
         # control: the same environment DOES receive a bare mkdtemp, so an empty directory above is a measurement
         d, err = run_probe(own, "control", "import tempfile; tempfile.mkdtemp()\n", [])
         ran += 1
@@ -284,6 +335,9 @@ try:
     problems = sp + pp
     res["AC-TM-04"] = not [x for x in problems if not x.startswith(("a script", "sweep", "link"))]
     why["AC-TM-04"] = "; ".join(x for x in problems if not x.startswith(("a script", "sweep", "link")))
+    # the bash leg did not run (no Git Bash outside a Windows CI cell): the criterion is UNMEASURED with the reason, never green (JDA10-01)
+    if res["AC-TM-04"] and BASH_SKIPS:
+        res["AC-TM-04"], why["AC-TM-04"] = None, "UNMEASURED: " + "; ".join(BASH_SKIPS)
     res["AC-TM-05"] = not [x for x in problems if x.startswith(("a script", "sweep"))]
     why["AC-TM-05"] = "; ".join(x for x in problems if x.startswith(("a script", "sweep")))
     # AC-TM-09 is the linked-root leg alone: where no symlink with its own old mtime can be made (Windows has no utime on a link),
