@@ -3485,7 +3485,7 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   Measured two ways by T222: (1) a static scan over every `tests/blocks/*.py` -- a block that creates temp dirs (`tempfile.*`, `mkdtemp`,
   `mktemp`) imports `_harness` or carries the prelude before its first such call, and the scan flags a mutated copy with the prelude
   removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) synthetic probes (three on POSIX, two on Windows, where there is no real SIGTERM) run alone with TEMP / TMP / TMPDIR at an
-  empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and `mktemp -d`), one through the
+  empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and bash's `mktemp -d`, run by the full path `shutil.which` resolved -- a bare `bash` on Windows is System32's WSL bash -- and checked to land inside the probe's own temp, `realpath` on both sides), one through the
   no-`_harness` prelude, one SIGTERMed mid-run (POSIX only) -- each leave it empty, and a bare `mkdtemp` in the same environment does land in
   it (the control). Inside the suite nothing changes.
 - [ ] AC-TM-05 - the block-root cover is for block processes only, and a hard kill is swept (2.25.3): a script that merely imports `_harness`

@@ -64,8 +64,14 @@ sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar
 tempfile.mkdtemp(prefix="uscha-a-")
 subprocess.run([sys.executable, "-c", %r], check=True)
-if sys.argv[2] == "bash":
-    subprocess.run(["bash", "-c", "mktemp -d > /dev/null"], check=True)
+if sys.argv[2] != "nobash":
+    # the bash shutil.which resolved, by full path: a bare "bash" on Windows is System32's WSL bash (CreateProcess
+    # searches System32 before PATH). Where ITS mktemp lands, as a native path (cygpath on Git Bash)
+    get = "d=$(mktemp -d); if command -v cygpath >/dev/null 2>&1; then cygpath -w $d; else echo $d; fi"
+    out = subprocess.run([sys.argv[2], "-c", get], check=True, stdout=subprocess.PIPE).stdout.decode("utf-8", "replace").strip()
+    under = os.path.realpath(os.environ["TMPDIR"])
+    if not os.path.realpath(out).startswith(under + os.sep):
+        sys.exit("bash mktemp landed outside the probe temp: %%r not under %%r" %% (out, under))
 """ % CHILD
 PROBE_C = """import os, sys, tempfile, time
 kit = sys.argv[1]
@@ -114,7 +120,7 @@ def probes(prelude):
     p, ran = [], 0
     own = tempfile.mkdtemp(prefix="uscha-tm-alone-")
     try:
-        have_bash = "bash" if shutil.which("bash") else "nobash"
+        have_bash = shutil.which("bash") or "nobash"
         b_prog = ("import os, subprocess, sys, tempfile\n" + prelude + "tempfile.mkdtemp(prefix='uscha-b-')\n"
                   "subprocess.run([sys.executable, '-c', %r], check=True)\n" % CHILD)
         install = os.path.join(kit, "install-uscha.py")
