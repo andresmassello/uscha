@@ -250,13 +250,15 @@ def case60():
     stamp = {"commit": "a" * 40, "src_dirty": {}, "scope": "x"}
     runs_ = [{"id": "TR-1", "repo": "api", "status": "FAILED", "tree": dict(stamp)},
              {"id": "TR-2", "repo": "api", "status": "PASSED", "tree": dict(stamp)}]
-    step = {"tests_passed": False, "tests_source": "test-run TR-1"}
+    step = {"tests_passed": False, "tests_source": "test-run TR-1", "tests_commit": "a" * 40}
 
     def sup(rs, st):
         return mod._red_step_superseded({"test_runs": rs}, "api", st)
     for label, rs, st in (
             ("a step with no run", runs_, {"tests_passed": False, "tests_source": "claimed"}),
             ("a claimed red", runs_, dict(step, tests_claimed_red=True)),
+            ("a legacy step (no tests_commit: written before 2.26.0, a stamp and a claim look alike)",
+             runs_, {"tests_passed": False, "tests_source": "test-run TR-1"}),
             ("a run that is gone", runs_, dict(step, tests_source="test-run TR-9")),
             ("the source run is the latest", runs_[:1], step),
             ("the source run was green", [dict(runs_[0], status="PASSED"), runs_[1]], step),

@@ -85,7 +85,12 @@ def case61():
               ("a/[!a-c]x/d", ["a/zx/d", "a/ax/d", "a/b/x/d"]), ("a[\\]]b", ["a]b", "ab", "axb"]), ("a[\\-x]b", ["a-b", "axb", "ayb"]),
               ("a[x\\]]b", ["a]b", "axb", "ayb"]), ("a[b-a]b", ["aab", "abb", "acb"]), ("a[c-a]b", ["acb", "aab", "abb"]),
               ("a[abc", ["a[abc", "aa", "ab"]), ("a[]b", ["a[]b", "a]b", "ab"]), ("a[]", ["a[]", "a]"]), ("a[[:foo:]]b", ["a1b", "afb"]),
-              ("a[a-]b", ["aab", "a-b", "acb"]), ("a[!]x]b", ["a]b", "axb", "ayb"]), ("a[[:alpha:]-9]b", ["a5b", "a-b", "aab"])]
+              ("a[a-]b", ["aab", "a-b", "acb"]), ("a[!]x]b", ["a]b", "axb", "ayb"]), ("a[[:alpha:]-9]b", ["a5b", "a-b", "aab"]),
+              # round 2 (JDA12-01, CR20-01): wildmatch reads BYTES, so `?` and a bracket consume ONE byte of a multi-byte name. The names are
+              # written as \u escapes so this file stays ASCII; a bracket with a non-ASCII member or range is read byte by byte too
+              ("a?b", ["aéb", "axb", "aééb"]), ("a[^x]b", ["aéb", "axb"]), ("a[!x]b", ["aéb", "axb"]),
+              ("?.txt", ["é.txt", "a.txt"]), ("a??b", ["aéb", "aééb", "axyb"]), ("a[é]b", ["aéb", "aeb"]),
+              ("a[à-ÿ]b", ["aéb", "aÿb", "aeb"]), ("a*b", ["aéb", "axb"]), ("src/é?/z", ["src/éx/z", "src/éé/z"])]
     tree = dict(("r%02d/.gitignore" % k, rule + NL) for k, (rule, _) in enumerate(shapes))
     tree["keep.py"] = "v = 0" + NL
     s = tmp("c61s")

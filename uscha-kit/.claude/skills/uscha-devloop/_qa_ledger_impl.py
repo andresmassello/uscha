@@ -7926,7 +7926,7 @@ def cmd_converged(args):
     node = _repo_node(ledger, args.repo)
     qa_order = ledger["config"].get("defaults", {}).get("qa_tools_order")
     _tpc_note(args, ledger)
-    ok, reasons = _converged(node, _tpc(ledger), qa_order, _evidence_live(ledger, args.repo), ledger, args.repo, args.ledger)
+    ok, reasons = _converged(node, _tpc(ledger), qa_order, _evidence_live(ledger, args.repo), ledger, args.repo, args.ledger, {})
     if args.json:
         print(json.dumps({"repo": args.repo, "verdict": "CONVERGED" if ok else "NOT-CONVERGED",
                           "converged": bool(ok), "reasons": list(reasons)},
@@ -15007,8 +15007,8 @@ def _red_step_superseded(ledger, name, step, ledger_path=None, memo=None):
     a latest run that is not green, a stamp missing, git unreadable or code moved since the green run all leave the step red.
     `memo` is the command's git memo (`_qf_moved`): one per command makes every step cost one comparison."""
     src = str(step.get("tests_source") or "")
-    if step.get("tests_claimed_red") or not src.startswith("test-run ") or ledger is None or name is None:
-        return False
+    if step.get("tests_claimed_red") or "tests_commit" not in step or not src.startswith("test-run ") or ledger is None or name is None:
+        return False                  # a step with no `tests_commit` predates 2.26.0: it cannot say stamp from claim, so it stays red
     mine = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
     ids = [r.get("id") for r in mine]
     sid = src[len("test-run "):]
@@ -23408,6 +23408,16 @@ _IG_POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "
              "blank": " \\t", "punct": "!-/:-@\\[-`{-~", "print": " -~", "graph": "!-~", "cntrl": "\\x00-\\x1f\\x7f", "xdigit": "0-9A-Fa-f"}
 
 
+def _ig_b(text):
+    """A name or a rule as git's wildmatch reads it: BYTES. The UTF-8 bytes of `text` decoded as latin-1, so one character is one byte and `?`,
+    `[^/]`, a bracket and a range consume exactly what wildmatch consumes (a lone surrogate from a bad name round-trips through
+    `surrogateescape`; anything else that cannot be encoded is replaced)."""
+    try:
+        return text.encode("utf-8", "surrogateescape").decode("latin-1")
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "replace").decode("latin-1")
+
+
 def _ig_bracket(pat, i):
     """`pat[i]` is a `[`: returns (regex, index after the expression), reading it as git's wildmatch does. A leading `!`/`^` negates; a
     leading `]` is a member; a backslash makes the next character literal (also as the end of a range); `a-z` is a range, and a range whose low end is above the high
@@ -23495,9 +23505,10 @@ def _ig_translate(pat):
 
 
 def _ig_compile(text):
-    """[(regex, negated, dir_only, anchored)] in file order for one .gitignore's text."""
+    """[(regex, negated, dir_only, anchored)] in file order for one .gitignore's text (bytes as read from the blob, or text). The rules are
+    compiled over BYTES-as-latin-1 (`_ig_b`), the same alphabet a matched name is put in, as git reads both."""
     rules = []
-    for line in text.split("\n"):
+    for line in (text.decode("latin-1") if isinstance(text, bytes) else _ig_b(text)).split("\n"):
         line = line.rstrip("\r")
         if not line or line.startswith("#"):
             continue
@@ -23545,7 +23556,7 @@ class _IgMatcher(object):
             for rx, neg, dironly, anch in reversed(rs):
                 if dironly and not isdir:
                     continue
-                if rx.fullmatch(rel if anch else parts[i]):
+                if rx.fullmatch(_ig_b(rel if anch else parts[i])):
                     return not neg
         return False
 
@@ -23700,7 +23711,7 @@ def _git_untracked_all(work):
             for p in igfiles:
                 data = got.get("HEAD:" + p)
                 if data is not None:
-                    rules[p.rsplit("/", 1)[0] if "/" in p else ""] = _ig_compile(data.decode("utf-8", "replace"))
+                    rules[p.rsplit("/", 1)[0] if "/" in p else ""] = _ig_compile(data)
         m = _IgMatcher(rules)
         out, budget = set(), [_UNTRACKED_CAP]
         pool = [_UNTRACKED_CAP]          # the prune walks' own pool: a pruned cache never touches the main budget (2.25.2 had no such charge)
