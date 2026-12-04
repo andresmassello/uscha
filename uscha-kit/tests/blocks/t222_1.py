@@ -373,8 +373,9 @@ try:
     why["AC-TM-05"] = "; ".join(x for x in problems if x.startswith(("a script", "sweep")))
     # AC-TM-09 is the linked-root leg alone: where no symlink with its own old mtime can be made (Windows has no utime on a link),
     # it is UNMEASURED with the reason -- never a pass, and it does not take the rest of AC-TM-05 with it
-    res["AC-TM-10"] = not copytree_problems()
-    why["AC-TM-10"] = "; ".join(copytree_problems())
+    ctp = copytree_problems()
+    res["AC-TM-10"] = not ctp
+    why["AC-TM-10"] = "; ".join(ctp)
     res["AC-TM-09"] = not [x for x in problems if x.startswith("link")]
     why["AC-TM-09"] = "; ".join(x for x in problems if x.startswith("link"))
     if res["AC-TM-09"] and LINK_SKIPS:

@@ -27,6 +27,11 @@ def case31():
         "os.system": 'import os' + NL + 'os.system("sh -c true")' + NL,
         "os.execvp": 'import os' + NL + 'os.execvp("bash", ["bash"])' + NL,
         "bare Popen": 'from subprocess import Popen' + NL + 'Popen(["bash"])' + NL,
+        "module alias": 'import subprocess as sp' + NL + 'sp.run(["bash", "-c", "true"])' + NL,
+        "from-import run": 'from subprocess import run' + NL + 'run(["sh", "-c", "true"])' + NL,
+        "from-import alias": 'from subprocess import check_output as co' + NL + 'co(["bash"])' + NL,
+        "os alias": 'import os as o' + NL + 'o.system("bash -c true")' + NL,
+        "bash.exe": 'import subprocess' + NL + 'subprocess.run(["bash.exe", "-c", "true"])' + NL,
         "multi-line call": 'import subprocess' + NL + 'subprocess.run(' + NL + '    ["bash",' + NL + '     "-c", "true"],' + NL + '    check=True)' + NL,
     }
     clean = {
@@ -36,6 +41,7 @@ def case31():
         "fixture list": 'CASES = ["bash -c rm -rf x", "sh -c ls", "bash"]' + NL + 'for c in CASES:' + NL + '    check(c)' + NL,
         "string constant": 'SHELL = "bash"' + NL + 'x = which("bash")' + NL,
         "fixture passed to a parser": 'guard(["bash", "-c", "x"])' + NL,
+        "run that is not subprocess": 'def run(a):' + NL + '    pass' + NL + 'run(["bash"])' + NL,
         "hatch same line": 'import subprocess' + NL + 'subprocess.run(["bash", "-c", "true"])  # bare-shell: ok -- the PATH shell is the subject' + NL,
         "hatch line above": 'import subprocess' + NL + '# bare-shell: ok -- measuring the PATH shell' + NL + 'subprocess.run(["sh"])' + NL,
         "hatch inside the call": 'import subprocess' + NL + 'subprocess.run(' + NL + '    ["bash"],  # bare-shell: ok -- a PATH probe' + NL + '    check=True)' + NL,
