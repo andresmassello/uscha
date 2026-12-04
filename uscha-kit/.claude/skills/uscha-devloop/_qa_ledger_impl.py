@@ -483,7 +483,11 @@ def _uscha_tree_is_ours(full, parts):
     plain `git status` lists such a directory as one entry, so what is inside is read from disk: a file the engine does not write,
     or a link, makes it ordinary content."""
     lrel = "/".join(list(parts[:-1]) + ["x"])
+    seen = 0
     for cur, subdirs, files in os.walk(full):
+        seen += len(subdirs) + len(files)
+        if seen > _UNTRACKED_CAP:
+            return False              # bounded like every other walk of untracked content (IM9-05): too much to read counts as content
         if any(os.path.islink(os.path.join(cur, n)) for n in subdirs + files):
             return False
         rel = os.path.relpath(cur, full).replace("\\", "/")
@@ -23388,6 +23392,47 @@ def _hash_files(work, paths, hexlen):
 # .gitignore wins over a shallower one, the last matching line wins, and nothing below an ignored directory is ever re-included.
 # Case is matched exactly (git's core.ignorecase would also match other case): that can only show MORE files. T221 (AC-QF-57)
 # compares it with `git ls-files -o --exclude-standard` over 28 paths and 14 rule shapes.
+# POSIX bracket classes (`[[:alpha:]]`), as wildmatch reads them (C locale). A class name wildmatch does not know matches nothing there.
+_IG_POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z", "lower": "a-z", "space": " \\t\\n\\r\\f\\v",
+             "blank": " \\t", "punct": "!-/:-@\\[-`{-~", "print": " -~", "graph": "!-~", "cntrl": "\\x00-\\x1f\\x7f", "xdigit": "0-9A-Fa-f"}
+
+
+def _ig_class_end(pat, j):
+    """Index of the `]` that closes the bracket expression whose body starts at `j`, or -1: a leading `]` is a member and a
+    `[:name:]` inside is one POSIX class (its own `]` does not close the expression)."""
+    n = len(pat)
+    if j < n and pat[j] == "]":
+        j += 1
+    while j < n and pat[j] != "]":
+        if pat[j] == "[" and pat[j + 1:j + 2] == ":":
+            k = pat.find(":]", j + 2)
+            if k != -1:
+                j = k + 2
+                continue
+        j += 1
+    return j if j < n else -1
+
+
+def _ig_class_body(body):
+    """The body of a regex character class for a gitignore bracket body (the `!`/`^` already removed): POSIX classes expanded, and the
+    characters Python 3.13 reads as set operations (`[`, `&`, `~`, `|`) or as a closer (`]`) escaped, so no FutureWarning is raised.
+    An unknown class name makes the whole class match nothing (None)."""
+    out, i, n = [], 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == "[" and body[i + 1:i + 2] == ":" and body.find(":]", i + 2) != -1:
+            k = body.find(":]", i + 2)
+            cls = _IG_POSIX.get(body[i + 2:k])
+            if cls is None:
+                return None
+            out.append(cls)
+            i = k + 2
+            continue
+        out.append("\\" + c if c in "[]&~|\\" else c)
+        i += 1
+    return "".join(out)
+
+
 def _ig_translate(pat):
     out, i, n = [], 0, len(pat)
     while i < n:
@@ -23419,18 +23464,16 @@ def _ig_translate(pat):
             j = i + 1
             if j < n and pat[j] in "!^":
                 j += 1
-            if j < n and pat[j] == "]":
-                j += 1
-            while j < n and pat[j] != "]":
-                j += 1
-            if j >= n:
+            j = _ig_class_end(pat, j)
+            if j < 0:
                 out.append(re.escape(c))
                 i += 1
             else:
                 body = pat[i + 1:j]
                 neg = body[:1] in ("!", "^")
                 body = body[1:] if neg else body
-                out.append("[" + ("^" if neg else "") + body.replace("\\", "\\\\") + "]")
+                cls = _ig_class_body(body)
+                out.append("(?!)" if cls is None else "[" + ("^" if neg else "") + cls + "]")
                 i = j + 1
         else:
             out.append(re.escape(c))

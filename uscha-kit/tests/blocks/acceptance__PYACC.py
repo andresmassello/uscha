@@ -506,6 +506,9 @@ FAMILIES = (
     # AC-SM-31 runs tools/check-bare-shell.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".bare-shell-cases.json", "no-bare-shell-launch", "T226",               # 2.26.0, IM16-04
      _seq("AC-SM", 31, 31)),
+    # AC-SM-32 reads the repo root (published docs, .github/workflows): None = UNMEASURED from an extracted kit; AC-MG-30 reads None when a symlink cannot be made.
+    (".residuals-cases.json", "residual-pins", "T227",                        # 2.26.0
+     ("AC-QF-61", "AC-MG-30", "AC-SM-32")),
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),

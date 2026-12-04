@@ -67,24 +67,34 @@ def rmtree_robust(path, attempts=6):
     return not os.path.lexists(path)
 
 
-def sweep(base, now=None, hours=STALE_HOURS):
-    """Remove the run roots under `base` older than `hours`; returns the names removed. One listing of `base`."""
-    now = time.time() if now is None else now
+def _remove_stale(base, stale):
+    """The core of both sweeps (IM9-06): one listing of `base`; a PLAIN directory (never a link, never a file) for which `stale(entry)`
+    is true is removed; returns the names removed. `stale` decides the name and the age: it is never called for a link or a file,
+    and an entry that cannot be examined stays."""
     gone = []
     try:
-        names = os.listdir(base)
+        entries = list(os.scandir(base))
     except OSError:
         return gone
-    for name in names:
-        m = RUN_ID.match(name)
-        full = os.path.join(base, name)
-        if m is None or not os.path.isdir(full) or os.path.islink(full):
+    for e in entries:
+        try:
+            if e.is_symlink() or not e.is_dir(follow_symlinks=False) or not stale(e):
+                continue
+        except OSError:
             continue
-        if now - int(m.group(1)) < hours * 3600:
-            continue
-        if rmtree_robust(full):
-            gone.append(name)
+        if rmtree_robust(e.path):
+            gone.append(e.name)
     return gone
+
+
+def sweep(base, now=None, hours=STALE_HOURS):
+    """Remove the run roots under `base` older than `hours` (the age is the epoch in the name); returns the names removed."""
+    now = time.time() if now is None else now
+
+    def stale(e):
+        m = RUN_ID.match(e.name)
+        return m is not None and now - int(m.group(1)) >= hours * 3600
+    return _remove_stale(base, stale)
 
 
 def ensure_base():
@@ -132,22 +142,8 @@ def sweep_block_roots(tmp, now=None, hours=STALE_HOURS):
     (a file, a link, a foreign or short name stays), and the age is the root's own mtime, so a root a live run touched recently stays
     (no pid is probed: on Windows `os.kill(pid, 0)` terminates the process)."""
     now = time.time() if now is None else now
-    gone = []
-    try:
-        entries = [e for e in os.scandir(tmp) if BLOCK_RX.match(e.name)]
-    except OSError:
-        return gone
-    for e in entries:
-        try:
-            if e.is_symlink() or not e.is_dir(follow_symlinks=False):
-                continue
-            if now - e.stat(follow_symlinks=False).st_mtime < hours * 3600:
-                continue
-        except OSError:
-            continue
-        if rmtree_robust(e.path):
-            gone.append(e.name)
-    return gone
+    return _remove_stale(tmp, lambda e: BLOCK_RX.match(e.name) is not None
+                         and now - e.stat(follow_symlinks=False).st_mtime >= hours * 3600)
 
 
 def ensure_block_root():

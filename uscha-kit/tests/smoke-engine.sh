@@ -5401,6 +5401,16 @@ case "$T226" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T226";;
 esac
 
+# T227 (2.26.0): the residuals of the older rounds that had no pin -- the committed .gitignore matcher reads POSIX bracket classes (compared with git),
+# the origin dirt check and the footprint predicate in a subdirectory / with a link / with a custom ledger name, and the published claims do not drift
+# back to macOS. AC-QF-61, AC-MG-30, AC-SM-32. Own sidecar; throw-away repos; a plain block. Before T217.
+echo "== T227 (2.26.0): POSIX classes in the matcher, the origin dirt check pins, published claims =="
+T227=$("$PY" - "$KIT" < "$KIT/tests/blocks/t227_1.py")
+case "$T227" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the matcher lists what git lists over POSIX classes, the footprint pins hold, the published claims name no macOS support (AC-QF-61, AC-MG-30, AC-SM-32): $T227";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T227";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="

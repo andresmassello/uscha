@@ -3475,6 +3475,17 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
   a red claim over a green run, and a failing snapshot (its own wording with the count); the step's message names the iteration, the tool,
   the run and what clears it. A step logged after the green run clears the gate.
 
+- [ ] AC-QF-61 - the committed `.gitignore` matcher reads POSIX bracket classes (2.26.0, CR5-02): over `*.py` plus `![[:alpha:]]*.py` and eleven
+  more class shapes (`[![:digit:]]`, `[[:upper:][:digit:]]`, `[a-c[:digit:]]`, `[^[:lower:]]`, a leading `]`...) it lists exactly what
+  `git ls-files -o --exclude-standard` lists over 31 paths (oracle with `core.ignorecase=false`), and compiling them raises no `FutureWarning`.
+- [ ] AC-MG-30 - the origin dirt check and the footprint predicate have the pins they lacked (2.26.0, IM9-03/05/11): in a subdirectory of the work tree
+  the ledger's own lock is not dirt while another file, and a lock-named file in a directory that is not the ledger's, are; a bare untracked
+  `.uscha/` of engine state is footprint, one with a file the engine does not write or a link is not (the link leg is UNMEASURED where no symlink can be
+  made); the `.uscha/` walk is bounded by the untracked cap; a ledger with another name is anchored by its own basename in `_footprint_in`.
+- [ ] AC-SM-32 - the published claims do not drift back to macOS and the publish receipt says what it leans on (2.26.0, IM6-05): every line of the
+  README, CONTRIBUTING, SECURITY, `site/llms.txt` and the two site home pages that names macOS carries its retraction within three lines, no workflow runs
+  a `macos-*` runner outside a comment, and `publish.yml` keeps both receipt steps and their lines. UNMEASURED from an extracted kit.
+
 ## The suite's temp root (2.25.0) - closes on green `AC-TM-nn` smoke assertions (T216, T217, T222)
 
 A field report: a Windows logon got slower daily because %TEMP% held ~49,000 top-level directories, almost all left behind

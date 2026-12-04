@@ -963,8 +963,7 @@ at a clean copy and `-c core.worktree=` does not override it), `--ignore-submodu
 `core.trustctime=true`, `core.checkStat=default`. Left out because no reproduction showed it matters: `core.fsmonitor`,
 `core.untrackedCache`, `core.ignoreStat`. **Residual**, named: what a committed `.gitignore` hides; git's own stat check where the platform
 has no ctime (a tracked file edited with size AND mtime put back, on Windows); an agent that replaces the git binary or `PATH`; a clean
-filter for the files `git status` NAMES; `core.ignorecase` (the matcher is case-exact: it can only show more); a NEGATED committed
-`.gitignore` rule with a POSIX class (`![[:alpha:]]*.py`: the matcher does not know the class and can hide a file git shows); the release record (the
+filter for the files `git status` NAMES; `core.ignorecase` (the matcher is case-exact: it can only show more, EXCEPT under a NEGATED bracket class such as `[!a]x` or `[^[:lower:]]q.ini` when git runs with `core.ignorecase=true`, its default on Windows, where `Ax` is not ignored for git and is for the engine: it can hide a file git shows; found in 2.26.0, not fixed); the release record (the
 engine cannot tell the ritual from an agent calling `release-bump`). Cost: one `git ls-files` plus one `git cat-file --batch` (none when
 the repo tracks no `.gitignore`) per read command; the content hashes of the comparison launch nothing, but each untracked file a committed
 `.gitignore` does not hide is read and hashed on every read and stamped one entry per file: ignore large generated trees in a committed file.

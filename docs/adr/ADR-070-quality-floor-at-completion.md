@@ -426,7 +426,7 @@ check` stays at 0 findings.
    listing) are read from HEAD with ONE `git cat-file --batch` and evaluated by the engine (`_ig_*`: git's documented rules, deeper file wins,
    last line wins, nothing below an ignored directory is re-included; compared with `git ls-files -o --exclude-standard` over 28 paths and
    14 rule shapes in AC-QF-57; case is matched exactly, which can only show MORE files;
-   POSIX bracket classes are a known gap, see round 5). `.git/info/exclude`, `core.excludesFile`, the
+   POSIX bracket classes are read since 2.26.0, CR5-02, AC-QF-61). `.git/info/exclude`, `core.excludesFile`, the
    user-level ignore file, an untracked `.gitignore` (self-hiding with `*`, JD4R-04) and a locally modified or staged-only `.gitignore` hide
    nothing. Untracked directories the committed rules do not prune are walked by the engine (never a pruned one: `node_modules`, `.venv`
    stay unread, capped at 200000 entries, over which the read answers "cannot list" and the floor fails closed). An untracked NESTED git
@@ -471,7 +471,7 @@ check` stays at 0 findings.
      after the passes and recorded under the version the file NOW holds is still excused (it is what the ritual does); what stops it from
      being silent is the readiness verdict and the shape-limited mask;
    - sparse stamps: narrowing, widening and restoring the cone are told apart only by the digest of absent paths;
-   - the `.gitignore` matcher has no POSIX bracket class (`[[:alpha:]]`): a NEGATED rule that uses one can hide a file git shows (round 5).
+   - the `.gitignore` matcher had no POSIX bracket class (`[[:alpha:]]`): a NEGATED rule that used one could hide a file git shows (round 5; fixed in 2.26.0, AC-QF-61).
 
 **Launches** (whole process tree, `GIT_TRACE2_EVENT`; clean fixture, three passes; before = 5fdac22, after = this change): `readiness`
 6 -> 7, `pr-gate` 7 -> 8, `check-terminado` 9 -> 10, `check-terminado` already failing 5 -> 6, `drift` (the Stop hook's read) 10 -> 11,
@@ -559,3 +559,18 @@ fix the reader, not the stamp (IM15-02, option a):
    confirms it, or asks for the model to be extended with a step, before the ritual.
 
 AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and the wording), smoke T225.
+
+### Amendment of 2026-12-04 (2.26.0): the committed `.gitignore` matcher reads POSIX bracket classes (CR5-02) and the older pins
+
+- **CR5-02 fixed.** `[[:alpha:]]`, `[![:digit:]]`, `[[:upper:][:digit:]]`, `[a-c[:digit:]]` and the other named classes (`alnum`, `blank`, `cntrl`,
+  `graph`, `lower`, `print`, `punct`, `space`, `xdigit`) are read as wildmatch reads them (C locale). Before, the class body stopped at the first `]`, so
+  `![[:alpha:]]*.py` over `*.py` left `a1.py` and `B2.py` hidden although git lists them (fails open), and Python 3.13 printed a `FutureWarning`
+  (JD5R-06) at every compile. The characters Python reads as set operations (`[`, `&`, `~`, `|`) are escaped in a class, a class name wildmatch does
+  not know matches nothing (as there). Measured against `git ls-files -o --exclude-standard` over 12 rule shapes and 31 paths (AC-QF-61), with
+  `core.ignorecase=false` on the oracle.
+- **A residual the fix found, not fixed.** The matcher is case-exact; against git with `core.ignorecase=true` (the default on Windows) a NEGATED
+  bracket class (`[!a]x`, `[^[:lower:]]q.ini`) hides a name git shows (`Ax`). The claim "case-exact can only show more" held for every shape but
+  this one.
+- The pins of the older rounds that were missing are in T223 and T227 (AC-MG-26, AC-MG-30): the `--show-prefix` branch of the origin dirt check, the bare
+  `.uscha/` rule with a link, a custom ledger's own basename in `_footprint_in`; the `.uscha/` walk of `_uscha_tree_is_ours` is bounded by the untracked
+  cap (IM9-05: past it the directory counts as content).
