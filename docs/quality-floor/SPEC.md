@@ -32,8 +32,8 @@ exception is in force at once, with no separate `--confirm`. It does not expire 
 invalidates it exactly like a pass. It shows in `readiness`.
 
 **Green** means the last witnessed `test-run` is green and ran on the final code; it applies to READY, the seal and
-pr-ready alike. (2.26.0) A step stamped red from a failed run stops blocking the seal once a later green run measured the same
-code as the red one and as the tree now; the gate names whether the red is the snapshot's or a step's (ADR-070, amendment of 2026-12-04).
+pr-ready alike. (2.26.0) A step stamped red from a failed run stops blocking the seal (and readiness, the phase and
+pr-ready) once a later green run measured the code the tree holds now; the gate names whether the red is the snapshot's or a step's (ADR-070, amendment of 2026-12-04).
 
 Without the floor, `readiness` is capped with a named reason, for example
 `completion gate: judgment-day never ran on the final tree` (the exact wording is the implementation's), and nothing

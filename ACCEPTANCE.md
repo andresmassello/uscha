@@ -2824,8 +2824,10 @@ never timed (T192).
   block file the suite names exists) and, on a temp suite, is red over an inline `<<'PY'`, extracts it to the
   documented `< "$KIT/tests/blocks/<id>_<n>.py"` rewrite, changes nothing on a second run, and is red again when a
   referenced block file is gone. UNMEASURED from an extracted kit (the tool lives at the repo root).
-- [ ] AC-SM-31 - no test block and no tool launches a bare `bash` or `sh` through PATH (on Windows that can be System32's WSL bash, the
-  2.25.4 T222 finding): `python tools/check-bare-shell.py` exits 0 over `uscha-kit/tests/blocks/*.py` and `tools/*.py` and, by AST, flags
+- [ ] AC-SM-31 - no test block and no tool launches a LITERAL bare `bash` or `sh` through PATH (on Windows that can be System32's WSL bash, the
+  2.25.4 T222 finding; a best-effort AST check, not a proof: it does not see a program held in a variable, `env bash`, another helper's launch, or any
+  file outside `uscha-kit/tests/blocks/*.py` and `tools/*.py` such as the `tests/*.py` helpers and `install-uscha.py`): `python tools/check-bare-shell.py`
+  exits 0 over those files and, by AST, flags (import aliases and `from subprocess import run` followed; `bash.exe` / `sh.exe` count)
   a `subprocess.*` / `Popen` / `os.system` / `os.exec*` call whose argv[0] (or first word of a command string) is the literal `bash` / `sh`,
   while string fixtures that are never launched (t209 / t214 guard inputs) and a resolved path are not flagged; a `# bare-shell: ok -- <why>`
   comment on the call or the line above excuses one (a reason is required); a mutated copy of a real block is found at its line.
@@ -3468,12 +3470,16 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
 - [ ] AC-QF-58 - ADR-070, the SPEC, REFERENCE and CHANGELOG-2.25.0 state round 4: the hardened invocation and what was left out, the
   committed-`.gitignore` rule, `--no-filters`, `core.worktree`, replace refs, the residuals and the moved ceilings.
 
-- [ ] AC-QF-59 - a step stamped red from a failed `test-run` no longer blocks the seal (ADR-070 amendment of 2026-12-04, decision 2.3): the
-  2.25.3 scenario (a failed run, three review steps, a green run on the SAME code) ends `check-terminado` SEALED; `log-step` prints one line
-  naming the run when it stamps `tests_passed=False` from a run that is not green; a step records `tests_commit` beside `tests_source`.
-- [ ] AC-QF-60 - what the green run does NOT supersede, each still red and named: a green run on other code, a later red run (red, green, red),
-  a red claim over a green run, and a failing snapshot (its own wording with the count); the step's message names the iteration, the tool,
-  the run and what clears it. A step logged after the green run clears the gate.
+- [ ] AC-QF-59 - a step stamped red from a failed `test-run` no longer blocks the seal (ADR-070 amendment of 2026-12-04, decision 2.3, round 1): the
+  2.25.3 scenario replayed faithfully (a red run on code A, the fix, three review steps logged over the stale red run, a green run on the fixed code B)
+  ends `check-terminado` SEALED, readiness has no `tests red` cap, the derived phase reaches `pr-ready` and `converged` reads no `tests not green`
+  (one predicate for every reader); an edit after the green run unseals it; `log-step` prints one line naming the run when it STAMPS
+  `tests_passed=False` from a run that is not green; a step records `tests_commit` beside `tests_source`.
+- [ ] AC-QF-60 - what the green run does NOT supersede, each still red and named: a green run before an edit (the tree moved since), a later red run
+  (red, green, red), a red claim over a green run and over a failed one (`tests_claimed_red` is stored, the line is not worded as a stamp), a
+  failing snapshot (its own wording with the count), and, on literal ledgers, a step with no run, a gone or latest or green source run, a latest run
+  that is not green or has no stamp, another repo's green run; the message names the iteration, the tool, the run and what clears it. A step logged
+  after the green run clears the gate.
 
 - [ ] AC-QF-61 - the committed `.gitignore` matcher reads POSIX bracket classes (2.26.0, CR5-02): over `*.py` plus `![[:alpha:]]*.py` and eleven
   more class shapes (`[![:digit:]]`, `[[:upper:][:digit:]]`, `[a-c[:digit:]]`, `[^[:lower:]]`, a leading `]`...) it lists exactly what

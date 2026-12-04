@@ -8,24 +8,32 @@ round-3 notes of T222 (b2), the copy and temp-root hygiene of the fixtures (b3),
 `log-step` stamps `tests_passed` from the last witnessed run at log time. A step logged between a failed `test-run` and the green re-run kept
 `tests_passed=false` for good, and the completion gate refused to seal a tree that the latest green run had measured (the 2.25.3 scenario).
 
-- `_tests_red`, branch 2, now ignores a red-stamped step when the step's `tests_source` names a run that is not PASSED, the repo's latest run is a
-  LATER PASSED one, and `_qf_moved` is empty for both the red run's stamp and the latest run's stamp (the `floor_tree`, else the `tree`). It
-  fails closed in every other case: green on other code, red-green-red, a red claim over a green run, a failing snapshot.
-- `log-step` prints one line to stderr when it stamps red from a failed run, naming the run and saying that a later green run on the same code clears it.
-- The gate message names its source: the snapshot (with the failure count), the last agent step (iteration, tool, RV-n, run), or the step's own
-  `--tests-passed false` over a green run.
+- A step the engine STAMPED red from a test-run that is not PASSED is superseded when the repo's latest run is PASSED, LATER than that run, and
+  measured the code the work tree holds now (`_qf_moved` of the latest run's stamp is empty). The red run's own code does not matter (round 1: the
+  first binding also asked for it and left the real 2.25.3 case red: failed run on 889b3ea, a test fix, the review steps over the stale red
+  run, a green run on the fixed tree). It fails closed in every other case: a latest run that is not green (red, green, red), a green run before an
+  edit, a missing stamp, git unreadable, a step with no run, and an explicit `--tests-passed false`, now stored as `tests_claimed_red`.
+- One truth for the readers (round 1): the seal, the readiness cap, the derived phase, the convergence veto and `pr-ready` read the same predicate.
+  **Readiness changes**: a project whose only red is a superseded step is no longer capped by `tests red` and reads converged. The integration
+  dimension and a slice's own ledger keep the raw flag (no work tree to compare there).
+- `log-step` prints one neutral line to stderr when it STAMPS red from a failed run ("stamped red from test-run TR-n (FAILED)"), never for a claim.
+- The gate message names its source (snapshot with the failure count, the last agent step with iteration, tool, RV-n and run, or a claim).
 - IM15-03: the `tests_claimed` condition is written readably. IM15-04: the run's commit is recorded beside `tests_source` as `tests_commit`.
-- Rule 12: the TLA model (`QualityFloor.tla`) has no steps; its tests verdict is `EngineGreen = recGreen /\ recVer = code`. The model is unchanged
-  and does not reach the step rule. That decision is written in the ADR amendment, point 5, marked `(origin: agent)`: **the owner confirms it**.
+- Rule 12: the TLA model (`QualityFloor.tla`) has no steps; its tests verdict is `EngineGreen = recGreen /\ recVer = code`. The model is unchanged;
+  a superseded step can be sealed only when `EngineGreen` holds (the supersession needs the latest run PASSED on the current code). That decision is
+  written in the ADR amendment, point 5, marked `(origin: agent)`: **the owner confirms it**.
 
-RED first: the 2.25.3 scenario replayed before the fix sealed nothing; after it, it seals, and the five fail-closed cases still refuse. Mutation
-teeth: dropping the same-code check fails the 60a case.
+RED first: the faithful 2.25.3 replay (failed run, fix, steps, green run) did not seal before the fix and seals after it, with readiness, the phase
+and `converged` agreeing; the fail-closed cases (an edit after the green run, red-green-red, a claim over a green run and over a failed one, a
+failing snapshot, and eight literal-ledger cases) still refuse.
 
 ## b1. No block or tool launches a bare `bash` or `sh` (AC-SM-31, IM16-04)
 
-`tools/check-bare-shell.py` reads every `uscha-kit/tests/blocks/*.py` and `tools/*.py` with `ast` and names any `subprocess.*`, `Popen`, `os.system`
+`tools/check-bare-shell.py` (a best-effort check, not a proof) reads every `uscha-kit/tests/blocks/*.py` and `tools/*.py` with `ast` and names any `subprocess.*`, `Popen`, `os.system`
 or `os.exec*` call whose program is the literal `bash` or `sh` (resolved through PATH, where a Windows box finds the WSL stub). The escape hatch is a
-`# bare-shell: ok -- <why>` comment on the call or the line above. String fixtures of the guard tests (t209, t214) are not calls and are not flagged.
+`# bare-shell: ok -- <why>` comment on the call or the line above. String fixtures of the guard tests (t209, t214) are not calls and are not flagged. Import aliases and `from subprocess import run` are followed and
+`bash.exe` / `sh.exe` count. Blind spots, named: a program in a variable, `env bash`, another helper's launch, and the files outside those two
+globs (the `tests/*.py` helpers, `install-uscha.py`).
 Mutation tooth: a planted call is found, the same call with the hatch is not.
 
 ## b2. T222, round-3 notes (AC-TM-04 amended)
@@ -50,8 +58,10 @@ IM14-01). t137 and t151 use it; t201 case21 no longer plants an aged directory i
 
 Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
 
-- CR5-02: the committed `.gitignore` matcher reads POSIX bracket classes (`[[:alpha:]]` and the rest; an unknown class matches nothing). Differential
-  against `git ls-files -o --exclude-standard`.
+- CR5-02: the committed `.gitignore` matcher reads POSIX bracket classes (`[[:alpha:]]` and the rest; an unknown class matches nothing). Round 1
+  rewrote the bracket reader after probing git: a bracket never matches `/` (the first fix let `x/a[[:punct:]]b`, `src/a[!x]b`, `src/a[^x]b` and
+  `src/a[--0]b` hide `x/a/b`, which fails open), a backslash inside it is an escape, `[b-a]` is `b` (the rule is kept), an unterminated `[` matches
+  nothing. Differential against `git ls-files -o --exclude-standard` over the probed shapes; not a proof for every shape, and C locale only.
 - IM9-03, IM9-11: the origin dirt check in a subdirectory (prefix branch) and `_footprint_in` with a custom ledger name are pinned.
 - IM9-05: the bare `.uscha/` walk is bounded by the untracked cap (fails closed). IM9-06: one stale-sweep core for both sweeps.
 - IM6-05: published claims do not drift back to macOS; the publish receipt lines are pinned. IM6-04 is covered by T223 (AC-MG-27).
@@ -60,9 +70,9 @@ Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
 
 ## Known limits (what 2.26.0 consciously leaves)
 
-- The convergence veto, the derived phase and `pr-ready` still read the step's own `tests_passed`; AC-QF-59 covers the SEAL only. After the replay
-  those readers stay red until a step is logged after the green run. An owner decision whether they follow the seal.
-- A step that claims red on purpose over a failed run is indistinguishable from the stamped one.
+- The integration dimension of readiness and a slice's own ledger still read a step's raw `tests_passed` (no work tree to compare there); they
+  move a score or a slice verdict, never the seal.
+- A step logged before 2.26.0 has no `tests_claimed_red`: a red step over a failed run on such a ledger reads as a stamp.
 - Under `core.ignorecase=true` (the Windows default) a negated bracket class can hide a file git shows. Named in REFERENCE, not fixed.
 - Left out, not actionable or deliberate: JDB2-04 (anchoring by the loaded ledger's basename is a design choice); IM11-02 (a per-tool table
   refactor, optional); IM11-07 (follow-up that matches the docs); IM9-04 (a no-commit repository's prefix has no observable effect: any status

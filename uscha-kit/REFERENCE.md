@@ -1116,12 +1116,15 @@ seal alone (`_sealed_state`), because a seal that read `readiness` from inside t
 **Tests and the cycle width are not agent data.** `log-step --tests-passed` is `true` or `false` and nothing else is
 accepted (`485` used to be recorded as false in silence); once a `test-run` is witnessed the step records the run's verdict
 (a claim of green over a red run is recorded red, a claim of red stays red; `tests_source` names which, and `tests_commit` (2.26.0) the commit
-that run began on). `log-step` prints one stderr line naming the run when it stamps `tests_passed=False` from a run that is not green. At
-completion a step stamped red from a failed run `TR-n` stops counting once the repo's latest run is a later green one AND both runs measured
-the code the work tree holds now (the floor's own content comparison); a green run on other code, a later red run, or a red claim over a
-green run leave it red. The gate names the source: "the tests are red in the snapshot of R (N failures)" against "the last agent step of R
-(iteration I, tool T, RV-n) was recorded red from test-run TR-n; a later green test-run on the same code clears it, or log a step after one".
-The convergence veto and the derived phase still read the step's own `tests_passed` (ADR-070 amendment of 2026-12-04). `tools_per_cycle`
+that run began on). `log-step` prints one stderr line naming the run when it STAMPS `tests_passed=False` from a run that is not green (an
+explicit `--tests-passed false` is stored as `tests_claimed_red` and prints none). A step stamped red from a failed run `TR-n` stops counting once the
+repo's latest run is a LATER green one that measured the code the work tree holds now (the floor's own content comparison; the red run's own code
+does not matter, so failed run, fix, review steps, green run is the normal way out); a later red run, a green run before an edit, a claim of red
+(over a green run or a failed one) and any missing evidence leave it red. The gate names the source: "the tests are red in the snapshot of R (N
+failures)" against "the last agent step of R (iteration I, tool T, RV-n) was recorded red from test-run TR-n; a later green test-run on the current
+code clears it, or log a step after one". The seal, the readiness cap, the derived phase, the convergence veto and `pr-ready` all read that one
+predicate (so readiness stops reading `tests red` over a superseded step); the integration dimension and a slice's own ledger keep the raw flag
+(no work tree to compare there; ADR-070 amendment of 2026-12-04). `tools_per_cycle`
 is the config frozen in the ledger (`defaults.tools_per_cycle`, else 3); `--tools-per-cycle` is still parsed and ignored,
 with a stderr note when it differs.
 

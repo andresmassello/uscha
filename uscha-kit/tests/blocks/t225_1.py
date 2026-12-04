@@ -136,21 +136,31 @@ def commit(d, name, body, msg="work"):
     sh(d, "git", "commit", "-qm", msg)
 
 
+def load_impl():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("uscha_engine_ss", os.path.join(kit, ".claude", "skills", "uscha-devloop", "_qa_ledger_impl.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def cap(j):
     return str(j.get("cap_reason") or "")
 
 
 def case59():
-    """The 2.25.3 incident, replayed: a red run, review steps logged over it, then a green run on the SAME code."""
+    """The 2.25.3 incident, replayed faithfully: a red run on code A, the fix (code B), the review steps logged over the stale red run
+    (they review B, but the latest run is still the one on A), a green run on B."""
     p = []
     d = project("c59")
-    run_tests(d, env=RED)
+    run_tests(d, env=RED)              # TR-1, red, on code A
+    commit(d, "a.py", "v = 1")         # the fix: code B (the reviews below are of B)
     rs = floor_passes(d)
     st = steps(d)
     if len(st) != 3 or any(s.get("tests_passed") is not False for s in st):
         p.append("the steps over a failed run are not stamped red: %r" % [s.get("tests_passed") for s in st])
-    # (A2) the step says it stamped red, and from which run
-    if "TR-1" not in rs[0].stdout or "red" not in rs[0].stdout.lower() or "later green" not in rs[0].stdout:
+    # (A2) the step says it stamped red, and from which run (a STAMP, said neutrally)
+    if "TR-1" not in rs[0].stdout or "stamped red" not in rs[0].stdout or "later green" not in rs[0].stdout:
         p.append("log-step does not warn that it stamped tests_passed=False from TR-1: %r" % rs[0].stdout[-300:])
     # (A4) the run's commit rides next to tests_source
     rn = runs(d)
@@ -159,31 +169,42 @@ def case59():
         p.append("the step does not record the run's commit beside tests_source: %r" % {k: st[-1].get(k) for k in ("tests_source", "tests_commit")})
     if seal(d).returncode == 0:
         p.append("SEALED over the failed run itself (control)")
-    run_tests(d)                       # green, on the same code
+    run_tests(d)                       # TR-2, green, on B
     if [r.get("status") for r in runs(d)] != ["FAILED", "PASSED"]:
         p.append("fixture: expected FAILED then PASSED, got %r" % [r.get("status") for r in runs(d)])
     s1 = seal(d)
     if s1.returncode != 0 or "SEALED" not in s1.stdout:
-        p.append("a green run on the same code does not clear the stale red step: rc=%s %r" % (s1.returncode, s1.stdout[-400:]))
-    return not p, "; ".join(p[:4]) or "a green run on the same code supersedes a step stamped red from the failed run before it"
+        p.append("a green run on the fixed code does not clear the stale red steps: rc=%s %r" % (s1.returncode, s1.stdout[-400:]))
+    # one truth for the readers (JDA11-05, IM19-02): readiness has no tests-red cap, the derived phase and pr-ready agree with the seal
+    if "tests red" in cap(rjson(d)).lower():
+        p.append("readiness is still capped by the superseded red step: %r" % cap(rjson(d)))
+    ph = q(d, "phase", "--repo", "api", "--json", merge=False)
+    if '"tests_red": true' in ph.stdout.replace('"tests_red":true', '"tests_red": true') or phase_rc(d) != 0:
+        p.append("the derived phase / pr-ready disagree with the seal: rc=%s %r" % (phase_rc(d), ph.stdout[-300:]))
+    cv = q(d, "converged", "--repo", "api", merge=True)
+    if "tests not green" in cv.stdout:
+        p.append("the convergence veto still reads the raw step flag: %r" % cv.stdout[-300:])
+    # (JDA11-09) and it cannot seal over a tree that moved after the green run
+    write(os.path.join(d, "a.py"), "v = 2" + NL)
+    if seal(d).returncode == 0:
+        p.append("SEALED after the code moved since the green run")
+    return not p, "; ".join(p[:4]) or "a failed run, its steps, a fix and a green run on the fixed code: sealed, and every reader agrees"
 
 
 def case60():
     """What a green run does NOT supersede, and what the message names."""
     p = []
-    # (a) a green run on DIFFERENT code supersedes nothing
+    # (a) a green run on the same code, then an edit: the code moved since the green run, the step is red again
     d = project("c60a")
     run_tests(d, env=RED)
     commit(d, "a.py", "v = 1")
     floor_passes(d)
     run_tests(d)
+    write(os.path.join(d, "a.py"), "v = 2" + NL)
     s = seal(d)
-    if s.returncode == 0 or "last agent step" not in s.stdout or "recorded red from test-run TR-1" not in s.stdout             or "a later green test-run on the same code clears it" not in s.stdout:
-        p.append("a green run on other code cleared (or the gate lost its source): rc=%s %r" % (s.returncode, s.stdout[-300:]))
-    # ... until a step is logged after the green run
-    rv_pass(d, CR)
-    if seal(d).returncode != 0:
-        p.append("a step logged after the green run (stamped green) does not clear the gate: %r" % seal(d).stdout[-300:])
+    if s.returncode == 0 or "last agent step" not in s.stdout or "recorded red from test-run TR-1" not in s.stdout \
+            or "a later green test-run on the current code clears it" not in s.stdout:
+        p.append("a green run on code that moved since cleared (or the gate lost its source): rc=%s %r" % (s.returncode, s.stdout[-300:]))
     # (b) red, green, red: the latest run decides
     e = project("c60b")
     run_tests(e, env=RED)
@@ -203,6 +224,19 @@ def case60():
     s = seal(f)
     if st[-1].get("tests_passed") is not False or s.returncode == 0 or "own --tests-passed false over green test-run TR-1" not in s.stdout:
         p.append("a red claim was cleared by a later run or the message hides it: rc=%s %r" % (s.returncode, s.stdout[-300:]))
+    if st[-1].get("tests_claimed_red") is not True:
+        p.append("an explicit --tests-passed false is not stored as a claim: %r" % st[-1].get("tests_claimed_red"))
+    # (c2) a claim of red over a FAILED run is a claim too: not superseded by a later green run, and not worded as a stamp
+    g2 = project("c60e")
+    run_tests(g2, env=RED)
+    floor_passes(g2)
+    r2 = rv_pass(g2, CR, tests="false")
+    if "stamped red" in r2.stdout:
+        p.append("log-step words a claim as a stamp: %r" % r2.stdout[-300:])
+    run_tests(g2)
+    s = seal(g2)
+    if s.returncode == 0 or "own --tests-passed false (over test-run TR-1, FAILED)" not in s.stdout:
+        p.append("a claimed red over a failed run was superseded or misnamed: rc=%s %r" % (s.returncode, s.stdout[-300:]))
     # (d) a failing snapshot keeps its own wording
     g = project("c60d")
     run_tests(g, env=RED)
@@ -211,7 +245,27 @@ def case60():
     s = seal(g)
     if s.returncode == 0 or "red in the snapshot of api (1 failure)" not in s.stdout:
         p.append("the snapshot branch lost its wording or its count: %r" % s.stdout[-300:])
-    return not p, "; ".join(p[:4]) or "other code, a later red run, a red claim and a failing snapshot are all still red, each by name"
+    # (e) the predicate itself, on literal ledgers: every case that must fail closed does, without any git
+    mod = load_impl()
+    stamp = {"commit": "a" * 40, "src_dirty": {}, "scope": "x"}
+    runs_ = [{"id": "TR-1", "repo": "api", "status": "FAILED", "tree": dict(stamp)},
+             {"id": "TR-2", "repo": "api", "status": "PASSED", "tree": dict(stamp)}]
+    step = {"tests_passed": False, "tests_source": "test-run TR-1"}
+
+    def sup(rs, st):
+        return mod._red_step_superseded({"test_runs": rs}, "api", st)
+    for label, rs, st in (
+            ("a step with no run", runs_, {"tests_passed": False, "tests_source": "claimed"}),
+            ("a claimed red", runs_, dict(step, tests_claimed_red=True)),
+            ("a run that is gone", runs_, dict(step, tests_source="test-run TR-9")),
+            ("the source run is the latest", runs_[:1], step),
+            ("the source run was green", [dict(runs_[0], status="PASSED"), runs_[1]], step),
+            ("the latest run is not green", [runs_[0], dict(runs_[1], status="FAILED")], step),
+            ("the latest run has no stamp", [runs_[0], {"id": "TR-2", "repo": "api", "status": "PASSED"}], step),
+            ("another repo's green run", [runs_[0], dict(runs_[1], repo="other")], step)):
+        if sup(rs, st):
+            p.append("superseded though %s" % label)
+    return not p, "; ".join(p[:4]) or "a moved tree, a later red run, a claim, a failing snapshot and every missing piece of evidence are all still red"
 
 
 def measured(fn):

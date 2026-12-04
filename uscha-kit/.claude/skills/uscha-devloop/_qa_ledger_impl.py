@@ -5485,6 +5485,8 @@ def cmd_log_step(args):
         record["tests_commit"] = _runs[-1].get("commit")      # 2.26.0 (IM15-04): the commit that run began on, beside its id
         if claim_txt == "true" and not verdict:
             record["tests_claimed"] = True                    # True = a claim of green that a run which is not green overruled
+        if claim_txt == "false":
+            record["tests_claimed_red"] = True                # an explicit `--tests-passed false`: the agent's own red, never superseded
         record["tests_passed"] = verdict and claim_txt == "true"
     else:
         record["tests_source"] = "claimed"
@@ -5556,9 +5558,9 @@ def cmd_log_step(args):
           # witnessed steps name their review; an unwitnessed one prints exactly what 2.10 printed
           # (the human-approved devloop-entry golden pins stdout AND stderr of a clean one)
           + (" review=%s" % rv["id"] if rv is not None else ""))
-    if record.get("tests_passed") is False and _runs and _runs[-1].get("status") != "PASSED":
-        # 2.26.0 (A2): say now that this step carries a red it did not choose, and what clears it
-        print("[qa_ledger] step #%s: tests_passed=False (red) was stamped from test-run %s (%s); a later green test-run on the same code "
+    if record.get("tests_passed") is False and _runs and _runs[-1].get("status") != "PASSED" and not record.get("tests_claimed_red"):
+        # 2.26.0 (A2): a STAMP (not a claim) says now which run it was stamped from, and what clears it
+        print("[qa_ledger] step #%s: tests_passed=False was stamped red from test-run %s (%s); a later green test-run on the current code "
               "clears it (ADR-070)" % (record["n"], _runs[-1].get("id"), _runs[-1].get("status")), file=sys.stderr)
     if getattr(args, "findings", None) and _finfo is None:
         print("[qa_ledger] step #%s: --findings did not count: %s (ADR-070)" % (record["n"], _fprob), file=sys.stderr)
@@ -6733,7 +6735,7 @@ def cmd_flag_blocker(args):
               f"(step #{rec['n']}, escape analysis recorded)")
 
 
-def _converged(node, k, qa_order=None, live=None):
+def _converged(node, k, qa_order=None, live=None, ledger=None, name=None, ledger_path=None, memo=None):
     """Return (bool, reasons). Convergence = agent cycle clean AND latest
     static-gate run of every linter/fact-gate clean at the gate level.
     With qa_order (config defaults.qa_tools_order): the cycle is the LATEST agent
@@ -6745,7 +6747,11 @@ def _converged(node, k, qa_order=None, live=None):
     `live` (2.10.0, ADR-057): the caller's read-time `_evidence_live`. When given, the freshness
     of the last snapshot is the one derived NOW; without it the stored verdict is read, as before.
     An UNVERIFIED step (its tool was MISSING at log time) never counts, in either mode, and is
-    never replaced by an older verified step of the same tool (ADR-056 R1, ADR-051 as written)."""
+    never replaced by an older verified step of the same tool (ADR-056 R1, ADR-051 as written).
+
+    `ledger` and `name` (2.26.0, round 1): given them, a step stamped red from a failed test-run counts as green once
+    `_red_step_superseded` says a later green run measured the code the tree holds now, the same predicate the seal, the readiness
+    cap and the derived phase read; without them the step's own flag is read raw (a slice's own ledger, which has no work tree here)."""
     agent = [s for s in node["iterations"] if s.get("category", "agent") == "agent"]
     reasons = []
     k = max(1, k)
@@ -6828,7 +6834,8 @@ def _converged(node, k, qa_order=None, live=None):
         live["r2"] = r2_info
     gated = sum((s.get("gated_reported") or 0) for s in cycle)
     changed = sum((s.get("files_changed") or 0) for s in cycle)
-    tests_ok = all(s.get("tests_passed") for s in cycle) if cycle else False
+    tests_ok = all(s.get("tests_passed") or (s.get("tests_passed") is False
+                                             and _red_step_superseded(ledger, name, s, ledger_path, memo)) for s in cycle) if cycle else False
     # measured beats narrated: the parsed snapshot vetoes the agent boolean
     if node.get("snapshots"):
         t = node["snapshots"][-1].get("tests", {})
@@ -6898,8 +6905,9 @@ def _derive_phase(ledger, name, node, k, qa_order):
     # current. One function (`_evidence_live`) feeds this gate, the convergence veto and the
     # acceptance count, so the surfaces cannot disagree about the same tree.
     live = _evidence_live(ledger, name)
-    conv, reasons = _converged(node, k, qa_order, live)
-    tests_red = _tests_red(node, ledger, name)
+    sup_memo = {}                      # one git memo for the supersession answers of this command (CR19-05)
+    conv, reasons = _converged(node, k, qa_order, live, ledger, name, None, sup_memo)
+    tests_red = _tests_red(node, ledger, name, sup_memo)
     last_tests = (node["snapshots"][-1].get("tests", {})
                   if node.get("snapshots") else {})
     live_fresh = (live.get("freshness") or last_tests.get("freshness", {})).get("status")
@@ -7918,8 +7926,7 @@ def cmd_converged(args):
     node = _repo_node(ledger, args.repo)
     qa_order = ledger["config"].get("defaults", {}).get("qa_tools_order")
     _tpc_note(args, ledger)
-    ok, reasons = _converged(node, _tpc(ledger), qa_order,
-                             _evidence_live(ledger, args.repo))
+    ok, reasons = _converged(node, _tpc(ledger), qa_order, _evidence_live(ledger, args.repo), ledger, args.repo, args.ledger)
     if args.json:
         print(json.dumps({"repo": args.repo, "verdict": "CONVERGED" if ok else "NOT-CONVERGED",
                           "converged": bool(ok), "reasons": list(reasons)},
@@ -14991,35 +14998,34 @@ def _red_run_stamp(run):
     return None
 
 
-def _red_step_superseded(ledger, name, step, ledger_path=None):
-    """True when the red stamp on `step` is overtaken (ADR-070 amendment of 2.26.0, decision 2.3): the step was stamped red FROM a
-    test-run that is not PASSED, the repo's latest test-run is a later PASSED one, and BOTH runs measured the code the work tree holds
-    now (`_qf_moved` of each run's stamp against the tree is empty: the floor's own content comparison, so a commit of the same
-    bytes or the ritual's bump moves nothing). Fails closed: a claim, a source run that is gone or was green, a latest run that is not
-    green, a stamp missing, git unreadable or code moved since either run all leave the step red."""
+def _red_step_superseded(ledger, name, step, ledger_path=None, memo=None):
+    """True when the red stamp on `step` is overtaken (ADR-070 amendment of 2.26.0, decision 2.3, round 1): the step was STAMPED red from a
+    test-run that is not PASSED (never an explicit `--tests-passed false`), the repo's latest test-run is PASSED and LATER than that run,
+    and the latest run measured the code the work tree holds now (`_qf_moved` of its stamp is empty: the floor's own content comparison,
+    so a commit of the same bytes or the ritual's bump moves nothing). The red run's own code does not matter: a failed run, the fix and
+    the green run on the fixed code is the normal way out. Fails closed: a claim, a source run that is gone, was green or is the latest,
+    a latest run that is not green, a stamp missing, git unreadable or code moved since the green run all leave the step red.
+    `memo` is the command's git memo (`_qf_moved`): one per command makes every step cost one comparison."""
     src = str(step.get("tests_source") or "")
-    if not src.startswith("test-run ") or ledger is None or name is None:
+    if step.get("tests_claimed_red") or not src.startswith("test-run ") or ledger is None or name is None:
         return False
     mine = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
     ids = [r.get("id") for r in mine]
     sid = src[len("test-run "):]
-    if sid not in ids or mine[ids.index(sid)].get("status") == "PASSED":
+    if sid not in ids:
         return False
-    red, latest = mine[ids.index(sid)], mine[-1]
-    if latest is red or latest.get("status") != "PASSED":
+    at = ids.index(sid)
+    latest = mine[-1]
+    if mine[at].get("status") == "PASSED" or at == len(mine) - 1 or latest.get("status") != "PASSED":
         return False
-    memo = {}
-    for run in (red, latest):
-        stamp = _red_run_stamp(run)
-        if stamp is None:
-            return False
-        moved, problem = _qf_moved(ledger, ledger_path or _LAST_LEDGER_PATH or DEFAULT_LEDGER, name, stamp, memo)
-        if problem or moved is None or moved:
-            return False
-    return True
+    stamp = _red_run_stamp(latest)
+    if stamp is None:
+        return False
+    moved, problem = _qf_moved(ledger, ledger_path or _LAST_LEDGER_PATH or DEFAULT_LEDGER, name, stamp, {} if memo is None else memo)
+    return not problem and moved is not None and not moved
 
 
-def _tests_red_why(node, ledger=None, name=None, ledger_path=None):
+def _tests_red_why(node, ledger=None, name=None, ledger_path=None, memo=None):
     """None when the system's tests are not red; else where the red comes from, so a gate can say it:
     {"kind": "snapshot", "failures": N} (the last snapshot recorded failures or errors) or
     {"kind": "step", "step": n, "iteration": I, "tool": T, "review": RV-n | None, "source": the step's `tests_source`}
@@ -15032,19 +15038,20 @@ def _tests_red_why(node, ledger=None, name=None, ledger_path=None):
             return {"kind": "snapshot", "failures": n}
     agent = [s for s in node["iterations"]
              if s.get("category", "agent") == "agent" and s.get("tests_passed") is not None]
-    if agent and agent[-1].get("tests_passed") is False and not _red_step_superseded(ledger, name, agent[-1], ledger_path):
+    if agent and agent[-1].get("tests_passed") is False and not _red_step_superseded(ledger, name, agent[-1], ledger_path, memo):
         s = agent[-1]
         src = str(s.get("tests_source") or "claimed")
         mine = [r for r in (ledger or {}).get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
         run = next((r for r in mine if src == "test-run %s" % r.get("id")), None)
         return {"kind": "step", "step": s.get("n"), "iteration": s.get("iteration"), "tool": s.get("tool"),
-                "review": s.get("review"), "source": src, "run_status": (run or {}).get("status")}
+                "review": s.get("review"), "source": src, "run_status": (run or {}).get("status"),
+                "claimed": bool(s.get("tests_claimed_red"))}
     return None
 
 
-def _tests_red(node, ledger=None, name=None):
+def _tests_red(node, ledger=None, name=None, memo=None):
     """True if the system's tests are currently failing (`_tests_red_why` says where from)."""
-    return _tests_red_why(node, ledger, name) is not None
+    return _tests_red_why(node, ledger, name, None, memo) is not None
 
 
 def _tests_red_reason(name, why):
@@ -15055,10 +15062,13 @@ def _tests_red_reason(name, why):
     who = "the last agent step of %s (iteration %s, tool %s%s)" % (name, why["iteration"], why["tool"],
                                                                  ", %s" % why["review"] if why.get("review") else "")
     src = str(why["source"])
+    if why.get("claimed") and src.startswith("test-run ") and why.get("run_status") != "PASSED":
+        return ("%s was recorded red by its own --tests-passed false (over %s, %s); only a step logged later clears it"
+                % (who, src, why.get("run_status") or "no such run"))
     if src.startswith("test-run ") and why.get("run_status") == "PASSED":
         return "%s was recorded red by its own --tests-passed false over green %s; only a step logged later clears it" % (who, src)
     if src.startswith("test-run "):
-        return ("%s was recorded red from %s; a later green test-run on the same code clears it, or log a step after one"
+        return ("%s was recorded red from %s; a later green test-run on the current code clears it, or log a step after one"
                 % (who, src))
     return "%s was recorded red by its own --tests-passed claim; only a step logged later clears it" % who
 
@@ -15104,7 +15114,8 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
     else:
         static_dim = 1.0 if gated_open == 0 else max(0.0, 1 - min(gated_open, zero_at) / zero_at)
     live = _evidence_live(ledger, name)
-    converged, creasons = _converged(node, k, qa_order, live)
+    sup_memo = {}
+    converged, creasons = _converged(node, k, qa_order, live, ledger, name, None, sup_memo)
     conv_dim = 1.0 if converged else 0.0
     # per-repo score uses only the local dimensions, renormalized
     local = {"coverage": cov_dim, "static_gate": static_dim, "convergence": conv_dim}
@@ -15112,7 +15123,7 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
     raw = sum(weights[d] * v for d, v in local.items()) / wsum * 100 if wsum else 0.0
 
     caps_active = []
-    tests_red = _tests_red(node, ledger, name)
+    tests_red = _tests_red(node, ledger, name, sup_memo)
     if tests_red:
         caps_active.append(("tests red", caps["tests_red"]))
     blk = sev.get("BLOCKER", 0) + sev.get("CRITICAL", 0)
@@ -25056,8 +25067,9 @@ def _qf_seal(ledger, ledger_path, sealed):
         return sealed
     comp = _qf_completion(ledger, ledger_path)
     extra = list(comp["reasons"])
+    sup_memo = {}
     for n, node in (ledger.get("repos") or {}).items():
-        why = _tests_red_why(node, ledger, n, ledger_path)
+        why = _tests_red_why(node, ledger, n, ledger_path, sup_memo)
         if why:
             extra.append("completion gate: " + _tests_red_reason(n, why))
     unread = None
