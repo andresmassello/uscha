@@ -22,5 +22,8 @@ Probes: three on POSIX, two on Windows, plus the tooth where a bash resolves, th
 ## Known limits
 
 - Nothing yet stops a future block from calling a bare `bash` as argv[0] (an AST check was proposed; follow-up for the next release).
+- Round-3 review notes deferred (CR18-01/02, JDA10-01..03, IM18-01..05): outside CI a Windows box with no Git Bash reads AC-TM-04 green
+  with the bash leg skipped and named on the OK line, not UNMEASURED; the refusal tooth exercises the installer's PATH-fallback filter,
+  not its ProgramFiles / LOCALAPPDATA / git-derived candidates; `CI` is read for truthiness; the installer module is loaded once per use.
 
 Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
