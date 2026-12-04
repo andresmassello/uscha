@@ -26,4 +26,4 @@ Probes: three on POSIX, two on Windows, plus the tooth where a bash resolves, th
   with the bash leg skipped and named on the OK line, not UNMEASURED; the refusal tooth exercises the installer's PATH-fallback filter,
   not its ProgramFiles / LOCALAPPDATA / git-derived candidates; `CI` is read for truthiness; the installer module is loaded once per use.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 514 checks · 0 fail; acceptance 814/815.
