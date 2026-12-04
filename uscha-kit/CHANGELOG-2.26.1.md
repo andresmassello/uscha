@@ -24,4 +24,4 @@ prints `relpath(--blocks)` against the cwd on its extract path, which raises for
   `os.path.relpath` and restores it in `finally` (CR22-02, IM22-03); printing a non-cp1252 path to a cp1252 console can raise, pre-existing,
   runner paths are ASCII (JDA14-02); the docstring names the CI layout, not every cross-mount case (IM22-04).
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 517 checks · 0 fail; acceptance 821/822.
