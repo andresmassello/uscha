@@ -5391,6 +5391,16 @@ case "$T225" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T225";;
 esac
 
+# T226 (2.26.0): no block or tool launches a bare "bash" / "sh" through PATH (on Windows that can be WSL, not Git Bash) -- an AST check over
+# tests/blocks/*.py and tools/*.py with an escape-hatch comment, and mutation teeth. AC-SM-31. UNMEASURED from an extracted kit (tools/ is
+# at the repo root). Own sidecar; a few seconds. Before T217.
+echo "== T226 (2.26.0): no bare bash/sh launch in the suite's Python or the tools =="
+T226=$("$PY" - "$KIT" < "$KIT/tests/blocks/t226_1.py")
+case "$T226" in
+  OK*) PASS=$((PASS+1)); echo "  ok   a bare bash/sh launch is found by AST, fixture strings and resolved paths are not, the hatch needs a reason (AC-SM-31): $T226";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T226";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="

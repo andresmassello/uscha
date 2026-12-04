@@ -503,6 +503,9 @@ FAMILIES = (
      _seq("AC-TM", 7, 8)),
     (".step-supersede-cases.json", "step-supersede", "T225",                  # 2.26.0, ADR-070 amendment (decision 2.3)
      _seq("AC-QF", 59, 60)),
+    # AC-SM-31 runs tools/check-bare-shell.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
+    (".bare-shell-cases.json", "no-bare-shell-launch", "T226",               # 2.26.0, IM16-04
+     _seq("AC-SM", 31, 31)),
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),

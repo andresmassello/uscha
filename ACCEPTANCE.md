@@ -2824,6 +2824,12 @@ never timed (T192).
   block file the suite names exists) and, on a temp suite, is red over an inline `<<'PY'`, extracts it to the
   documented `< "$KIT/tests/blocks/<id>_<n>.py"` rewrite, changes nothing on a second run, and is red again when a
   referenced block file is gone. UNMEASURED from an extracted kit (the tool lives at the repo root).
+- [ ] AC-SM-31 - no test block and no tool launches a bare `bash` or `sh` through PATH (on Windows that can be System32's WSL bash, the
+  2.25.4 T222 finding): `python tools/check-bare-shell.py` exits 0 over `uscha-kit/tests/blocks/*.py` and `tools/*.py` and, by AST, flags
+  a `subprocess.*` / `Popen` / `os.system` / `os.exec*` call whose argv[0] (or first word of a command string) is the literal `bash` / `sh`,
+  while string fixtures that are never launched (t209 / t214 guard inputs) and a resolved path are not flagged; a `# bare-shell: ok -- <why>`
+  comment on the call or the line above excuses one (a reason is required); a mutated copy of a real block is found at its line.
+  UNMEASURED from an extracted kit (the tool lives at the repo root).
 - [ ] AC-SM-09 - every `test_runs` record also stores the suite's jobs mode and the core count: `env_jobs` (the
   `USCHA_JOBS` the run saw, or `default`) and `cores` (`os.cpu_count()`), so a `wall_ms` is comparable with
   another run on the same machine. Additive: a ledger whose records predate the fields loads, `readiness` and
