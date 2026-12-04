@@ -98,4 +98,4 @@ Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
   - IM21-05: optional wording.
 - AC-DF-01 and AC-TM-09 read UNMEASURED by design; AC-TM-04, AC-SM-32 and AC-MG-30 can too on a box without Git Bash, a symlink or the workflows.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 517 checks · 0 fail; acceptance 820/822.

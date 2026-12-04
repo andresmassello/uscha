@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="815" failures="0" errors="0" skipped="1" timestamp="2026-12-04T12:59:29.069744Z">
+<testsuite name="uscha-acceptance" tests="822" failures="0" errors="0" skipped="2" timestamp="2026-12-04T20:39:57.434645Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1601,6 +1601,8 @@
   <testcase classname="uscha.acceptance" name="AC-TM-09_suite-temp-alone">
     <skipped message="no source configured for this criterion"/>
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TM-10_suite-temp-alone">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-25_hygiene-batch">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-26_hygiene-batch">
@@ -1617,6 +1619,18 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-08_engine-temp-hygiene">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-59_step-supersede">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-60_step-supersede">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-31_no-bare-shell-launch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-QF-61_residual-pins">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-30_residual-pins">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SM-32_residual-pins">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-SM-30_suite-python-in-blocks">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
@@ -1630,5 +1644,6 @@
   <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
+    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
 </testsuite>
