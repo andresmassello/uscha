@@ -68,11 +68,20 @@ Fixed or pinned (AC-QF-61, AC-MG-30, AC-SM-32):
 - IM10-03: documented in REFERENCE (an extensionless executable in a cache is not on the allow-list).
 - IM9-13: the git-launch counts (11/15/17) are measured by AC-QF-26; 17 is its ceiling for `drift`.
 
+## Round 2 (reviewer findings)
+
+- **The matcher reads bytes** (JDA12-01 / CR20-01, fails open): `a?b`, `a[^x]b` and `a[!x]b` hid `aéb` and `?.txt` hid `é.txt` while git lists them; the
+  rule and the name are now both UTF-8 bytes as latin-1. Nine non-ASCII shapes in AC-QF-61, RED before the fix and GREEN after.
+- A pre-2.26.0 red step is never superseded (JDA12-02); `converged` makes one git comparison per command (CR20-03); the bare-shell check lower-cases the
+  program and follows star imports (CR20-04); the ADR names the integration reader, the scope difference of `_converged` and the three safe-direction shapes.
+
 ## Known limits (what 2.26.0 consciously leaves)
 
 - The integration dimension of readiness and a slice's own ledger still read a step's raw `tests_passed` (no work tree to compare there); they
   move a score or a slice verdict, never the seal.
-- A step logged before 2.26.0 has no `tests_claimed_red`: a red step over a failed run on such a ledger reads as a stamp.
+- A step logged before 2.26.0 (no `tests_commit`) is never superseded: it cannot say stamp from claim, so it stays red until a step is logged after a green run.
+- Three exotic bracket shapes (`[[:punct:]--b-x]`, `*[[:punct:].-[:foo:]`, `[:-[:punct:]`) differ from git in the safe direction (the engine lists more).
+- The bare-shell check does not see `asyncio.create_subprocess_exec`, `pty.spawn`, `os.system(command=...)`, a module held in a variable or an attribute chain.
 - Under `core.ignorecase=true` (the Windows default) a negated bracket class can hide a file git shows. Named in REFERENCE, not fixed.
 - Left out, not actionable or deliberate: JDB2-04 (anchoring by the loaded ledger's basename is a design choice); IM11-02 (a per-tool table
   refactor, optional); IM11-07 (follow-up that matches the docs); IM9-04 (a no-commit repository's prefix has no observable effect: any status

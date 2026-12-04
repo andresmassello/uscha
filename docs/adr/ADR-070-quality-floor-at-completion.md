@@ -537,7 +537,7 @@ fix the reader, not the stamp (IM15-02, option a):
    option (a) meant to remove. Fails closed (the step stays red) for: a step with no `test-run` source, a source run that is gone, was green or
    is itself the latest, a latest run that is not green (red, green, red), a latest run without a stamp, an unreadable work tree, code that moved since
    the green run (red, green, then an edit), and an explicit `--tests-passed false` (point 3). The lookup is lazy (only for a step that is red from
-   a failed run), and one git memo per command serves every step, so a green project pays nothing and a red one pays one comparison.
+   a failed run), and one git memo per command (the seal, readiness, the phase and `converged` each make one) serves every step, so a green project pays nothing and a red one pays one comparison.
 2. **The gate names its source.** One predicate (`_red_step_superseded`, through `_tests_red_why`) feeds every reader. "the tests are red in the
    snapshot of R (N failures)" is the snapshot's own; "the last agent step of R (iteration I, tool T, RV-n) was recorded red from test-run TR-n; a
    later green test-run on the current code clears it, or log a step after one" is a stamped step's; a red claim says "own --tests-passed false"
@@ -546,15 +546,16 @@ fix the reader, not the stamp (IM15-02, option a):
    from test-run TR-n (FAILED)", naming what clears it. An explicit `--tests-passed false` is stored on the step as `tests_claimed_red: true`; it
    is never superseded and prints no stamp line. A step also records `tests_commit`, the commit the source run began on, next to `tests_source`
    (informational: NOT the supersession's binding). `tests_claimed` keeps its name and meaning (a claim of green that a run which is not green
-   overruled); only the code that sets it was made readable (IM15-03). Steps logged before 2.26.0 carry no `tests_claimed_red`: a red step over a
-   green run is still read as a claim by the run's status; a red claim over a failed run on such a ledger reads as a stamp (the one thing an old
-   ledger cannot say).
+   overruled); only the code that sets it was made readable (IM15-03). A step logged before 2.26.0 carries neither `tests_claimed_red` nor `tests_commit`, so it cannot say stamp
+   from claim: it is NEVER superseded (fails closed; a legacy red step stays red until a step is logged after a green run), and a red step over a
+   green run is still read as a claim by the run's status.
 4. **One truth for the readers (round 1).** The seal, the readiness cap (`tests red`), the derived phase, the convergence veto (`tests_ok` over
    the cycle's steps, `converged` and `readiness`' convergence dimension) and `pr-ready` all read the one predicate, so none says "not converged"
-   over a step the seal no longer counts. **Readiness changes** with it: a project whose only red is a superseded step is no longer capped by `tests
+   over a step the seal no longer counts. `_converged` supersedes ANY red step of the cycle, while the seal, the readiness
+   cap and the phase test the LAST agent step: the scopes differ and the divergence is harmless, because the seal still needs the latest run green. **Readiness changes** with it: a project whose only red is a superseded step is no longer capped by `tests
    red` and its convergence dimension reads green. Two readers keep reading the raw step flag, on purpose: the integration dimension (the
-   feature-level `integration` node has no work tree or scope of its own, so "the same code" cannot be measured there; it fails closed, and it moves
-   the score, never the seal) and the slice review's own `_converged` call on a slice's separate ledger (same reason).
+   feature-level `integration` node has no work tree or scope of its own, so "the same code" cannot be measured there; its steps carry no `test-run`
+   source, so the predicate would fail closed on them anyway; it moves the score, never the seal) and the slice review's own `_converged` call on a slice's separate ledger (same reason).
 5. **Model (repo rule 12).** The model is UNCHANGED and `model: required` stands. `QualityFloor.tla` has no steps: its tests verdict is
    `EngineGreen` (the latest run green on the final code, `recGreen /\ recVer = code`), which every completion must hold, and `NeverCompleteRed`
    is measured on that. With the binding of point 1 a superseded step can be sealed only when the model's own `EngineGreen` holds: the
@@ -582,7 +583,12 @@ AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and 
   end of a range), a range whose low end is above its high end is just its low end (`[b-a]` is `b`: the rule is NOT dropped, because a dropped
   negation fails open), and a `[` without its closing `]` (`a[abc`, `a[]b`) matches nothing, as wildmatch aborts. Each shape was probed against git
   first and is pinned in AC-QF-61 as a differential. What this does NOT claim: git's own reading of every shape (the pin is nineteen shapes and the
-  older fourteen, not a proof), locales other than C for a POSIX class, and `core.ignorecase=true` (below).
+  older twelve, not a proof), and `core.ignorecase=true` (below). Three exotic shapes differ from git in the SAFE direction (the engine lists more): `[[:punct:]--b-x]`, `*[[:punct:].-[:foo:]` and `[:-[:punct:]` (CR20-02), named and not fixed.
+- **Round 2 (2026-12-04, JDA12-01 / CR20-01, fails open): the matcher reads BYTES, as wildmatch does.** It matched decoded characters, so `?`, `[^x]`,
+  `[!x]` and `*` consumed one CHARACTER where git consumes one BYTE: `a?b`, `a[^x]b` and `a[!x]b` hid `aéb` (two bytes between `a` and `b`) and `?.txt` hid
+  `é.txt`, while git lists them; `a[é]b` and `a[à-ÿ]b` diverged the other way. Both the rule text (the committed blob, read as bytes) and every name are now
+  put in one alphabet, the UTF-8 bytes decoded as latin-1 (`_ig_b`), so one character is one byte and `[^/]` and `(?!/)` stay exact. Pinned in AC-QF-61
+  with nine non-ASCII shapes against git first (RED before, GREEN after). A name that is not valid UTF-8 round-trips through `surrogateescape`.
 - **A residual the fix found, not fixed.** The matcher is case-exact; against git with `core.ignorecase=true` (the default on Windows) a NEGATED
   bracket class (`[!a]x`, `[^[:lower:]]q.ini`) hides a name git shows (`Ax`). The claim "case-exact can only show more" held for every shape but
   this one.

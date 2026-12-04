@@ -2827,7 +2827,7 @@ never timed (T192).
 - [ ] AC-SM-31 - no test block and no tool launches a LITERAL bare `bash` or `sh` through PATH (on Windows that can be System32's WSL bash, the
   2.25.4 T222 finding; a best-effort AST check, not a proof: it does not see a program held in a variable, `env bash`, another helper's launch, or any
   file outside `uscha-kit/tests/blocks/*.py` and `tools/*.py` such as the `tests/*.py` helpers and `install-uscha.py`): `python tools/check-bare-shell.py`
-  exits 0 over those files and, by AST, flags (import aliases and `from subprocess import run` followed; `bash.exe` / `sh.exe` count)
+  exits 0 over those files and, by AST, flags (import aliases, `from subprocess import run` and star imports followed; `bash.exe` / `sh.exe` count in any case; also not seen: `asyncio.create_subprocess_exec`, `pty.spawn`, `os.system(command=...)`, a module held in a variable, an attribute chain)
   a `subprocess.*` / `Popen` / `os.system` / `os.exec*` call whose argv[0] (or first word of a command string) is the literal `bash` / `sh`,
   while string fixtures that are never launched (t209 / t214 guard inputs) and a resolved path are not flagged; a `# bare-shell: ok -- <why>`
   comment on the call or the line above excuses one (a reason is required); a mutated copy of a real block is found at its line.
@@ -3477,7 +3477,7 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
   `tests_passed=False` from a run that is not green; a step records `tests_commit` beside `tests_source`.
 - [ ] AC-QF-60 - what the green run does NOT supersede, each still red and named: a green run before an edit (the tree moved since), a later red run
   (red, green, red), a red claim over a green run and over a failed one (`tests_claimed_red` is stored, the line is not worded as a stamp), a
-  failing snapshot (its own wording with the count), and, on literal ledgers, a step with no run, a gone or latest or green source run, a latest run
+  failing snapshot (its own wording with the count), and, on literal ledgers, a step with no run, a legacy step with no `tests_commit` (written before 2.26.0), a gone or latest or green source run, a latest run
   that is not green or has no stamp, another repo's green run; the message names the iteration, the tool, the run and what clears it. A step logged
   after the green run clears the gate.
 
@@ -3486,7 +3486,8 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
   `git ls-files -o --exclude-standard` lists over 31 paths (oracle with `core.ignorecase=false`), and compiling them raises no `FutureWarning`.
   Round 1 (JDA11-01/02/03, CR19-01/03) adds nineteen one-rule directories read the same way: a bracket never matches `/` (`x/a[[:punct:]]b`,
   `src/a[!x]b`, `src/a[^x]b`, `src/a[--0]b` over a nested path, `a/b[0-9]/c`), a backslash inside a bracket makes the next character literal
-  (`a[\]]b`, `a[\-x]b`), `[b-a]` is just `b`, an unterminated `[abc` or `[]b` matches nothing, an unknown class matches nothing.
+  (`a[\]]b`, `a[\-x]b`), `[b-a]` is just `b`, an unterminated `[abc` or `[]b` matches nothing, an unknown class matches nothing. Round 2 (JDA12-01, CR20-01) adds nine non-ASCII shapes
+  (`a?b`, `a[^x]b`, `a[!x]b` over `aéb`; `?.txt` over `é.txt`; `a[é]b`; `a[à-ÿ]b`; a nested `?`): the matcher reads bytes, as wildmatch does.
 - [ ] AC-MG-30 - the origin dirt check and the footprint predicate have the pins they lacked (2.26.0, IM9-03/05/11): in a subdirectory of the work tree
   the ledger's own lock is not dirt while another file, and a lock-named file in a directory that is not the ledger's, are; a bare untracked
   `.uscha/` of engine state is footprint, one with a file the engine does not write or a link is not (the link leg is UNMEASURED where no symlink can be

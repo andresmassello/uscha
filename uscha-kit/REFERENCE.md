@@ -963,7 +963,7 @@ at a clean copy and `-c core.worktree=` does not override it), `--ignore-submodu
 `core.trustctime=true`, `core.checkStat=default`. Left out because no reproduction showed it matters: `core.fsmonitor`,
 `core.untrackedCache`, `core.ignoreStat`. **Residual**, named: what a committed `.gitignore` hides; git's own stat check where the platform
 has no ctime (a tracked file edited with size AND mtime put back, on Windows); an agent that replaces the git binary or `PATH`; a clean
-filter for the files `git status` NAMES; the shapes of a bracket expression the differential does not cover (it reads a bracket as wildmatch does, never across a `/`, a backslash as an escape, `[b-a]` as `b`, an unterminated `[` as matching nothing; the pin is a set of probed shapes, not a proof) and POSIX classes outside the C locale; `core.ignorecase` (the matcher is case-exact: it can only show more, EXCEPT under a NEGATED bracket class such as `[!a]x` or `[^[:lower:]]q.ini` when git runs with `core.ignorecase=true`, its default on Windows, where `Ax` is not ignored for git and is for the engine: it can hide a file git shows; found in 2.26.0, not fixed); the release record (the
+filter for the files `git status` NAMES; the shapes of a bracket expression the differential does not cover (it reads a bracket as wildmatch does, never across a `/`, a backslash as an escape, `[b-a]` as `b`, an unterminated `[` as matching nothing; the pin is a set of probed shapes, not a proof) three exotic bracket shapes that differ in the SAFE direction (`[[:punct:]--b-x]`, `*[[:punct:].-[:foo:]`, `[:-[:punct:]`: the engine lists more); a bracket and a name are read as BYTES (UTF-8 as latin-1), as wildmatch does, pinned over nine non-ASCII shapes; `core.ignorecase` (the matcher is case-exact: it can only show more, EXCEPT under a NEGATED bracket class such as `[!a]x` or `[^[:lower:]]q.ini` when git runs with `core.ignorecase=true`, its default on Windows, where `Ax` is not ignored for git and is for the engine: it can hide a file git shows; found in 2.26.0, not fixed); the release record (the
 engine cannot tell the ritual from an agent calling `release-bump`). Cost: one `git ls-files` plus one `git cat-file --batch` (none when
 the repo tracks no `.gitignore`) per read command; the content hashes of the comparison launch nothing, but each untracked file a committed
 `.gitignore` does not hide is read and hashed on every read and stamped one entry per file: ignore large generated trees in a committed file.
@@ -1124,7 +1124,7 @@ does not matter, so failed run, fix, review steps, green run is the normal way o
 failures)" against "the last agent step of R (iteration I, tool T, RV-n) was recorded red from test-run TR-n; a later green test-run on the current
 code clears it, or log a step after one". The seal, the readiness cap, the derived phase, the convergence veto and `pr-ready` all read that one
 predicate (so readiness stops reading `tests red` over a superseded step); the integration dimension and a slice's own ledger keep the raw flag
-(no work tree to compare there; ADR-070 amendment of 2026-12-04). `tools_per_cycle`
+(no work tree to compare there; ADR-070 amendment of 2026-12-04). A step logged before 2.26.0 (no `tests_commit`) is never superseded. `tools_per_cycle`
 is the config frozen in the ledger (`defaults.tools_per_cycle`, else 3); `--tools-per-cycle` is still parsed and ignored,
 with a stderr note when it differs.
 
