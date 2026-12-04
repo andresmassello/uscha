@@ -3484,10 +3484,10 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
   of its own (`_suite_tmp.ensure_block_root`, called at `_harness` import and by the blocks that do not import it) and removes it at exit.
   Measured two ways by T222: (1) a static scan over every `tests/blocks/*.py` -- a block that creates temp dirs (`tempfile.*`, `mkdtemp`,
   `mktemp`) imports `_harness` or carries the prelude before its first such call, and the scan flags a mutated copy with the prelude
-  removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) synthetic probes (three on POSIX, two on Windows, where there is no real SIGTERM) run alone with TEMP / TMP / TMPDIR at an
-  empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and bash's `mktemp -d`, run by the full path of the bash the engine would use -- never System32's WSL bash, which a bare `bash` is on Windows -- and checked to land inside the probe's temp, `realpath` + `normcase` on both sides; a fake bash whose `mktemp` prints a path outside it must turn the probe red, so the check has teeth), one through the
+  removed, moved below a `mkdtemp`, or with the `_harness` import removed; (2) synthetic probes (three on POSIX, two on Windows, where there is no real SIGTERM, plus one fake-bash tooth where a bash resolves) run alone with TEMP / TMP / TMPDIR at an
+  empty directory and the suite's markers unset -- one importing `_harness` (tempfile, a child interpreter and bash's `mktemp -d`, run by the full path of the Git Bash the installer resolves (`find_git_bash`; a bare `bash` on Windows is System32's WSL bash) and checked to land inside the probe's temp, `realpath` + `normcase` on both sides; with no usable bash that leg and the tooth are skipped, named on the OK line, and red on a CI Windows cell), one through the
   no-`_harness` prelude, one SIGTERMed mid-run (POSIX only) -- each leave it empty, and a bare `mkdtemp` in the same environment does land in
-  it (the control). Inside the suite nothing changes.
+  it (the control). Teeth: a fake bash whose `mktemp` prints a path outside the probe's temp turns probe a red, and `find_git_bash` refuses System32's and WindowsApps' bash and accepts Git's, on literal strings. Inside the suite nothing changes.
 - [ ] AC-TM-05 - the block-root cover is for block processes only, and a hard kill is swept (2.25.3): a script that merely imports `_harness`
   (`tools/model-check.py`, the witness helper) makes no `uscha-block-*` root; a block run alone removes `uscha-block-*` directories older than 24 h
   and leaves a fresh one, a file and a foreign or short name; T222 counts the probes it ran and resolves a relative kit path to absolute (T222).

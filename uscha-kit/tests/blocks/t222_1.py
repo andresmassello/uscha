@@ -7,6 +7,7 @@ import _suite_tmp as st
 BLOCKS = os.path.join(kit, "tests", "blocks")
 MARK = getattr(st, "BLOCK_MARK", "USCHA_BLOCK_TMP")
 res, why = {}, {}
+BASH_SKIPS = []                                  # a skipped bash leg is named on the OK line (it does not move AC-TM-09)
 LINK_SKIPS = []                                  # the linked-root leg's own list: AC-TM-09 reads UNMEASURED from it alone
 
 
@@ -119,24 +120,50 @@ print(os.environ.get("USCHA_BLOCK_TMP") or "none")
 """
 
 
+def load_installer():
+    """install-uscha.py as a module (its name has a hyphen): the Git Bash resolver lives there."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("uscha_installer_t222", os.path.join(kit, "install-uscha.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def resolve_bash():
-    """The bash the engine would use: never System32's (WSL) or WindowsApps' stub; "nobash" when there is none."""
-    def ok(c):
-        return bool(c) and os.path.isfile(c) and not ({"system32", "windowsapps"} & set(os.path.realpath(c).lower().replace("\\", "/").split("/")))
-    found = shutil.which("bash")
-    cands = [found]
+    """On Windows the Git Bash the installer resolves (find_git_bash: never System32's WSL or WindowsApps' stub);
+    elsewhere shutil.which. "nobash" when there is none."""
     if os.name == "nt":
-        cands = []
-        for var in ("ProgramFiles", "ProgramFiles(x86)"):
-            if os.environ.get(var):
-                cands.append(os.path.join(os.environ[var], "Git", "bin", "bash.exe"))
-        if os.environ.get("LOCALAPPDATA"):
-            cands.append(os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Git", "bin", "bash.exe"))
-        gitexe = shutil.which("git")
-        if gitexe:
-            cands.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(gitexe))), "bin", "bash.exe"))
-        cands.append(found)
-    return next((c for c in cands if ok(c)), "nobash")
+        return load_installer().find_git_bash() or "nobash"
+    return shutil.which("bash") or "nobash"
+
+
+def installer_refusal_problems():
+    """Tooth: find_git_bash refuses System32's and WindowsApps' bash and accepts Git's, on literal strings, in-process
+    (shutil.which and the environment patched, Path.is_file true for everything: no real file is needed)."""
+    inst = load_installer()
+    real_path, real_which, real_env = inst.Path, shutil.which, dict(os.environ)
+
+    class AnyFile(type(real_path())):
+        def is_file(self):
+            return True
+
+    cases = (("C:\\Windows\\System32\\bash.exe", False), ("C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe", False),
+             ("C:\\Program Files\\Git\\bin\\bash.exe", True))
+    out = []
+    try:
+        for var in ("CLAUDE_CODE_GIT_BASH_PATH", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA"):
+            os.environ.pop(var, None)
+        inst.Path = AnyFile
+        for literal, accepted in cases:
+            shutil.which = lambda name, _l=literal: _l if name == "bash" else None
+            got = inst.find_git_bash()
+            if (got == literal) != accepted or (not accepted and got is not None):
+                out.append("teeth: find_git_bash returned %r for %s (accepted should be %s)" % (got, literal, accepted))
+    finally:
+        inst.Path, shutil.which = real_path, real_which
+        os.environ.clear()
+        os.environ.update(real_env)
+    return out
 
 
 def probes(prelude):
@@ -145,6 +172,11 @@ def probes(prelude):
     own = tempfile.mkdtemp(prefix="uscha-tm-alone-")
     try:
         have_bash = resolve_bash()
+        if have_bash == "nobash":
+            BASH_SKIPS.append("no usable bash: the bash leg of probe a and the fake-bash tooth did not run")
+            if os.name == "nt" and os.environ.get("CI"):
+                p.append("no Git Bash resolves on a CI Windows cell (find_git_bash returned nothing): the bash leg cannot be measured")
+        p.extend(installer_refusal_problems())
         b_prog = ("import os, subprocess, sys, tempfile\n" + prelude + "tempfile.mkdtemp(prefix='uscha-b-')\n"
                   "subprocess.run([sys.executable, '-c', %r], check=True)\n" % CHILD)
         install = os.path.join(kit, "install-uscha.py")
@@ -161,7 +193,8 @@ def probes(prelude):
                 p.append("probe %s left %d entries in the system temp: %s" % (name, len(left), ", ".join(left[:3])))
         # tooth (AC-TM-04): a bash whose mktemp prints a path OUTSIDE the probe's temp must turn probe a red
         if have_bash != "nobash":
-            outside = os.path.join(root, "outside")
+            outside = os.path.join(own, "outside-the-probe-temp")
+            # on Windows the .bat runs as argv0 through cmd; it ignores its arguments and prints a fixed path
             fake = os.path.join(own, "fakebash.bat" if os.name == "nt" else "fakebash.sh")
             body = ("@echo off\r\necho %s\r\n" % outside) if os.name == "nt" else ("#!/bin/sh\necho %s\n" % outside)
             with open(fake, "w", newline="") as fh:
@@ -170,7 +203,7 @@ def probes(prelude):
             d, err = run_probe(own, "tooth", PROBE_A, [kit, fake])
             ran += 1
             if "outside the probe temp" not in err:
-                p.append("teeth: a bash whose mktemp lands outside the probe temp does not turn probe a red (%s)" % err[-100:])
+                p.append("teeth: a bash whose mktemp lands outside the probe temp does not turn probe a red (%s)" % err)
         # control: the same environment DOES receive a bare mkdtemp, so an empty directory above is a measurement
         d, err = run_probe(own, "control", "import tempfile; tempfile.mkdtemp()\n", [])
         ran += 1
@@ -266,4 +299,4 @@ except Exception as exc:
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
 print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "
-       "a stale block root is swept%s" % (ran, (" (skipped: " + "; ".join(LINK_SKIPS) + ")") if LINK_SKIPS else "")) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))
+       "a stale block root is swept%s" % (ran, (" (skipped: " + "; ".join(BASH_SKIPS + LINK_SKIPS) + ")") if (BASH_SKIPS or LINK_SKIPS) else "")) if not bad else "BAD " + ",".join(bad) + " | " + "; ".join(why[k] for k in bad))
