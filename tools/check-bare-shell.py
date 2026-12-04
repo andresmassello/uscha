@@ -12,9 +12,10 @@ the same way and launches the resolved path.
 A hit is a CALL (`subprocess.run/call/check_call/check_output/Popen`, `os.system/popen/exec*/spawn*`) whose
 program is the bare literal `bash` or `sh`: argv[0] of a list or tuple, or the first word of a literal command
 string. A string that is never launched (the guard-input fixtures of t209 / t214, command strings handed to a
-parser) is not a call and is not looked at. Import aliases (`import subprocess as sp`, `from subprocess import run`) are followed, and
-`bash.exe` / `sh.exe` count. Blind spots, named: a program held in a variable or built at run time, `env bash`, a shell reached through another
-helper, and every file outside `uscha-kit/tests/blocks/*.py` and `tools/*.py` (the `tests/*.py` helpers, `install-uscha.py`, the engine): the
+parser) is not a call and is not looked at. Import aliases (`import subprocess as sp`, `from subprocess import run`, `from subprocess import *`) are followed, and
+`bash.exe` / `sh.exe` count in any letter case. Blind spots, named: a program held in a variable or built at run time, `env bash`, a shell reached
+through another helper, `asyncio.create_subprocess_exec`, `pty.spawn`, `os.system(command=...)`, a module held in a variable or an attribute chain
+(`a.b.run`), and every file outside `uscha-kit/tests/blocks/*.py` and `tools/*.py` (the `tests/*.py` helpers, `install-uscha.py`, the engine): the
 check does not claim they are clean. Escape hatch, for a launch that really means "whatever shell is on
 PATH": a comment `# bare-shell: ok -- <why>` on a line the call spans or on the line just above it.
 """
@@ -58,10 +59,10 @@ def _imports(tree):
                     os_mods.add(a.asname or a.name)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             for a in node.names:
-                if node.module == "subprocess" and a.name in SUBPROCESS_CALLS:
-                    sub_fn.add(a.asname or a.name)
-                elif node.module == "os" and a.name in OS_CALLS:
-                    os_fn.add(a.asname or a.name)
+                if node.module == "subprocess" and (a.name in SUBPROCESS_CALLS or a.name == "*"):
+                    sub_fn.update(SUBPROCESS_CALLS if a.name == "*" else [a.asname or a.name])
+                elif node.module == "os" and (a.name in OS_CALLS or a.name == "*"):
+                    os_fn.update(OS_CALLS if a.name == "*" else [a.asname or a.name])
     return sub_mods, os_mods, sub_fn, os_fn
 
 
@@ -96,11 +97,12 @@ def scan_source(text, name="<src>"):
             continue
         first = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "args"), None)
         prog = _program(first) if first is not None else None
+        prog = prog.lower() if prog else prog
         if prog not in SHELLS and kind == "os":
             # `os.exec*("bash", ...)` and `os.spawn*(mode, "bash", ...)` carry the program as a plain string
             fname = node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
             if fname.startswith(("exec", "spawn")):
-                prog = next((s for s in [_str(a) for a in node.args[:2]] if s in SHELLS), None)
+                prog = next((s.lower() for s in [_str(a) for a in node.args[:2]] if s and s.lower() in SHELLS), None)
         if prog not in SHELLS:
             continue
         lo, hi = node.lineno, getattr(node, "end_lineno", node.lineno) or node.lineno

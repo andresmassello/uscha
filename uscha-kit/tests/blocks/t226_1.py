@@ -31,6 +31,9 @@ def case31():
         "from-import run": 'from subprocess import run' + NL + 'run(["sh", "-c", "true"])' + NL,
         "from-import alias": 'from subprocess import check_output as co' + NL + 'co(["bash"])' + NL,
         "os alias": 'import os as o' + NL + 'o.system("bash -c true")' + NL,
+        "upper-case BASH.EXE": 'import subprocess' + NL + 'subprocess.run(["BASH.EXE", "-c", "true"])' + NL,
+        "star import subprocess": 'from subprocess import *' + NL + 'run(["bash"])' + NL,
+        "star import os": 'from os import *' + NL + 'system("sh -c true")' + NL,
         "bash.exe": 'import subprocess' + NL + 'subprocess.run(["bash.exe", "-c", "true"])' + NL,
         "multi-line call": 'import subprocess' + NL + 'subprocess.run(' + NL + '    ["bash",' + NL + '     "-c", "true"],' + NL + '    check=True)' + NL,
     }
