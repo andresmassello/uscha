@@ -206,11 +206,9 @@ def case21():
     proj = mkproj(GOOD)
     home, hd = mkhome()
     # the comparison must not depend on what else sits in the system temp: since 2.25.3 `doctor` warns about `uscha-*` entries older than
-    # 24 h there, and another block (or an earlier run) can leave one in the run root. Plant one, so the check proves the isolation
-    aged = os.path.join(tempfile.gettempdir(), "uscha-dh-aged-%d" % os.getpid())
-    os.makedirs(aged)
-    TMPS.append(aged)
-    os.utime(aged, (time.time() - 72 * 3600,) * 2)
+    # 24 h there, and another block (or an earlier run) can leave one in the run root. The check gives both engines an empty temp of
+    # its own (`iso` below), so it never reads the run root. It does NOT measure parity with a stale entry present: the base engine
+    # has no such advisory, and the advisory itself is AC-TM-08 (T224). Nothing is planted in the shared run root (CR14-01, JDA6-01).
     pairs_new = [(SK, "<E>"), (home, "<H>"), (proj, "<P>")]
     pairs_old = [(OLD_DIR, "<E>"), (home, "<H>"), (proj, "<P>")]
     iso = tmp("uscha-dh-iso-")                    # an empty temp of the check's own: both engines see the same, empty, system temp

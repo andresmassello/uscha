@@ -113,6 +113,16 @@ def fixture_tmp(path):
     return dst
 
 
+def copytree_fresh(src, dst, **kw):
+    """`shutil.copytree` whose top-level destination is dated NOW. copytree ends with copystat(src, dst), so a copy of a fixture
+    into a direct child of the suite's temp root carries the fixture's mtime (a checkout's age, days old), and `doctor` reads that
+    entry as a stale `uscha-*` leftover (2.25.3). Use this for a destination that sits in the temp root; one nested in a directory
+    this block made is not listed there (IM14-02; smoke T222 pins that t137 and t151 use it)."""
+    out = shutil.copytree(src, dst, **kw)
+    os.utime(dst, None)
+    return out
+
+
 def sidecar(kit, name, res, merge=False):
     """Persist a block's per-criterion verdicts where the acceptance emitter reads them.
 

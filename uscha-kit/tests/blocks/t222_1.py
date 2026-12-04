@@ -57,6 +57,37 @@ def static():
     return p, prelude.group(0) if prelude else ""
 
 
+# --- AC-TM-10: a copy of a fixture into the suite's temp root is dated NOW (IM14-01, IM14-02) -----------------------------------------
+def copytree_problems():
+    """`_harness.copytree_fresh` dates its destination now where a plain `shutil.copytree` keeps the fixture's old mtime (the control:
+    without it the helper would be proved against a premise that does not hold here), and the two blocks that copy a fixture
+    into a direct child of the temp root (t137, t151) use it and never the plain call."""
+    import _harness
+    out = []
+    own = tempfile.mkdtemp(prefix="uscha-ct-")
+    try:
+        src = os.path.join(own, "src")
+        os.makedirs(src)
+        with open(os.path.join(src, "f.txt"), "w") as fh:
+            fh.write("x")
+        old = time.time() - 72 * 3600
+        os.utime(src, (old, old))
+        plain, fresh = os.path.join(own, "plain"), os.path.join(own, "fresh")
+        shutil.copytree(src, plain)
+        _harness.copytree_fresh(src, fresh)
+        if os.stat(plain).st_mtime > time.time() - 24 * 3600:
+            out.append("control: a plain copytree does not keep the source's old mtime here, so the helper proves nothing")
+        if os.stat(fresh).st_mtime < time.time() - 3600 or not os.path.isfile(os.path.join(fresh, "f.txt")):
+            out.append("copytree_fresh did not date its destination now, or lost a file")
+    finally:
+        st.rmtree_robust(own)
+    for name in ("t137_1", "t151_1"):
+        text = "\n".join(ln for ln in read(os.path.join(BLOCKS, name + ".py")).split("\n") if not ln.lstrip().startswith("#"))
+        if "copytree_fresh(" not in text or re.search(r"(?<![\w.])shutil\.copytree\(", text):
+            out.append("copytree: %s does not copy through _harness.copytree_fresh (or still calls shutil.copytree)" % name)
+    return out
+
+
 # --- the probes: tiny programs run ALONE, TEMP / TMP / TMPDIR at an empty directory this check owns -------------------
 CHILD = "import tempfile; tempfile.mkdtemp(prefix='uscha-child-')"
 PROBE_A = """import os, subprocess, sys, tempfile
@@ -342,6 +373,8 @@ try:
     why["AC-TM-05"] = "; ".join(x for x in problems if x.startswith(("a script", "sweep")))
     # AC-TM-09 is the linked-root leg alone: where no symlink with its own old mtime can be made (Windows has no utime on a link),
     # it is UNMEASURED with the reason -- never a pass, and it does not take the rest of AC-TM-05 with it
+    res["AC-TM-10"] = not copytree_problems()
+    why["AC-TM-10"] = "; ".join(copytree_problems())
     res["AC-TM-09"] = not [x for x in problems if x.startswith("link")]
     why["AC-TM-09"] = "; ".join(x for x in problems if x.startswith("link"))
     if res["AC-TM-09"] and LINK_SKIPS:
@@ -350,6 +383,7 @@ except Exception as exc:
     res["AC-TM-04"], why["AC-TM-04"] = False, "raised %s: %s" % (type(exc).__name__, exc)
     res["AC-TM-05"], why["AC-TM-05"] = False, why["AC-TM-04"]
     res["AC-TM-09"], why["AC-TM-09"] = False, why["AC-TM-04"]
+    res["AC-TM-10"], why["AC-TM-10"] = False, why["AC-TM-04"]
 sidecar(kit, ".suite-tmp-alone-cases.json", res)
 bad = [k for k, v in res.items() if v is False]
 print(("OK every block is covered before its first temp dir; %d probes run alone left nothing; a script that imports _harness makes no root; "

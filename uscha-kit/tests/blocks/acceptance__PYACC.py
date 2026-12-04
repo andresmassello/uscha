@@ -494,7 +494,7 @@ FAMILIES = (
     (".suite-tmp-leak-cases.json", "suite-temp-leak", "T217",                # 2.25.0
      _seq("AC-TM", 1, 1)),
     (".suite-tmp-alone-cases.json", "suite-temp-alone", "T222",              # 2.25.2, AC-TM-05 in 2.25.3
-     _seq("AC-TM", 4, 5) + ("AC-TM-09",)),
+     _seq("AC-TM", 4, 5) + ("AC-TM-09", "AC-TM-10")),
     # AC-MG-27 reads the committed .gitignore of the repo root: None = UNMEASURED from an extracted kit.
     (".hygiene-cases.json", "hygiene-batch", "T223",                          # 2.25.3
      ("AC-MG-25", "AC-MG-26", "AC-MG-27", "AC-MG-28", "AC-MG-29", "AC-SEC-32")),

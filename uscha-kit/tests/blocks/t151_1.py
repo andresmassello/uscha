@@ -2,7 +2,7 @@ import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar
+from _harness import sidecar, copytree_fresh
 res, why, TMPS = {}, {}, []
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 REL = os.path.join(root, "tools", "release.py")
@@ -153,7 +153,7 @@ def fork(prefix, src):
     to contaminate the cases that come after it."""
     d = tmp(prefix)
     shutil.rmtree(d)
-    shutil.copytree(src, d)
+    copytree_fresh(src, d)                   # dated now: the copy sits in the suite's temp root (IM14-01)
     return d
 
 

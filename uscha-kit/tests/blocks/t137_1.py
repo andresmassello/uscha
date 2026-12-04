@@ -1,7 +1,7 @@
 import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, fixture_tmp
+from _harness import sidecar, fixture_tmp, copytree_fresh
 from _witness import witness
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 FIX = os.path.join(kit, "tests", "fixtures", "uscha-top")
@@ -276,10 +276,8 @@ try:
     ok = gitchk.returncode != 0
 except OSError:
     ok = True                          # no git on PATH: cannot verify the precondition
-shutil.copytree(os.path.join(FIX, "fixture-healthy"), tmp_ng, dirs_exist_ok=True)
-# copytree ends with copystat(src, dst): the top-level temp dir now carries the FIXTURE's mtime (a checkout's age, days old), which `doctor`
-# reads as a stale `uscha-*` leftover in the suite's temp root. Date it as the directory this block just made.
-os.utime(tmp_ng, None)
+# the copy is dated now (a plain copytree would leave the fixture's old mtime on the temp root's direct child: `doctor` reads it as stale)
+copytree_fresh(os.path.join(FIX, "fixture-healthy"), tmp_ng, dirs_exist_ok=True)
 r = subprocess.run([sys.executable, ENG, "top", "--json", "--ledger", "QA-LEDGER.json"],
                    cwd=tmp_ng, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                    text=True, encoding="utf-8", errors="replace")
