@@ -520,3 +520,42 @@ HIGH. The claims above that they contradicted were corrected in place. Named lim
   (`rev-parse HEAD --show-prefix`), so no caller gains a git launch; a bare untracked `.uscha/` entry there counts as footprint only while every
   file in it is engine state (read from disk). Not changed: the stamp's own skip (`_sec_skip_factory`) keeps its
   additional tracked-file test. AC-SEC-32.
+
+### Amendment of 2026-12-04 (2.26.0, owner decision, option a): a step stamped red from a failed run no longer blocks the seal for ever
+
+Decision 2.3 made `--tests-passed` the witnessed run's verdict, stamped on each step at LOG time. The 2.25.3 release showed the cost: a
+review step logged right after a FAILED run keeps `tests_passed: false` after a later green run, and `check-terminado` refused with "the
+tests are red in the snapshot" (a green snapshot, so the message blamed the wrong thing) until another step was logged. The owner chose to
+fix the reader, not the stamp (IM15-02, option a):
+
+1. **Supersession.** `_tests_red` branch 2 (the last agent step) ignores a red-stamped step when ALL hold: the step's `tests_source` names a
+   test-run `TR-n` of the same repo that is NOT `PASSED`; the repo's latest test-run is a later `PASSED` one; and BOTH runs measured the code the
+   work tree holds NOW. "Measured the same code" is the floor's own comparison (`_qf_moved` of each run's `floor_tree`, else `tree`, against the
+   tree: content, not commit, so AC-QF-13/14 hold), not a new stamp and not the step's `reviewed`/`logged` tree (a different stamp, taken for a
+   different question). Chosen over "a green run later than the step" because a green run on OTHER code says nothing about the code the red run
+   saw: the fix is then a step logged after the green run (which stamps green), and the gate says so. Fails closed (the step stays red) for: a
+   claim with no run, a source run that is gone or was green (a red CLAIM over a green run is the agent's pessimism, and a later run does not
+   clear it), a latest run that is not green (red, green, red), a run without a stamp, an unreadable work tree, or code that moved since either
+   run. The lookup is lazy (only when the last step is red from a failed run), so no launch is added to a green project.
+2. **The gate names its source.** One predicate (`_tests_red_why`) feeds the three readers, so the seal, the readiness cap and the derived phase
+   agree. "the tests are red in the snapshot of R (N failures)" is the snapshot's own; "the last agent step of R (iteration I, tool T, RV-n) was
+   recorded red from test-run TR-n; a later green test-run on the same code clears it, or log a step after one" is the step's; a red claim over
+   a green run says "own --tests-passed false over green test-run TR-n".
+3. **`log-step` says it at once** (stderr, one line) when it stamps `tests_passed=False` from a run that is not green, naming the run. A step
+   now also records `tests_commit`, the commit the source run began on, next to `tests_source` (informational: it is NOT the supersession's
+   binding, which is the content comparison above). `tests_claimed` keeps its name and meaning (a claim of green that a run which is not green
+   overruled); only the code that sets it was made readable (IM15-03).
+4. **What this does not reach.** The convergence veto (`tests_ok` over the cycle's steps) and the derived phase still read a step's own
+   `tests_passed`: `readiness` can read NOT READY and `pr-gate` pr-ready can stay refused over a stale red step that no longer blocks the seal.
+   Widening the rule to them is a separate decision (a step logged after the green run clears all three). A step logged with a claim of red
+   over a FAILED run is indistinguishable from the run's own red (the claim is not stored), so a later green run supersedes it too.
+5. **Model (repo rule 12).** The model is UNCHANGED and `model: required` stands. `QualityFloor.tla` has no steps: its tests verdict is
+   `EngineGreen` (the last run green on the final code, `recGreen /\ recVer = code`), which every completion must hold, and `NeverCompleteRed`
+   is measured on that. This amendment only stops the step branch (a second, stricter reading outside the model) from refusing a completion
+   the model's own condition already allows; it never lets through one that `EngineGreen` refuses (`_qf_completion` still requires the latest
+   run PASSED on the final code). So there is no tooth to add: a config that dropped the same-code condition could not break
+   `NeverCompleteRed`, it would be vacuous. The supersession is measured by AC-QF-59/60 against the real engine instead (the replays are the
+   only link to the engine). `(origin: agent)` -- the reasoning that the model does not reach this rule was written by the agent; the owner
+   confirms it, or asks for the model to be extended with a step, before the ritual.
+
+AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and the wording), smoke T225.

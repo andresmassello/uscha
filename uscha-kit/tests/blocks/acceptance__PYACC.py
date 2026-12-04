@@ -501,6 +501,8 @@ FAMILIES = (
     # AC-TM-07 is None (UNMEASURED, with the named verb) when coverage.py, the model manifests or a shell to probe a hook are absent.
     (".engine-temp-cases.json", "engine-temp-hygiene", "T224",               # 2.25.3
      _seq("AC-TM", 7, 8)),
+    (".step-supersede-cases.json", "step-supersede", "T225",                  # 2.26.0, ADR-070 amendment (decision 2.3)
+     _seq("AC-QF", 59, 60)),
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),

@@ -3462,6 +3462,13 @@ listing of untracked files (only a COMMITTED `.gitignore` hides one), one defini
 - [ ] AC-QF-58 - ADR-070, the SPEC, REFERENCE and CHANGELOG-2.25.0 state round 4: the hardened invocation and what was left out, the
   committed-`.gitignore` rule, `--no-filters`, `core.worktree`, replace refs, the residuals and the moved ceilings.
 
+- [ ] AC-QF-59 - a step stamped red from a failed `test-run` no longer blocks the seal (ADR-070 amendment of 2026-12-04, decision 2.3): the
+  2.25.3 scenario (a failed run, three review steps, a green run on the SAME code) ends `check-terminado` SEALED; `log-step` prints one line
+  naming the run when it stamps `tests_passed=False` from a run that is not green; a step records `tests_commit` beside `tests_source`.
+- [ ] AC-QF-60 - what the green run does NOT supersede, each still red and named: a green run on other code, a later red run (red, green, red),
+  a red claim over a green run, and a failing snapshot (its own wording with the count); the step's message names the iteration, the tool,
+  the run and what clears it. A step logged after the green run clears the gate.
+
 ## The suite's temp root (2.25.0) - closes on green `AC-TM-nn` smoke assertions (T216, T217, T222)
 
 A field report: a Windows logon got slower daily because %TEMP% held ~49,000 top-level directories, almost all left behind

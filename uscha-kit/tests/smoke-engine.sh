@@ -5382,6 +5382,15 @@ case "$T224" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T224";;
 esac
 
+# T225 (2.26.0): a step stamped red from a failed test-run no longer blocks the seal once a later green run on the SAME code exists (ADR-070
+# amendment of 2.26.0, decision 2.3). AC-QF-59, AC-QF-60. Own sidecar; throw-away repos under an isolated HOME; a plain block. Before T217.
+echo "== T225 (2.26.0): a stale red step is superseded by a later green run on the same code, and by nothing else =="
+T225=$("$PY" - "$KIT" < "$KIT/tests/blocks/t225_1.py")
+case "$T225" in
+  OK*) PASS=$((PASS+1)); echo "  ok   the 2.25.3 scenario seals, other code / a later red run / a red claim / a failing snapshot stay red and name their source (AC-QF-59, AC-QF-60): $T225";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T225";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="

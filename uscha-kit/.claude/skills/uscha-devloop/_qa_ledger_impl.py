@@ -5478,8 +5478,9 @@ def cmd_log_step(args):
     if _runs:
         verdict = _runs[-1].get("status") == "PASSED"
         record["tests_source"] = "test-run %s" % _runs[-1].get("id")
-        if (claim_txt == "true") != (verdict and claim_txt == "true"):
-            record["tests_claimed"] = True
+        record["tests_commit"] = _runs[-1].get("commit")      # 2.26.0 (IM15-04): the commit that run began on, beside its id
+        if claim_txt == "true" and not verdict:
+            record["tests_claimed"] = True                    # True = a claim of green that a run which is not green overruled
         record["tests_passed"] = verdict and claim_txt == "true"
     else:
         record["tests_source"] = "claimed"
@@ -5551,6 +5552,10 @@ def cmd_log_step(args):
           # witnessed steps name their review; an unwitnessed one prints exactly what 2.10 printed
           # (the human-approved devloop-entry golden pins stdout AND stderr of a clean one)
           + (" review=%s" % rv["id"] if rv is not None else ""))
+    if record.get("tests_passed") is False and _runs and _runs[-1].get("status") != "PASSED":
+        # 2.26.0 (A2): say now that this step carries a red it did not choose, and what clears it
+        print("[qa_ledger] step #%s: tests_passed=False (red) was stamped from test-run %s (%s); a later green test-run on the same code "
+              "clears it (ADR-070)" % (record["n"], _runs[-1].get("id"), _runs[-1].get("status")), file=sys.stderr)
     if getattr(args, "findings", None) and _finfo is None:
         print("[qa_ledger] step #%s: --findings did not count: %s (ADR-070)" % (record["n"], _fprob), file=sys.stderr)
     if repeats:
@@ -6890,7 +6895,7 @@ def _derive_phase(ledger, name, node, k, qa_order):
     # acceptance count, so the surfaces cannot disagree about the same tree.
     live = _evidence_live(ledger, name)
     conv, reasons = _converged(node, k, qa_order, live)
-    tests_red = _tests_red(node)
+    tests_red = _tests_red(node, ledger, name)
     last_tests = (node["snapshots"][-1].get("tests", {})
                   if node.get("snapshots") else {})
     live_fresh = (live.get("freshness") or last_tests.get("freshness", {})).get("status")
@@ -14973,17 +14978,85 @@ def _dropped_reports(node):
     return []
 
 
-def _tests_red(node):
-    """True if the system's tests are currently failing."""
+def _red_run_stamp(run):
+    """The stamp that says which code a test-run measured: its floor stamp (commit + the content of every changed code path), else
+    its tree stamp; None when it recorded neither (so it cannot be shown to be about any code)."""
+    for key in ("floor_tree", "tree"):
+        if isinstance(run.get(key), dict) and run[key].get("commit"):
+            return run[key]
+    return None
+
+
+def _red_step_superseded(ledger, name, step, ledger_path=None):
+    """True when the red stamp on `step` is overtaken (ADR-070 amendment of 2.26.0, decision 2.3): the step was stamped red FROM a
+    test-run that is not PASSED, the repo's latest test-run is a later PASSED one, and BOTH runs measured the code the work tree holds
+    now (`_qf_moved` of each run's stamp against the tree is empty: the floor's own content comparison, so a commit of the same
+    bytes or the ritual's bump moves nothing). Fails closed: a claim, a source run that is gone or was green, a latest run that is not
+    green, a stamp missing, git unreadable or code moved since either run all leave the step red."""
+    src = str(step.get("tests_source") or "")
+    if not src.startswith("test-run ") or ledger is None or name is None:
+        return False
+    mine = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+    ids = [r.get("id") for r in mine]
+    sid = src[len("test-run "):]
+    if sid not in ids or mine[ids.index(sid)].get("status") == "PASSED":
+        return False
+    red, latest = mine[ids.index(sid)], mine[-1]
+    if latest is red or latest.get("status") != "PASSED":
+        return False
+    memo = {}
+    for run in (red, latest):
+        stamp = _red_run_stamp(run)
+        if stamp is None:
+            return False
+        moved, problem = _qf_moved(ledger, ledger_path or _LAST_LEDGER_PATH or DEFAULT_LEDGER, name, stamp, memo)
+        if problem or moved is None or moved:
+            return False
+    return True
+
+
+def _tests_red_why(node, ledger=None, name=None, ledger_path=None):
+    """None when the system's tests are not red; else where the red comes from, so a gate can say it:
+    {"kind": "snapshot", "failures": N} (the last snapshot recorded failures or errors) or
+    {"kind": "step", "step": n, "iteration": I, "tool": T, "review": RV-n | None, "source": the step's `tests_source`}
+    (the last agent step was recorded red). A step red from a failed run is read as superseded when `_red_step_superseded` says so;
+    given no `ledger`/`name` there is nothing to compare against and the step stays red."""
     if node.get("snapshots"):
         t = node["snapshots"][-1].get("tests", {})
-        if (t.get("failures", 0) or 0) + (t.get("errors", 0) or 0) > 0:
-            return True
+        n = (t.get("failures", 0) or 0) + (t.get("errors", 0) or 0)
+        if n > 0:
+            return {"kind": "snapshot", "failures": n}
     agent = [s for s in node["iterations"]
              if s.get("category", "agent") == "agent" and s.get("tests_passed") is not None]
-    if agent and agent[-1].get("tests_passed") is False:
-        return True
-    return False
+    if agent and agent[-1].get("tests_passed") is False and not _red_step_superseded(ledger, name, agent[-1], ledger_path):
+        s = agent[-1]
+        src = str(s.get("tests_source") or "claimed")
+        mine = [r for r in (ledger or {}).get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+        run = next((r for r in mine if src == "test-run %s" % r.get("id")), None)
+        return {"kind": "step", "step": s.get("n"), "iteration": s.get("iteration"), "tool": s.get("tool"),
+                "review": s.get("review"), "source": src, "run_status": (run or {}).get("status")}
+    return None
+
+
+def _tests_red(node, ledger=None, name=None):
+    """True if the system's tests are currently failing (`_tests_red_why` says where from)."""
+    return _tests_red_why(node, ledger, name) is not None
+
+
+def _tests_red_reason(name, why):
+    """The completion gate's sentence for a red verdict (ADR-070 2.3, amended 2.26.0): the snapshot's own failures, or the last agent step
+    that was recorded red, with the run it was stamped from and what clears it."""
+    if why["kind"] == "snapshot":
+        return "the tests are red in the snapshot of %s (%d failure%s)" % (name, why["failures"], "" if why["failures"] == 1 else "s")
+    who = "the last agent step of %s (iteration %s, tool %s%s)" % (name, why["iteration"], why["tool"],
+                                                                 ", %s" % why["review"] if why.get("review") else "")
+    src = str(why["source"])
+    if src.startswith("test-run ") and why.get("run_status") == "PASSED":
+        return "%s was recorded red by its own --tests-passed false over green %s; only a step logged later clears it" % (who, src)
+    if src.startswith("test-run "):
+        return ("%s was recorded red from %s; a later green test-run on the same code clears it, or log a step after one"
+                % (who, src))
+    return "%s was recorded red by its own --tests-passed claim; only a step logged later clears it" % who
 
 
 def _apply_caps(score, caps_active):
@@ -15035,7 +15108,7 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
     raw = sum(weights[d] * v for d, v in local.items()) / wsum * 100 if wsum else 0.0
 
     caps_active = []
-    tests_red = _tests_red(node)
+    tests_red = _tests_red(node, ledger, name)
     if tests_red:
         caps_active.append(("tests red", caps["tests_red"]))
     blk = sev.get("BLOCKER", 0) + sev.get("CRITICAL", 0)
@@ -24933,8 +25006,9 @@ def _qf_seal(ledger, ledger_path, sealed):
     comp = _qf_completion(ledger, ledger_path)
     extra = list(comp["reasons"])
     for n, node in (ledger.get("repos") or {}).items():
-        if _tests_red(node):
-            extra.append("completion gate: the tests are red in the snapshot of %s" % n)
+        why = _tests_red_why(node, ledger, n, ledger_path)
+        if why:
+            extra.append("completion gate: " + _tests_red_reason(n, why))
     unread = None
     if sealed.get("ok") is True and not extra:
         cap, unread = _readiness_cap(ledger_path, _qf_cap_timeout(ledger))
