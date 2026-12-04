@@ -65,13 +65,17 @@ from _harness import sidecar
 tempfile.mkdtemp(prefix="uscha-a-")
 subprocess.run([sys.executable, "-c", %r], check=True)
 if sys.argv[2] != "nobash":
-    # the bash shutil.which resolved, by full path: a bare "bash" on Windows is System32's WSL bash (CreateProcess
-    # searches System32 before PATH). Where ITS mktemp lands, as a native path (cygpath on Git Bash)
-    get = "d=$(mktemp -d); if command -v cygpath >/dev/null 2>&1; then cygpath -w $d; else echo $d; fi"
-    out = subprocess.run([sys.argv[2], "-c", get], check=True, stdout=subprocess.PIPE).stdout.decode("utf-8", "replace").strip()
-    under = os.path.realpath(os.environ["TMPDIR"])
-    if not os.path.realpath(out).startswith(under + os.sep):
-        sys.exit("bash mktemp landed outside the probe temp: %%r not under %%r" %% (out, under))
+    # the bash resolved by the caller, by full path: a bare "bash" on Windows is System32's WSL bash (CreateProcess
+    # searches System32 before PATH). Where ITS mktemp lands, as a native path (cygpath on Git Bash); the dir is removed
+    # again so the probe's own leak check still means something
+    bash_exe = sys.argv[2]
+    get = ("d=$(mktemp -d); if command -v cygpath >/dev/null 2>&1; then p=$(cygpath -w \\x22$d\\x22); else p=$d; fi; "
+           "rmdir \\x22$d\\x22; echo \\x22$p\\x22")
+    out = subprocess.run([bash_exe, "-c", get], check=True, stdout=subprocess.PIPE).stdout.decode("utf-8", "replace").strip()
+    under = os.path.normcase(os.path.realpath(os.environ["TMPDIR"]))
+    parent = os.path.normcase(os.path.realpath(os.path.dirname(out)))
+    if parent != under:
+        sys.exit("bash mktemp (%%s) printed %%r, not under %%r: landed outside the probe temp" %% (bash_exe, out, under))
 """ % CHILD
 PROBE_C = """import os, sys, tempfile, time
 kit = sys.argv[1]
@@ -105,7 +109,7 @@ def run_probe(own, name, program, args, expect_nonempty=False, sigterm=False, en
         p.wait(timeout=30)
         return d, ""
     r = subprocess.run(cmd, input=program.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=root)
-    return d, "" if r.returncode == 0 else "exited %s: %s" % (r.returncode, r.stdout.decode("utf-8", "replace").strip()[-120:])
+    return d, "" if r.returncode == 0 else "exited %s: %s" % (r.returncode, r.stdout.decode("utf-8", "replace").strip()[-400:])
 
 
 PROBE_SCRIPT = """import os, sys
@@ -115,12 +119,32 @@ print(os.environ.get("USCHA_BLOCK_TMP") or "none")
 """
 
 
+def resolve_bash():
+    """The bash the engine would use: never System32's (WSL) or WindowsApps' stub; "nobash" when there is none."""
+    def ok(c):
+        return bool(c) and os.path.isfile(c) and not ({"system32", "windowsapps"} & set(os.path.realpath(c).lower().replace("\\", "/").split("/")))
+    found = shutil.which("bash")
+    cands = [found]
+    if os.name == "nt":
+        cands = []
+        for var in ("ProgramFiles", "ProgramFiles(x86)"):
+            if os.environ.get(var):
+                cands.append(os.path.join(os.environ[var], "Git", "bin", "bash.exe"))
+        if os.environ.get("LOCALAPPDATA"):
+            cands.append(os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Git", "bin", "bash.exe"))
+        gitexe = shutil.which("git")
+        if gitexe:
+            cands.append(os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(gitexe))), "bin", "bash.exe"))
+        cands.append(found)
+    return next((c for c in cands if ok(c)), "nobash")
+
+
 def probes(prelude):
     """(problems, how many probes ran): the OK line counts what ran, not what the platform might have run."""
     p, ran = [], 0
     own = tempfile.mkdtemp(prefix="uscha-tm-alone-")
     try:
-        have_bash = shutil.which("bash") or "nobash"
+        have_bash = resolve_bash()
         b_prog = ("import os, subprocess, sys, tempfile\n" + prelude + "tempfile.mkdtemp(prefix='uscha-b-')\n"
                   "subprocess.run([sys.executable, '-c', %r], check=True)\n" % CHILD)
         install = os.path.join(kit, "install-uscha.py")
@@ -135,6 +159,18 @@ def probes(prelude):
                 p.append("probe %s: %s" % (name, err))
             if left:
                 p.append("probe %s left %d entries in the system temp: %s" % (name, len(left), ", ".join(left[:3])))
+        # tooth (AC-TM-04): a bash whose mktemp prints a path OUTSIDE the probe's temp must turn probe a red
+        if have_bash != "nobash":
+            outside = os.path.join(root, "outside")
+            fake = os.path.join(own, "fakebash.bat" if os.name == "nt" else "fakebash.sh")
+            body = ("@echo off\r\necho %s\r\n" % outside) if os.name == "nt" else ("#!/bin/sh\necho %s\n" % outside)
+            with open(fake, "w", newline="") as fh:
+                fh.write(body)
+            os.chmod(fake, 0o755)
+            d, err = run_probe(own, "tooth", PROBE_A, [kit, fake])
+            ran += 1
+            if "outside the probe temp" not in err:
+                p.append("teeth: a bash whose mktemp lands outside the probe temp does not turn probe a red (%s)" % err[-100:])
         # control: the same environment DOES receive a bare mkdtemp, so an empty directory above is a measurement
         d, err = run_probe(own, "control", "import tempfile; tempfile.mkdtemp()\n", [])
         ran += 1
