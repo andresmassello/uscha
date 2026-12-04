@@ -77,6 +77,29 @@ def case61():
     # the fail-open shape itself: a NEGATED class rule must show the file git shows
     if "a1.py" not in got or "3c.py" in got:
         p.append("`![[:alpha:]]*.py` over `*.py`: a1.py listed=%s, 3c.py listed=%s (git: True, False)" % ("a1.py" in got, "3c.py" in got))
+    # round 1 (JDA11-01/02/03, CR19-01/03): a bracket never matches `/`; inside it `\x` is the literal x; `[b-a]` is just `b`; an unterminated `[` never
+    # matches. One rule per directory (each directory has its own committed .gitignore), so the shapes do not interact; git is the oracle
+    shapes = [("a[[:punct:]]b", ["a/b", "a.b", "axb"]), ("x/a[[:punct:]]b", ["x/a/b", "x/a.b", "x/axb"]),
+              ("src/a[!x]b", ["src/a/b", "src/ayb", "src/axb"]), ("src/a[^x]b", ["src/a/b", "src/ayb", "src/axb"]),
+              ("src/a[--0]b", ["src/a/b", "src/a.b", "src/a0b", "src/a-b"]), ("a/b[0-9]/c", ["a/b5/c", "a/b/c", "a/bx/c"]),
+              ("a/[!a-c]x/d", ["a/zx/d", "a/ax/d", "a/b/x/d"]), ("a[\\]]b", ["a]b", "ab", "axb"]), ("a[\\-x]b", ["a-b", "axb", "ayb"]),
+              ("a[x\\]]b", ["a]b", "axb", "ayb"]), ("a[b-a]b", ["aab", "abb", "acb"]), ("a[c-a]b", ["acb", "aab", "abb"]),
+              ("a[abc", ["a[abc", "aa", "ab"]), ("a[]b", ["a[]b", "a]b", "ab"]), ("a[]", ["a[]", "a]"]), ("a[[:foo:]]b", ["a1b", "afb"]),
+              ("a[a-]b", ["aab", "a-b", "acb"]), ("a[!]x]b", ["a]b", "axb", "ayb"]), ("a[[:alpha:]-9]b", ["a5b", "a-b", "aab"])]
+    tree = dict(("r%02d/.gitignore" % k, rule + NL) for k, (rule, _) in enumerate(shapes))
+    tree["keep.py"] = "v = 0" + NL
+    s = tmp("c61s")
+    for rel, body in tree.items():
+        write(os.path.join(s, *rel.split("/")), body)
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+        sh(s, "git", "-c", "user.email=t@t", "-c", "user.name=t", *argv)
+    for k, (rule, files) in enumerate(shapes):
+        for f in files:
+            write(os.path.join(s, "r%02d" % k, *f.split("/")), "x" + NL)
+    want = set(x for x in sh(s, "git", "-c", "core.ignorecase=false", "ls-files", "-o", "--exclude-standard", "-z").stdout.split(chr(0)) if x)
+    got = set(mod._git_untracked_all(s) or ())
+    if got != want:
+        p.append("shapes: engine hides %r that git lists (fail open); engine lists %r that git ignores" % (sorted(want - got)[:6], sorted(got - want)[:6]))
     return not p and not BAD, "; ".join(p) + (" bad=%r" % BAD[:2] if BAD else "")
 
 

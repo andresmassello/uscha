@@ -23397,40 +23397,54 @@ _IG_POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "
              "blank": " \\t", "punct": "!-/:-@\\[-`{-~", "print": " -~", "graph": "!-~", "cntrl": "\\x00-\\x1f\\x7f", "xdigit": "0-9A-Fa-f"}
 
 
-def _ig_class_end(pat, j):
-    """Index of the `]` that closes the bracket expression whose body starts at `j`, or -1: a leading `]` is a member and a
-    `[:name:]` inside is one POSIX class (its own `]` does not close the expression)."""
-    n = len(pat)
-    if j < n and pat[j] == "]":
-        j += 1
-    while j < n and pat[j] != "]":
-        if pat[j] == "[" and pat[j + 1:j + 2] == ":":
-            k = pat.find(":]", j + 2)
-            if k != -1:
-                j = k + 2
-                continue
-        j += 1
-    return j if j < n else -1
-
-
-def _ig_class_body(body):
-    """The body of a regex character class for a gitignore bracket body (the `!`/`^` already removed): POSIX classes expanded, and the
-    characters Python 3.13 reads as set operations (`[`, `&`, `~`, `|`) or as a closer (`]`) escaped, so no FutureWarning is raised.
-    An unknown class name makes the whole class match nothing (None)."""
-    out, i, n = [], 0, len(body)
-    while i < n:
-        c = body[i]
-        if c == "[" and body[i + 1:i + 2] == ":" and body.find(":]", i + 2) != -1:
-            k = body.find(":]", i + 2)
-            cls = _IG_POSIX.get(body[i + 2:k])
-            if cls is None:
-                return None
-            out.append(cls)
-            i = k + 2
-            continue
-        out.append("\\" + c if c in "[]&~|\\" else c)
-        i += 1
-    return "".join(out)
+def _ig_bracket(pat, i):
+    """`pat[i]` is a `[`: returns (regex, index after the expression), reading it as git's wildmatch does. A leading `!`/`^` negates; a
+    leading `]` is a member; a backslash makes the next character literal (also as the end of a range); `a-z` is a range, and a range whose low end is above the high
+    end is just its low end; `[:name:]` is a POSIX class (an unknown name, or no closing `]`, makes the rule match nothing, as wildmatch
+    aborts); a `-` first, last or right after a class is a literal. The class never matches `/` (wildmatch's WM_PATHNAME)."""
+    n, j, neg, items, prev, first = len(pat), i + 1, False, [], None, True
+    dead = ("(?!)", n)
+    if j < n and pat[j] in "!^":
+        neg, j = True, j + 1
+    while True:
+        if j >= n:
+            return dead
+        c = pat[j]
+        if c == "]" and not first:
+            break
+        first = False
+        if c == "\\":
+            if j + 1 >= n:
+                return dead
+            prev = pat[j + 1]
+            items.append(re.escape(prev))
+            j += 2
+        elif c == "-" and prev is not None and j + 1 < n and pat[j + 1] != "]":
+            hi, j = pat[j + 1], j + 2
+            if hi == "\\":
+                if j >= n:
+                    return dead
+                hi, j = pat[j], j + 1
+            if prev <= hi:
+                items.append(re.escape(prev) + "-" + re.escape(hi))
+            prev = None
+        elif c == "[" and pat[j + 1:j + 2] == ":":
+            k = pat.find("]", j + 2)
+            if k < 0:
+                return dead
+            if k - j - 2 > 0 and pat[k - 1] == ":":
+                cls = _IG_POSIX.get(pat[j + 2:k - 1])
+                if cls is None:
+                    return dead
+                items.append(cls)
+                prev, j = None, k + 1
+            else:
+                items.append(re.escape(c))
+                prev, j = c, j + 1
+        else:
+            items.append(re.escape(c))
+            prev, j = c, j + 1
+    return "(?!/)[" + ("^" if neg else "") + "".join(items) + "]", j + 1
 
 
 def _ig_translate(pat):
@@ -23461,20 +23475,8 @@ def _ig_translate(pat):
             out.append("[^/]")
             i += 1
         elif c == "[":
-            j = i + 1
-            if j < n and pat[j] in "!^":
-                j += 1
-            j = _ig_class_end(pat, j)
-            if j < 0:
-                out.append(re.escape(c))
-                i += 1
-            else:
-                body = pat[i + 1:j]
-                neg = body[:1] in ("!", "^")
-                body = body[1:] if neg else body
-                cls = _ig_class_body(body)
-                out.append("(?!)" if cls is None else "[" + ("^" if neg else "") + cls + "]")
-                i = j + 1
+            frag, i = _ig_bracket(pat, i)
+            out.append(frag)
         else:
             out.append(re.escape(c))
             i += 1

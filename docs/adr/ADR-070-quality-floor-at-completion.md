@@ -568,6 +568,13 @@ AC-QF-59 (the 2.25.3 scenario seals), AC-QF-60 (what it does not supersede, and 
   (JD5R-06) at every compile. The characters Python reads as set operations (`[`, `&`, `~`, `|`) are escaped in a class, a class name wildmatch does
   not know matches nothing (as there). Measured against `git ls-files -o --exclude-standard` over 12 rule shapes and 31 paths (AC-QF-61), with
   `core.ignorecase=false` on the oracle.
+- **Round 1 (2026-12-04, JDA11-01/02/03, CR19-01/03; one rewrite of the bracket reader, `_ig_bracket`).** The first fix still let a translated class
+  match `/`: wildmatch never lets a bracket match it, so `x/a[[:punct:]]b`, `src/a[!x]b`, `src/a[^x]b` and `src/a[--0]b` made the engine treat `x/a/b`
+  as ignored while git lists it (fails open). Every class now carries `(?!/)`. A backslash inside a bracket makes the next character literal (also as the
+  end of a range), a range whose low end is above its high end is just its low end (`[b-a]` is `b`: the rule is NOT dropped, because a dropped
+  negation fails open), and a `[` without its closing `]` (`a[abc`, `a[]b`) matches nothing, as wildmatch aborts. Each shape was probed against git
+  first and is pinned in AC-QF-61 as a differential. What this does NOT claim: git's own reading of every shape (the pin is nineteen shapes and the
+  older fourteen, not a proof), locales other than C for a POSIX class, and `core.ignorecase=true` (below).
 - **A residual the fix found, not fixed.** The matcher is case-exact; against git with `core.ignorecase=true` (the default on Windows) a NEGATED
   bracket class (`[!a]x`, `[^[:lower:]]q.ini`) hides a name git shows (`Ax`). The claim "case-exact can only show more" held for every shape but
   this one.
