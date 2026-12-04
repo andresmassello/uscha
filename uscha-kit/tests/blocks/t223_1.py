@@ -167,7 +167,8 @@ LAYOUTS = {
     "mypy": (".mypy_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL,
         "3.13/cache.0.db": "x", "3.13/cache.1.db-journal": "x", "3.13/cache.2.db-wal": "x", "3.13/cache.2.db-shm": "x",
-        "3.13/@plugins_snapshot.json": "{}", "missing_stubs": "", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}"}),
+        "3.13/@plugins_snapshot.json": "{}", "missing_stubs": "", "3.13/pkg/sub/mod.meta.json": "{}", "3.13/pkg/sub/mod.data.json": "{}",
+        ".worker_options.1a2b3c4d.data": "x"}),
     "pytest": (".pytest_cache", {
         ".gitignore": CACHE_GI, "CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55" + NL, "README.md": "# pytest cache" + NL,
         "v/cache/lastfailed": "{}", "v/cache/nodeids": "[]", "v/cache/stepwise": "[]"}),
@@ -194,6 +195,15 @@ EXTRAS = (
     ("mypy", "3.13/missing_stubs", "", "missing_stubs inside a version directory (mypy writes it at the cache top)"),
     ("mypy", "3.13/pkg/missing_stubs", "", "missing_stubs below the version directory"), ("mypy", "3.13/x.ff", "x", "a .ff file"),
     ("ruff", "0.15.20/" + "ABCDEF0123456789AB", "x", "an upper-case hex name"),
+    # JDA5-03: the worker options file is accepted at the mypy cache top only, with exactly the name mypy builds (os.urandom(4).hex())
+    ("mypy", ".worker_options.1A2B3C4E.data", "x", "a worker options file with an upper-case id"),
+    ("mypy", ".worker_options.1a2b3c4.data", "x", "a worker options file with a 7-digit id"),
+    ("mypy", ".worker_options.1a2b3c4d5.data", "x", "a worker options file with a 9-digit id"),
+    ("mypy", ".worker_options.1a2b3c4d.data.bak", "x", "a worker options file with a suffix"),
+    ("mypy", "3.13/.worker_options.1a2b3c4d.data", "x", "a worker options file inside a version directory"),
+    ("pytest", ".worker_options.1a2b3c4d.data", "x", "a worker options file in a pytest cache"),
+    ("ruff", ".worker_options.1a2b3c4d.data", "x", "a worker options file in a ruff cache"),
+    ("mypy", "1.2/x.py", "x = 1" + NL, "a .py under a two-part version directory (JDB3-04)"),
 )
 # the three names the cache exception lost: a venv, a test-runner dir, a hypothesis database. Nothing there is pruned.
 DROPPED = ((".tox", "pyvenv.cfg"), (".nox", "x.json"), (".hypothesis", "examples/ab"))
@@ -344,6 +354,82 @@ def case26():
     for rel in (".mypy_cache/3.13/.mypy_cache/.gitignore", ".mypy_cache/3.13/.mypy_cache/3.13/cache.0.db", ".mypy_cache/3.13/cache.0.db"):
         if rel not in got:
             p.append("%s is not listed although its enclosing cache was refused" % rel)
+    # (d2) JDA5-02: the cost claim "lists no subtree twice" is measured, not only the listing: with a spy on os.scandir, every directory
+    # of the nested cache is listed ONCE (by the main walk). Were the nested cache asked again, the prune walk would list it a second time.
+    real_scandir, seen_dirs = os.scandir, {}
+
+    def spy(path="."):
+        key = os.path.normcase(os.path.realpath(path))
+        seen_dirs[key] = seen_dirs.get(key, 0) + 1
+        return real_scandir(path)
+    os.scandir = spy
+    try:
+        mod._git_untracked_all(e)
+    finally:
+        os.scandir = real_scandir
+    nested = os.path.normcase(os.path.realpath(os.path.join(e, ".mypy_cache", "3.13", ".mypy_cache")))
+    mine = dict((k, v) for k, v in seen_dirs.items() if k == nested or k.startswith(nested + os.sep))
+    if len(mine) != 2 or any(v != 1 for v in mine.values()):
+        p.append("the nested cache inside a refused one is listed %r time(s) over %d directories, not once each" % (sorted(mine.values()), len(mine)))
+    # (d3) IM13-02: the OVERRUN path. A pruned cache C1 spends part of the pool; A overruns what is left (so it is counted, and the pool
+    # STAYS spent); the small legitimate ruff cache S after it would fit what was left before A started, and is counted all the same.
+    # The control swaps A for a cache refused plainly (an entry the tool does not write): the refund leaves the pool whole and S is pruned.
+    def over(prefix, plain):
+        x = lean(prefix)
+        lay(x, "mypy", prefix="a")
+        lay(x, "mypy", prefix="b")
+        lay(x, "ruff", prefix="c")
+        for pre in ("a", "b"):
+            for i in range(20):
+                write(os.path.join(x, pre, ".mypy_cache", "3.13", "extra%d.json" % i), "{}")
+        if plain:
+            write(os.path.join(x, "b", ".mypy_cache", "evil.py"), "x = 1" + NL)
+        return x
+    probe_o = over("c26o0", False)
+    n_cache = sum(len(dn) + len(fn) for _r, dn, fn in os.walk(os.path.join(probe_o, "a", ".mypy_cache")))
+    n_ruff = sum(len(dn) + len(fn) for _r, dn, fn in os.walk(os.path.join(probe_o, "c", ".ruff_cache")))
+    mod._UNTRACKED_CAP = n_cache + n_ruff + 8            # main walk: A counted (n_cache) + S counted + the parents; pool: C1 + (part of) A
+    try:
+        got = mod._git_untracked_all(over("c26o1", False))
+        ctl = mod._git_untracked_all(over("c26o2", True))
+    finally:
+        mod._UNTRACKED_CAP = saved
+    if got is None:
+        p.append("the overrun case made the listing fail: the fixture's budgets are off (cache %d, ruff %d)" % (n_cache, n_ruff))
+    elif [x for x in got if x.startswith("a/")] or not [x for x in got if x.startswith("b/")] or not [x for x in got if x.startswith("c/")]:
+        p.append("after a pool overrun the pool is not left spent: a pruned, b counted and c counted expected, got %r" % sorted(got)[:4])
+    if ctl is None or [x for x in ctl if x.startswith(("a/", "c/"))] or not [x for x in ctl if x.startswith("b/")]:
+        p.append("control: after a plain refusal the pool is not given back (a and c pruned, b counted expected): %r" % (sorted(ctl or [])[:4]))
+    # (d5) IM10-05: an unreadable cache -- the prune walk's scandir raises -- is refused (counted), never pruned
+    e = lean("c26u")
+    lay(e, "mypy")
+    cache_path = os.path.normcase(os.path.realpath(os.path.join(e, ".mypy_cache")))
+    fired = []
+
+    def flaky(path="."):
+        if not fired and os.path.normcase(os.path.realpath(path)) == cache_path:
+            fired.append(path)
+            raise PermissionError(13, "denied", path)
+        return real_scandir(path)
+    os.scandir = flaky
+    try:
+        got = mod._git_untracked_all(e)
+    finally:
+        os.scandir = real_scandir
+    if not fired or got is None or ".mypy_cache/3.13/cache.0.db" not in got:
+        p.append("a cache whose prune walk cannot read it is pruned (fired %s)" % bool(fired))
+    # (d4) JDB3-04: a case variant of a layout name is not the layout's name (fails closed); the canonical file is removed first, so the
+    # check holds on a case-insensitive filesystem too (where a variant written over the canonical name would simply be it)
+    for tool, canon, variant in (("mypy", "CACHEDIR.TAG", "CACHEDIR.tag"), ("mypy", ".gitignore", ".GITIGNORE"),
+                                 ("pytest", "v/cache/lastfailed", "v/cache/Lastfailed"), ("pytest", "README.md", "readme.md"),
+                                 ("mypy", "missing_stubs", "Missing_Stubs")):
+        e = lean("c26v")
+        lay(e, tool)
+        os.remove(os.path.join(e, LAYOUTS[tool][0], *canon.split("/")))
+        write(os.path.join(e, LAYOUTS[tool][0], *variant.split("/")), CACHE_GI if canon == ".gitignore" else "x")
+        stray = [x for x in (mod._git_untracked_all(e) or ()) if x.startswith(LAYOUTS[tool][0] + "/")]
+        if not stray:
+            p.append("a case variant %s of %s keeps the cache pruned (on-disk names are compared as they are)" % (variant, canon))
     # a refused cache gives back what its walk took: a legitimate cache LATER in the same listing is still pruned although the pool
     # holds exactly that cache's entries (a refused cache that kept its charge would starve it)
     e = lean("c26r")

@@ -23520,7 +23520,8 @@ def _git_listing(work):
 # things that look like code: a source classifier was far narrower than `_mg_is_code` (an extensionless shebang script, a `.pth`, a
 # `.html`, a `Dockerfile`... all hid), so the question is inverted. `.hypothesis`, `.tox` and `.nox` are NOT here (a `.tox` is a whole
 # virtualenv and can never prune safely).
-# Residual, named: a file whose NAME fits the layout -- a `.json` or `.db*` file, `missing_stubs` (the cache top) or `CACHEDIR.TAG` under
+# mypy's `.worker_options.<8 hex>.data` (a plain file at the cache TOP, written when it runs with workers) is in the layout since 2.26.0.
+# Residual, named: a file whose NAME fits the layout -- a `.json` or `.db*` file, `missing_stubs` or `.worker_options.<8 hex>.data` (the cache top) or `CACHEDIR.TAG` under
 # `.mypy_cache`; `CACHEDIR.TAG`, `README.md`, `lastfailed`, `nodeids` or `stepwise` under `.pytest_cache`; `CACHEDIR.TAG` or a hex name under
 # `.ruff_cache/<version>/` -- is not read, so content an interpreter is told to run explicitly through such a file is not seen.
 # Cost: ONE lazy `scandir` walk of the cache's own entries -- names and entry types only, no open of a cache file, no hash -- charged to a
@@ -23533,6 +23534,9 @@ _TOOL_CACHE_NAMES = frozenset((".mypy_cache", ".pytest_cache", ".ruff_cache"))
 _CACHE_TAG_NAMES = frozenset((".gitignore", "CACHEDIR.TAG"))
 _VERSION_DIR_RX = re.compile(r"\A[0-9]+(?:\.[0-9]+)+\Z")
 _HEX_NAME_RX = re.compile(r"\A[0-9a-f]+\Z")
+# mypy writes `<cache_dir>/.worker_options.<build_id>.data` at the cache TOP when it runs with workers; build_id is `os.urandom(4).hex()`:
+# eight lower-case hex digits (mypy 2.1.0, `build.py`, `options_data = os_path_join(options.cache_dir, f".worker_options.{build_id}.data")`)
+_MYPY_WORKER_OPTIONS_RX = re.compile(r"\A\.worker_options\.[0-9a-f]{8}\.data\Z")
 _MYPY_FILE_SUFFIXES = (".json", ".db", ".db-journal", ".db-wal", ".db-shm")
 _REPARSE_POINT = 0x400        # FILE_ATTRIBUTE_REPARSE_POINT: a Windows junction or mount point (`is_symlink()` is False for it before 3.12)
 _PYTEST_CACHE_FILES = frozenset(("lastfailed", "nodeids", "stepwise"))
@@ -23544,7 +23548,8 @@ def _cache_entry_ok(tool, rel, name, is_dir):
     if tool == ".mypy_cache":
         if not rel:
             # `missing_stubs` is mypy's own file at the cache TOP (`missing_stubs_file(options.cache_dir)`), never inside a version directory
-            return (not is_dir and (name in _CACHE_TAG_NAMES or name == "missing_stubs")) or \
+            return (not is_dir and (name in _CACHE_TAG_NAMES or name == "missing_stubs"
+                                    or _MYPY_WORKER_OPTIONS_RX.match(name) is not None)) or \
                    (is_dir and _VERSION_DIR_RX.match(name) is not None)
         return is_dir or name.endswith(_MYPY_FILE_SUFFIXES)
     if tool == ".pytest_cache":
@@ -23561,7 +23566,9 @@ def _cache_entry_ok(tool, rel, name, is_dir):
 def _self_ignoring_cache(work, d, budget):
     """Is the work-tree-relative directory `d` a tool cache that ignores itself and holds only what the tool writes (see above)?
     `budget` is the listing's ONE pool for prune walks (a one-element list of remaining entries, shared by every walk of the listing and
-    separate from the main walk's budget); each entry looked at is charged to it, and an empty pool refuses the cache."""
+    separate from the main walk's budget); each entry looked at is charged to it. A plain refusal (an entry the tool does not write)
+    gives its charge back, so it never starves a later legitimate cache; only a pool that RAN OUT refuses the cache and stays spent
+    (the next cache is refused too)."""
     tool = d.rsplit("/", 1)[-1]
     if tool not in _TOOL_CACHE_NAMES:
         return False
@@ -23605,11 +23612,10 @@ def _cache_walk(tool, full, budget):
                     budget[0] -= 1
                     if budget[0] < 0:
                         return None
-                    if e.is_symlink():
-                        return False
                     isdir = e.is_dir(follow_symlinks=False)
                     if not isdir and not e.is_file(follow_symlinks=False):
-                        return False                                         # a FIFO, a socket, a device
+                        return False                                         # a symlink, a FIFO, a socket, a device: neither (IM11-01)
+                    # on Windows `stat(follow_symlinks=False)` is served from the enumeration data (no extra syscall per entry, IM11-08)
                     if os.name == "nt" and getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & _REPARSE_POINT:
                         return False                                         # a junction: a directory that is not this one
                     if not _cache_entry_ok(tool, rel, e.name, isdir):
