@@ -5411,6 +5411,15 @@ case "$T227" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T227";;
 esac
 
+# T228 (2.27.0): exec-view, the executive acceptance view (ADR-072). AC-EX-01..07. Own sidecar (.exec-view-cases.json); real throw-away
+# git repos with their own ACCEPTANCE.md, report, config and ledger; a plain block like T227, before T217.
+echo "== T228 (2.27.0): exec-view derives the executive acceptance view from the acceptance file, the report and the ledger =="
+T228=$("$PY" - "$KIT" < "$KIT/tests/blocks/t228_1.py")
+case "$T228" in
+  OK*) PASS=$((PASS+1)); echo "  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented (AC-EX-01..07): $T228";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T228";;
+esac
+
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the
 # root still exists (the EXIT trap removes it after RESULT).
 echo "== T217 (2.25.0): the suite left nothing in the system temp outside its run root =="

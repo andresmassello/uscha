@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 76,
+    "count": 77,
     "list": [
       "bench",
       "bench-curate",
@@ -53,6 +53,7 @@
       "drift",
       "drift-record",
       "escalate",
+      "exec-view",
       "execution-policy",
       "facts",
       "fastpath-eval",
@@ -108,5 +109,5 @@
       "waste-check"
     ]
   },
-  "version": "2.26.1"
+  "version": "2.27.0"
 }

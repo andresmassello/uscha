@@ -2779,6 +2779,8 @@ def _validate_init_config(cfg):
         _validate_security(cfg["security"])
     if "method_guard" in cfg:
         _validate_method_guard(cfg["method_guard"])
+    if "exec_view" in cfg:
+        _validate_exec_view(cfg["exec_view"])
 
     integration = cfg.get("integration", {})
     if not isinstance(integration, dict):
@@ -22772,6 +22774,21 @@ def build_parser():
     add_ledger(pcy)
     pcy.set_defaults(func=cmd_cycle)
 
+    pev = sub.add_parser("exec-view",
+                         help="ADR-072: derive an executive acceptance view (four JSON datasets under --out) from "
+                              "the acceptance file, the JUnit report(s) and the ledger -- it writes only under --out; a value it "
+                              "cannot read is null, a missing report is UNMEASURED")
+    add_ledger(pev)
+    pev.add_argument("--out", required=True, metavar="DIR", help="directory the four exec-*.json files go to")
+    pev.add_argument("--acceptance", default=None, metavar="FILE",
+                     help="default defaults.acceptance_file, else ACCEPTANCE.md (relative to the ledger)")
+    pev.add_argument("--junit", action="append", default=None, metavar="FILE",
+                     help="a JUnit report, repeatable; default reports/junit/*.xml beside the ledger")
+    pev.add_argument("--repo", default=None, metavar="NAME",
+                     help="which repo's measured block and test runs to read (default: the only one)")
+    pev.add_argument("--json", action="store_true")
+    pev.set_defaults(func=cmd_exec_view)
+
     return p
 
 
@@ -23156,6 +23173,56 @@ def _validate_method_guard(block):
         v = block["ignore"]
         if not isinstance(v, list) or any(not _has_text(x) for x in v):
             raise SystemExit("[qa_ledger] invalid config: method_guard.ignore must be a list of non-empty globs")
+
+
+# ADR-072 (unreleased): `exec-view` derives an executive acceptance view. The one hand-written part is the
+# grouping of ACCEPTANCE sections into capabilities, and it is the PROJECT's: `exec_view.capabilities`, a list of
+# {id, title, promise?, match}. The engine knows no section name; with no block everything is one group.
+EV_KEYS = ("capabilities",)
+EV_CAP_KEYS = ("id", "title", "promise", "match")
+EV_RESERVED = ("all", "other", "unlisted")
+EV_ID_RX = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}\Z")
+
+
+def _validate_exec_view(block):
+    if not isinstance(block, dict):
+        raise SystemExit("[qa_ledger] invalid config: exec_view must be an object "
+                         "({\"capabilities\": [{\"id\": \"money\", \"title\": \"...\", \"match\": [\"billing\"]}]})")
+    for key in block:
+        if key not in EV_KEYS:
+            raise SystemExit("[qa_ledger] invalid config: exec_view has an unknown key %s (allowed: capabilities)"
+                             % ascii(key))
+    if "capabilities" not in block:
+        return
+    caps = block["capabilities"]
+    if not isinstance(caps, list):
+        raise SystemExit("[qa_ledger] invalid config: exec_view.capabilities must be a list")
+    seen = set()
+    for i, cap in enumerate(caps):
+        at = "exec_view.capabilities[%d]" % i
+        if not isinstance(cap, dict):
+            raise SystemExit("[qa_ledger] invalid config: %s must be an object" % at)
+        for key in cap:
+            if key not in EV_CAP_KEYS:
+                raise SystemExit("[qa_ledger] invalid config: %s has an unknown key %s (allowed: %s)"
+                                 % (at, ascii(key), ", ".join(EV_CAP_KEYS)))
+        cid = cap.get("id")
+        if not isinstance(cid, str) or not EV_ID_RX.match(cid):
+            raise SystemExit("[qa_ledger] invalid config: %s.id must match [a-z0-9][a-z0-9_-]{0,39} (got %s)"
+                             % (at, ascii(cid)))
+        if cid in EV_RESERVED:
+            raise SystemExit("[qa_ledger] invalid config: %s.id %s is reserved (%s)"
+                             % (at, ascii(cid), ", ".join(EV_RESERVED)))
+        if cid in seen:
+            raise SystemExit("[qa_ledger] invalid config: %s.id %s is a duplicate" % (at, ascii(cid)))
+        seen.add(cid)
+        if not _has_text(cap.get("title")):
+            raise SystemExit("[qa_ledger] invalid config: %s.title must be non-empty text" % at)
+        if "promise" in cap and not isinstance(cap["promise"], str):
+            raise SystemExit("[qa_ledger] invalid config: %s.promise must be text" % at)
+        words = cap.get("match")
+        if not isinstance(words, list) or not words or any(not _has_text(w) for w in words):
+            raise SystemExit("[qa_ledger] invalid config: %s.match must be a non-empty list of non-empty keywords" % at)
 
 
 def _mg_cfg(ledger, ledger_path):
@@ -25675,6 +25742,228 @@ def cmd_profile(args):
                                                       "  feature %s" % o["feature"] if o["feature"] else ""))
     if bad or anomalies or unmatched:
         print("unreadable lines: %d  clock anomalies: %d  unmatched cycle end: %d" % (bad, anomalies, unmatched))
+
+
+# ADR-072 (unreleased): the executive acceptance view. A pure derivation: ACCEPTANCE.md x JUnit report(s) x the
+# ledger's `measured`, `test_runs` and `release_bumps`, written as four small JSON datasets under --out. It reads
+# the ledger as a file (no lock, no migration, no save), never runs a test, and a number it cannot read is null.
+_EV_PHASES = {"plan": "Planning", "build": "Building", "qa": "Quality assurance (review loop)",
+              "pr-ready": "Ready for merge review", "done": "Done (sealed)"}
+_EV_STATUSES = ("green", "red", "unmeasured", "not-reported", "unlisted")
+
+
+def _ev_criteria(path):
+    """[(canonical id, section header, text, checked)] in file order (first occurrence of an id), and the number of
+    checkbox lines that carry no id. The section is the nearest `##` header above, whole."""
+    rows, seen, without_id, section = [], set(), 0, ""
+    with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+        for line in fh:
+            stripped = line.strip()
+            if stripped.startswith("##"):
+                section = stripped.lstrip("#").strip()
+                continue
+            if stripped[:5].lower() in ("- [x]", "* [x]"):
+                checked = True
+            elif stripped[:5] in ("- [ ]", "* [ ]"):
+                checked = False
+            else:
+                continue
+            body = stripped[5:].strip()
+            cid, end = _ac_id_of(body)
+            if cid is None:
+                without_id += 1
+                continue
+            if cid in seen:
+                continue
+            seen.add(cid)
+            text = re.sub(r"[`*]", "", body[end:]).strip()
+            if len(text) > 160:
+                text = text[:157].rsplit(" ", 1)[0] + "..."
+            rows.append((cid, section, text, checked))
+    return rows, without_id
+
+
+def _ev_junit(files):
+    """({id: 'green'|'red'|'unmeasured'}, [timestamps]) over every testcase NAME that tags an id. A red testcase
+    vetoes (as in the readiness rollup); a skipped one counts for neither side."""
+    tally, stamps = {}, []
+    for f in files:
+        root = _parse_junit_xml(f)
+        if root.get("timestamp"):
+            stamps.append(root.get("timestamp"))
+        for el in root.iter():
+            if _local(el.tag) != "testcase":
+                continue
+            kinds = [_local(c.tag) for c in el]
+            kind = "red" if ("failure" in kinds or "error" in kinds) else "skip" if "skipped" in kinds else "green"
+            for cid in _ac_tag_ids(el.get("name", "")):
+                t = tally.setdefault(cid, {"red": 0, "green": 0, "skip": 0})
+                t[kind] += 1
+    out = {}
+    for cid, t in tally.items():
+        out[cid] = "red" if t["red"] else "green" if t["green"] else "unmeasured"
+    return out, stamps
+
+
+def _ev_num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _ev_minutes(run):
+    ms = _ev_num((run or {}).get("wall_ms"))
+    return None if ms is None else round(ms / 60000.0, 1)
+
+
+def cmd_exec_view(args):
+    led_path = os.path.abspath(args.ledger)
+    d = os.path.dirname(led_path)
+    live = _live_project_config(QA_LIVE_CONFIG, led_path)
+    doc = {}
+    if live is not None:
+        got, err = _live_doc_strict(live)
+        if err is None and isinstance(got, dict):
+            doc = got
+    caps_cfg = None
+    if "exec_view" in doc:
+        try:
+            _validate_exec_view(doc["exec_view"])
+        except SystemExit as exc:
+            raise SystemExit("%s (in %s)" % (exc, live))
+        caps_cfg = doc["exec_view"].get("capabilities") or None
+
+    acc_rel = args.acceptance or ((doc.get("defaults") or {}).get("acceptance_file")
+                                  if isinstance(doc.get("defaults"), dict) else None) or "ACCEPTANCE.md"
+    acc_path = acc_rel if os.path.isabs(acc_rel) else os.path.join(d, acc_rel)
+    if not os.path.isfile(acc_path):
+        print("[qa_ledger] exec-view: no acceptance file at %s (nothing to derive; --acceptance names another)"
+              % acc_path, file=sys.stderr)
+        sys.exit(2)
+
+    junit_files, junit_reason = [], None
+    if args.junit:
+        for j in args.junit:
+            jp = j if os.path.isabs(j) else os.path.join(d, j)
+            if not os.path.isfile(jp):
+                print("[qa_ledger] exec-view: --junit %s is not a file" % jp, file=sys.stderr)
+                sys.exit(2)
+            junit_files.append(jp)
+    else:
+        junit_files = sorted(glob.glob(os.path.join(glob.escape(d), "reports", "junit", "*.xml")))
+        if not junit_files:
+            junit_reason = "no JUnit file under reports/junit/ (--junit names one)"
+    status_of, stamps = _ev_junit(junit_files) if junit_files else ({}, [])
+
+    items, without_id = _ev_criteria(acc_path)
+
+    def group_of(section):
+        if not caps_cfg:
+            return "all"
+        low = section.lower()
+        for cap in caps_cfg:
+            if any(w.lower() in low for w in cap["match"]):
+                return cap["id"]
+        return "other"
+
+    rows, listed = [], set()
+    for cid, section, text, _checked in items:
+        listed.add(cid)
+        if junit_reason is not None:
+            st = "unmeasured"
+        else:
+            st = status_of.get(cid, "not-reported")
+        area = re.split(r" - | \u2014 |\(", section)[0].strip()
+        rows.append({"ac": cid, "capability": group_of(section), "area": area, "status": st, "criterion": text})
+    for cid in sorted(set(status_of) - listed):
+        rows.append({"ac": cid, "capability": "unlisted" if caps_cfg else "all",
+                     "area": "Measured, not listed in %s" % os.path.basename(acc_path), "status": "unlisted",
+                     "criterion": "Reported by a JUnit file; no line in %s names it." % os.path.basename(acc_path)})
+    counts = dict((k, 0) for k in _EV_STATUSES)
+    for r in rows:
+        counts[r["status"]] += 1
+
+    if caps_cfg:
+        cap_rows = [{"capability": c["id"], "title": c["title"], "promise": c.get("promise", ""), "order": i}
+                    for i, c in enumerate(caps_cfg)]
+        for gid, title in (("other", "Other criteria"), ("unlisted", "Measured, not listed in the acceptance file")):
+            if any(r["capability"] == gid for r in rows):
+                cap_rows.append({"capability": gid, "title": title, "promise": "", "order": len(cap_rows)})
+    else:
+        cap_rows = [{"capability": "all", "title": "All criteria", "promise": "", "order": 0}]
+
+    # the ledger, read as a file: a field it does not carry is null
+    led, led_reason = None, None
+    try:
+        with io.open(led_path, "r", encoding="utf-8-sig") as fh:
+            led = json.load(fh)
+        if not isinstance(led, dict):
+            led, led_reason = None, "the ledger is not a JSON object"
+    except OSError:
+        led_reason = "no ledger at %s" % led_path
+    except ValueError:
+        led_reason = "the ledger is not valid JSON"
+    led = led or {}
+    m = led.get("measured") if isinstance(led.get("measured"), dict) else {}
+    mrepos = m.get("repos") if isinstance(m.get("repos"), dict) else {}
+    repo = args.repo or (list(mrepos)[0] if len(mrepos) == 1 else None)
+    rm = mrepos.get(repo) if repo and isinstance(mrepos.get(repo), dict) else {}
+    runs_all = [r for r in (led.get("test_runs") or []) if isinstance(r, dict)]
+    runs = [r for r in runs_all if r.get("repo") == repo] if repo else runs_all
+    last = runs[-1] if (repo and runs) else {}
+    bumps = [b for b in (led.get("release_bumps") or []) if isinstance(b, dict)]
+    nxt = m.get("next") if isinstance(m.get("next"), dict) else {}
+    phase = rm.get("phase") if isinstance(rm.get("phase"), str) else None
+    status_row = {
+        "phase": phase, "phaseLabel": _EV_PHASES.get(phase, phase), "loops": _ev_num(rm.get("loops")),
+        "score": _ev_num(m.get("score")), "band": m.get("band") if isinstance(m.get("band"), str) else None,
+        "acceptanceDone": _ev_num(m.get("acceptance_done")), "acceptanceTotal": _ev_num(m.get("acceptance_total")),
+        "nextId": nxt.get("id"), "nextText": nxt.get("text"), "measuredAt": m.get("at"),
+        "lastRunId": last.get("id"), "lastRunStatus": last.get("status"), "lastRunAt": last.get("ended_at"),
+        "lastRunMinutes": _ev_minutes(last) if last else None,
+        "lastRelease": bumps[-1].get("version") if bumps else None,
+        "lastReleaseAt": bumps[-1].get("at") if bumps else None}
+    run_rows = [{"run": r.get("id"), "repo": r.get("repo"), "at": r.get("ended_at") or r.get("started_at"),
+                 "status": r.get("status"), "minutes": _ev_minutes(r)} for r in runs]
+
+    stamp = max(stamps) if stamps else None
+    acc_meta = [{"label": "Input", "value": "%s + %s" % (os.path.basename(acc_path),
+                 ", ".join(os.path.basename(f) for f in junit_files) or "no JUnit file")},
+                {"label": "Suite run", "value": stamp or ""}]
+    led_meta = [{"label": "Input", "value": "%s (measured, test_runs, release_bumps)" % os.path.basename(led_path)}]
+    if led_reason:
+        led_meta.append({"label": "UNMEASURED", "value": led_reason})
+    if repo is None and led_reason is None:
+        led_meta.append({"label": "Repo", "value": "the ledger names %d repos; --repo picks one, so repo fields are null"
+                                                   % len(mrepos)})
+    datasets = [("exec-acceptance.json", {"rows": rows, "meta": acc_meta}),
+                ("exec-capabilities.json", {"rows": cap_rows, "meta": [{"label": "Source", "value":
+                    "exec_view.capabilities in uscha.config.json" if caps_cfg else "no exec_view.capabilities: one group"}]}),
+                ("exec-status.json", {"rows": [status_row], "meta": led_meta}),
+                ("exec-runs.json", {"rows": run_rows, "meta": led_meta})]
+    out = os.path.abspath(args.out)
+    os.makedirs(out, exist_ok=True)
+    for name, body in datasets:
+        path = os.path.join(out, name)
+        tmp = path + ".tmp"
+        with io.open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(body, ensure_ascii=False))
+        os.replace(tmp, path)
+    summary = {"status": "ok", "out": out, "files": [n for n, _b in datasets],
+               "acceptance": {"file": acc_path, "criteria": len(items), "without_id": without_id},
+               "junit": {"status": "UNMEASURED" if junit_reason else "measured", "reason": junit_reason,
+                         "files": junit_files, "timestamp": stamp},
+               "ledger": {"status": "UNMEASURED" if led_reason else "measured", "reason": led_reason, "repo": repo},
+               "counts": counts, "capabilities": [c["capability"] for c in cap_rows]}
+    if args.json:
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        return
+    print("exec-view: %d criteria (%s) -> %s" % (len(items), ", ".join("%d %s" % (counts[k], k)
+          for k in _EV_STATUSES if counts[k]), out))
+    if junit_reason:
+        print("  UNMEASURED: %s" % junit_reason)
+    if led_reason:
+        print("  UNMEASURED (ledger): %s" % led_reason)
+    if without_id:
+        print("  %d checkbox line(s) carry no id and are not rows" % without_id)
 
 
 # 2.20.1: the commands whose body never reaches _save or the ledger lock keep their git and report

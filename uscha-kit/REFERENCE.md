@@ -30,6 +30,7 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
 - [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
 - [Quality floor (ADR-070, 2.25.0) - did the three quality tools review the code that ships?](REFERENCE.md#quality-floor-adr-070-2250---did-the-three-quality-tools-review-the-code-that-ships)
+- [Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?](REFERENCE.md#executive-acceptance-view-adr-072---what-does-the-acceptance-report-say-in-one-page)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -1157,3 +1158,46 @@ model question whenever the project declares `model_check.from_adr`.
 
 **No grace period.** A project READY today without the three tools reads NOT READY after the upgrade, by design; a
 late fix re-runs the tools. INV-QUALITY-01 in the constitution is this claim.
+
+## Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?
+
+`exec-view` turns the acceptance file, the JUnit report and the ledger into four small JSON datasets a non-engineer's
+page can render. It never runs a test, takes no lock and changes no file of the repo, the ledger or the config: it writes
+the four files into `--out` and, in a uscha project (a config or a ledger beside the ledger), like every engine call, one line to the profiler log (ADR-067; it creates `.uscha/` and
+its `.gitignore` when missing).
+
+```bash
+python qa_ledger.py exec-view --ledger QA-LEDGER.json --out build/exec [--json]
+#   [--acceptance FILE]   default defaults.acceptance_file, else ACCEPTANCE.md (relative to the ledger)
+#   [--junit FILE ...]    repeatable, relative to the ledger; default reports/junit/*.xml beside the ledger
+#   [--repo NAME]         which repo's measured block and test runs; default: the only one
+#   --out is relative to the current directory
+```
+
+| File | Rows |
+|---|---|
+| `exec-acceptance.json` | one per criterion id: `ac`, `capability`, `area`, `status`, `criterion` |
+| `exec-capabilities.json` | the groups: `capability`, `title`, `promise`, `order` |
+| `exec-status.json` | one row from the ledger's `measured` block, `test_runs` and `release_bumps` |
+| `exec-runs.json` | the repo's `test_runs`: `run`, `repo`, `at`, `status`, `minutes` |
+
+`status` is `green` (a passing testcase carries the id and no failing one), `red` (any failing or erroring testcase does),
+`unmeasured` (only skipped testcases, or no report at all), `not-reported` (listed in the acceptance file, named by no
+testcase) or `unlisted` (named by a testcase, not listed). A value the ledger does not carry is `null`; a missing report or
+ledger is UNMEASURED with the reason in the summary (`--json`) and in each file's `meta`. No acceptance file exits 2 and
+writes nothing. The verb reads the report files as they are: it does not apply the witness or freshness rules of
+`readiness`, so a hand-written report reads green here. With several repos and no `--repo` (or with none), the
+repo-specific status fields (phase, loops, the last run) are `null` and `exec-runs.json` holds every repo's runs; a `--repo` the ledger does not name reads `null` with no
+reason line.
+
+The grouping is yours: `exec_view.capabilities` in `uscha.config.json`:
+
+```json
+"exec_view": {"capabilities": [
+  {"id": "money", "title": "Money is right", "promise": "Totals add up.", "match": ["billing", "refund"]}]}
+```
+
+A section joins the first capability whose `match` keyword is a case-insensitive substring of the nearest header above the criterion (`##` or deeper; a `#` title is not a section); the rest are
+`other`, and ids named only by a testcase are `unlisted`. With no block everything is one group, `all`. The block is checked
+by `init` and by the verb (T228 measures both): an unknown key, a duplicate or reserved id (`all`, `other`, `unlisted`) or an empty `match` is refused
+with the key named. Measured by T228 (AC-EX-01..07).

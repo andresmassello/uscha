@@ -468,6 +468,11 @@ FAMILIES = (
     # AC-GG-07 reads the repo root (REFERENCE, CONSTITUTION, the changelog, ACCEPTANCE): None = UNMEASURED from an extracted kit.
     (".golden-guard-cases.json", "golden-guard-paths", "T208",               # 2.22.0
      _seq("AC-GG", 1, 7)),
+    # AC-MG-01..12 are T209's. This row was missing: the block wrote .method-guard-cases.json and no
+    # family read it, so twelve criteria were written in ACCEPTANCE.md and absent from the report
+    # (found 2026-12-05; AC-AR-01 now refuses that state). Some of them read the repo root.
+    (".method-guard-cases.json", "method-guard", "T209",                    # 2.23.0
+     _seq("AC-MG", 1, 12)),
     # AC-MG-16 and AC-MG-18 read the repo root (hook docstring, REFERENCE, ACCEPTANCE, ADR, changelog): None = UNMEASURED from an extracted kit.
     (".method-guard2-cases.json", "method-guard-review", "T211",            # 2.23.0
      _seq("AC-MG", 13, 20)),
@@ -512,6 +517,9 @@ FAMILIES = (
     # AC-SM-30 runs tools/extract-heredocs.py (repo root, not shipped): from an extracted kit it reads None = UNMEASURED.
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),
+    # AC-EX-07 reads the repo root (REFERENCE, docs/adr): None = UNMEASURED from an extracted kit.
+    (".exec-view-cases.json", "exec-view", "T228",                          # 2.27.0, ADR-072
+     _seq("AC-EX", 1, 7)),
     # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.
     (".site-docs-cases.json", "site-docs-not-committed", "T213",              # 2.25.0
      _seq("AC-FW", 9, 10)),
@@ -577,6 +585,34 @@ def _dogfood():
             % ((last_commit(root, led_rel) or "?")[:7], " and ".join(diverged),
                ", ".join((last_commit(root, r) or "?")[:7] for r in diverged)))
 check("AC-DF-01", "dogfood-ledger-fresh", _dogfood)
+
+
+# AC-AR-01: the report and ACCEPTANCE.md name the same criteria. A family whose sidecar has no row
+# in FAMILIES is measured by its block and then silently dropped here (AC-MG-01..12 sat in that
+# state, written and ticked in ACCEPTANCE.md but absent from the report); a block that reports an
+# id nobody wrote down (AC-CX-01..07, AC-SK-08/09) is evidence for a claim the document does not
+# make. Both directions are names only: this reads ids, not verdicts. It runs last so `results` is
+# the whole report; it counts itself, which is why its own id is added.
+def _report_listed_drift():
+    acc_path = os.path.join(root, "ACCEPTANCE.md")
+    if not os.path.isfile(acc_path):
+        return SKIP       # an extracted kit has no repo-root ACCEPTANCE.md: UNMEASURED, never a pass
+    with open(acc_path, encoding="utf-8") as fh:
+        listed = set(re.findall(r"^- \[[ x]\] (AC-[A-Z0-9]+(?:-[A-Z0-9]+)*)", fh.read(), re.M))
+    if not listed:
+        return "ACCEPTANCE.md names no criterion (the parser read zero ids)"
+    reported = {r[0] for r in results} | {"AC-AR-01"}
+    unreported = sorted(listed - reported)
+    unlisted = sorted(reported - listed)
+    msg = []
+    if unreported:
+        msg.append("listed in ACCEPTANCE.md but not in the report (%d): %s"
+                   % (len(unreported), ", ".join(unreported[:12])))
+    if unlisted:
+        msg.append("in the report but not listed in ACCEPTANCE.md (%d): %s"
+                   % (len(unlisted), ", ".join(unlisted[:12])))
+    return " | ".join(msg) if msg else None
+check("AC-AR-01", "acceptance-report-names-match", _report_listed_drift)
 
 failed = sum(1 for _, _, m in results if m and m is not SKIP)
 skipped = sum(1 for _, _, m in results if m is SKIP)

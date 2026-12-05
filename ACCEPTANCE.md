@@ -1355,6 +1355,38 @@ unchanged. Measured by T162 through the `.sk-cases.json` sidecar.
   (found by running `docs/FIRST-USE-EN.md` end to end), so this case installs for real. An
   install that cannot complete reports `None` = UNMEASURED, never a silent pass.
 
+- [ ] AC-SK-08 - the installer owns its own prefix and nothing else. With a foreign file named `VERSION` already in
+  `<home>/.claude/skills/`, `install-uscha.py install --target claude --home <tmp>` leaves it byte-identical and writes
+  the kit's own copy as `.uscha-kit-VERSION`; `uninstall` leaves the foreign file byte-identical again and removes
+  the kit's copy. An install that cannot complete reports `None` = UNMEASURED.
+- [ ] AC-SK-09 - a `--mode link` install resolves the kit it points into. With the copy and `uscha-install.json`
+  removed, the kit-version lookup of the installed engine returns the kit's version and a location whose
+  `realpath` is the kit checkout. A link install that cannot complete (no junction or symlink privilege)
+  reports `None` = UNMEASURED.
+
+## Codex pilot fixes (2.4.0) - closes on green `AC-CX-nn` smoke assertions (T167)
+
+Five fixes from the Codex pilot, plus the RED probe. The block runs the engine and the installer over throw-away
+repos; AC-CX-04 to AC-CX-06 read the repo's own skills and docs.
+
+- [ ] AC-CX-01 - `check-coverage` on a python repo with no coverage report exits 2 and prints UNMEASURED (never
+  BELOW). Control: with a real report of 1 line covered out of 10 (witnessed by a run) and `--threshold 60` it
+  exits 1, so the fix narrows the no-report case and does not weaken the gate.
+- [ ] AC-CX-02 - `install-uscha.py init --repo <python repo>` writes a `.gitignore` that holds `__pycache__/` and
+  `*.pyc`, and no pattern line (a line that does not start with `#`) names `reports`.
+- [ ] AC-CX-03 - an existing `.gitignore` is byte-identical after `init` and after `init --force`, and a second
+  `init --json` reports the `.gitignore` operation as `unchanged`.
+- [ ] AC-CX-04 - every `uscha-kit/.claude/skills/*/SKILL.md` carries the phrase "the visible reply IS the
+  statusline", and `python tools/gen-skill-blocks.py --check` exits 0.
+- [ ] AC-CX-05 - the `uscha-devloop` `SKILL.md` carries the phrases "Tick measured-but-unchecked boxes before
+  closing" and "reports/` is EVIDENCE, not build noise".
+- [ ] AC-CX-06 - in the skills' `SKILL.md`, `README.md`, `uscha-kit/README.md`, this file, `docs/FIRST-USE.md`,
+  `docs/FIRST-USE-EN.md` and the two `uscha-claude-code-doc` pages, no line shows the engine script or the shell
+  variable for it followed directly by the phase name as if it were a subcommand, unless the line itself carries a
+  negation cue. A phrase check over those files; it does not run any command.
+- [ ] AC-CX-07 - the RED PROBE. The `v2.3.0` installer, read out of git, writes no `.gitignore` on `init` over a bare
+  python repo; the current installer does. Without git or the tagged copy it reports `None` = UNMEASURED.
+
 ## Operability is measured, not phase-8 prose (ADR-048, 2.2.0) - closes on green `AC-OP-nn` smoke assertions
 
 THE FIELD FINDING, twice in a row: release by CI, the reset/seed script and the RUNBOOK arrived in
@@ -3538,3 +3570,48 @@ by the smoke suite. The suite now makes ONE root, `<system temp>/uscha-suite/<ru
 - [ ] AC-TM-08 - `doctor` reports stale temp entries (2.25.3, T224): top-level `uscha-*` entries of the system temp untouched for over 24 h
   (not `uscha-suite`, not a fresh one, not another prefix) are counted in one `warn` row naming examples; the exit code does not move; nothing
   is deleted; a clean temp prints no such row.
+
+## The report and this file name the same criteria (2.27.0) - closes on green `AC-AR-nn` (the acceptance emitter)
+
+The suite's acceptance report is built from per-family sidecars; a family without a row in the emitter's table is
+measured by its block and then dropped, and a block can report an id nobody wrote down. Both were true at once
+(AC-MG-01..12 unreported, AC-CX-01..07 and AC-SK-08/09 unlisted) until this criterion.
+
+- [ ] AC-AR-01 - every id on a `- [ ] AC-...` or `- [x] AC-...` line of this file has a testcase in the report the
+  emitter writes, and every testcase id of that report has such a line here. It compares names only, not verdicts:
+  a listed id that reports UNMEASURED still counts as reported. It reports a named red if this file yields zero ids,
+  and UNMEASURED when the repo-root `ACCEPTANCE.md` is absent (an extracted kit).
+
+## The executive acceptance view (ADR-072, 2.27.0) - closes on green `AC-EX-nn` smoke assertions (T228)
+
+`exec-view` derives four JSON datasets from the acceptance file, the JUnit report(s) and the ledger. Every case runs the
+verb over a throw-away git repo with its own `ACCEPTANCE.md`, report, config and initialised ledger. Narrative: ADR-072
+(Accepted, confirmed by the owner on 2026-12-05). It claims what T228 runs: it does not apply `readiness`'s freshness rules.
+
+- [ ] AC-EX-01 - over a fixture of seven ids, each row carries the status its testcases give it: two ids with one passing
+  case each are `green`, a passing plus a failing case are `red` (the red vetoes), a skipped-only id is `unmeasured`, a listed id no
+  testcase names is `not-reported`, a testcase id no line lists is `unlisted`. Ids are matched by the engine's grammar, so
+  `AC-BL-01` in the file and in a test name are one id. The summary counts each status and the checkbox lines that carry no
+  id.
+- [ ] AC-EX-02 - with no `exec_view` block every row is in one group, `all`; with `exec_view.capabilities` a section joins
+  the first capability whose keyword is a substring of the nearest `##` header above it (the fixture has no deeper header, so the `###` rule is not measured), a section no keyword reaches is `other`, an unlisted
+  id is `unlisted`, the groups come out in config order followed by the synthetic ones that are used, and `title` and
+  `promise` are carried.
+- [ ] AC-EX-03 - thirteen malformed `exec_view` blocks (not an object, an unknown key, `capabilities` not a list, an entry
+  not an object, an unknown entry key, a missing or ill-formed `id`, a reserved `id`, a duplicate `id`, an empty `title`, an
+  empty or blank `match`, a non-text `promise`) are each refused with a non-zero exit naming `exec_view` and the cause,
+  and nothing is written to `--out`; `init` refuses a malformed block too (a reserved `id` exits non-zero naming `exec_view`, no ledger written); a minimal valid entry (no `promise`) is accepted.
+- [ ] AC-EX-04 - the status row carries the ledger's phase, loops, score, band, acceptance counts, next criterion, last run
+  and last release; with the ledger's only repo the runs file holds that repo's `test_runs` (the several-repo and
+  `--repo` branches are not measured). A ledger without a `measured` block, `test_runs`
+  or `release_bumps` yields `null` in each such field (never 0). With no ledger file the verb exits 0, the summary says the
+  ledger is UNMEASURED with a reason, every status field is `null` and the runs file is empty.
+- [ ] AC-EX-05 - with no JUnit file every row is `unmeasured` and the summary says `junit` is UNMEASURED with a reason; with
+  no acceptance file the verb exits 2 and writes nothing; a `--junit` naming a file that is absent, or one that is not
+  valid XML, exits non-zero; a ledger directory whose path holds glob characters (`a[1]`) still finds its default `reports/junit/*.xml`.
+- [ ] AC-EX-06 - the verb writes exactly `exec-acceptance.json`, `exec-capabilities.json`, `exec-runs.json` and
+  `exec-status.json` into `--out`, in the `--json` form and the text form (which prints no JSON), and every file of the
+  fixture repo (ledger, config, acceptance, report) is byte-identical before and after, apart from the engine's own
+  `.uscha/` profile log.
+- [ ] AC-EX-07 - `REFERENCE.md` names `exec-view` and `exec_view.capabilities`; one ADR with `executive` in its name exists,
+  carries `model: not-needed` and an origin mark somewhere in its text (confirmed or not; not tied to the `model:` line), and is listed in `docs/adr/INDEX.md`. UNMEASURED from an extracted kit.

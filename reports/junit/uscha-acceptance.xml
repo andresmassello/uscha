@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="822" failures="0" errors="0" skipped="1" timestamp="2026-12-04T21:41:41.957154Z">
+<testsuite name="uscha-acceptance" tests="842" failures="0" errors="0" skipped="1" timestamp="2026-12-05T17:47:09.157406Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -1454,6 +1454,30 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-GG-07_golden-guard-paths">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-01_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-02_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-03_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-04_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-05_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-06_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-07_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-08_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-09_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-10_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-11_method-guard">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-MG-12_method-guard">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-13_method-guard-review">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-MG-14_method-guard-review">
@@ -1633,6 +1657,20 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SM-30_suite-python-in-blocks">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-01_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-02_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-03_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-04_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-05_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-06_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-07_exec-view">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-10_site-docs-not-committed">
@@ -1644,5 +1682,7 @@
   <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AR-01_acceptance-report-names-match">
   </testcase>
 </testsuite>
