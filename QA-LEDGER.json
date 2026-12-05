@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-12-04T21:41:58+00:00",
+  "updated_at": "2026-12-05T23:16:08+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 407,
+  "step_counter": 431,
   "repos": {
     "uscha": {
       "type": "python",
@@ -4820,6 +4820,246 @@
             "commit": "46e6201834a31e9ca99e45cb88ef23ae9d38b09e",
             "dirty": true
           }
+        },
+        {
+          "at": "2026-12-05T17:25:03+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 842,
+            "executed": 841,
+            "failures": 1,
+            "errors": 0,
+            "skipped": 1,
+            "passed": 840,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796491495619637300,
+                "mtime": "2026-12-05T17:24:55.619637+00:00",
+                "sha256": "8ae217daa278f035b684b78be62a00b672ac0b36c9c97ac74c9495eeb86f4966",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-40"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py",
+                "mtime_ns": 1796490246342591200,
+                "mtime": "2026-12-05T17:04:06.342591+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-40"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 244451,
+            "test_loc": 364209,
+            "prod_files": 178,
+            "test_files": 2464
+          },
+          "origin": {
+            "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+            "dirty": true
+          }
+        },
+        {
+          "at": "2026-12-05T17:47:16+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 842,
+            "executed": 841,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 1,
+            "passed": 841,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796492829157427600,
+                "mtime": "2026-12-05T17:47:09.157428+00:00",
+                "sha256": "25b6a95b882f33deb992688d203386afaa1826fa3266b628ddadf8f3ec3d8b61",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-41"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py",
+                "mtime_ns": 1796490246342591200,
+                "mtime": "2026-12-05T17:04:06.342591+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-41"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 244451,
+            "test_loc": 364209,
+            "prod_files": 178,
+            "test_files": 2464
+          },
+          "origin": {
+            "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+            "dirty": true
+          }
+        },
+        {
+          "at": "2026-12-05T22:55:55+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 842,
+            "executed": 840,
+            "failures": 2,
+            "errors": 0,
+            "skipped": 2,
+            "passed": 838,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796511349226454300,
+                "mtime": "2026-12-05T22:55:49.226454+00:00",
+                "sha256": "a663abc462be6db18126e81d16dd4d31e5286b4dfe626b39d5441205f6e20c75",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-42"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/tests/blocks/acceptance__PYACC.py",
+                "mtime_ns": 1796509870445792000,
+                "mtime": "2026-12-05T22:31:10.445792+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-42"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 244451,
+            "test_loc": 364228,
+            "prod_files": 178,
+            "test_files": 2464
+          },
+          "origin": {
+            "commit": "ff578c44e9d55fabe14c598cd7ad008e90b2eab0",
+            "dirty": true
+          }
+        },
+        {
+          "at": "2026-12-05T23:16:00+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 842,
+            "executed": 840,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 2,
+            "passed": 840,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796512553922763100,
+                "mtime": "2026-12-05T23:15:53.922763+00:00",
+                "sha256": "a325be2a6278f75dd5e0f63b5d303af8b3f08ff7af5808e18de00489dcbc9ed6",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-43"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/tests/blocks/acceptance__PYACC.py",
+                "mtime_ns": 1796509870445792000,
+                "mtime": "2026-12-05T22:31:10.445792+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-43"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 244451,
+            "test_loc": 364228,
+            "prod_files": 178,
+            "test_files": 2464
+          },
+          "origin": {
+            "commit": "beeca86b759d8a0d72414863abe099c2bf18f51d",
+            "dirty": true
+          }
         }
       ],
       "iterations": [
@@ -8137,6 +8377,452 @@
             "sha256": "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
             "bytes": 1152
           }
+        },
+        {
+          "n": 417,
+          "at": "2026-12-05T21:29:43+00:00",
+          "iteration": 26,
+          "tool": "code-review",
+          "category": "agent",
+          "reported": 6,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "builtin-assumed",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-70",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/code-review-2.27.0-r1.md",
+            "sha256": "8c75fe7018eb8ec61db1e2efd8ded0b8ef2bdbee7ee79145f35e2d81d330c565",
+            "bytes": 4654
+          }
+        },
+        {
+          "n": 418,
+          "at": "2026-12-05T21:29:44+00:00",
+          "iteration": 26,
+          "tool": "judgment-day",
+          "category": "agent",
+          "reported": 18,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "global-skill",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "source_sha256": "1454be78206c52219b0af58db706983683f8e0c310ade6831eb829e269454fcc",
+          "source_root": "claude",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-71",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/judgment-day-2.27.0-r1.md",
+            "sha256": "09a88f0f80ad58cf19ca9925d2637094058fc052b4efef1ac27a6616926f479f",
+            "bytes": 3646
+          }
+        },
+        {
+          "n": 419,
+          "at": "2026-12-05T21:29:45+00:00",
+          "iteration": 26,
+          "tool": "improve",
+          "category": "agent",
+          "reported": 7,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "global-skill",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "source_sha256": "1ecf5e4aaf218315d8c9b7523fbd056cc0a5164bb5fcd0ac8305cd4051030519",
+          "source_root": "claude",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-72",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+                "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+                "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/improve-2.27.0-r1.md",
+            "sha256": "a9b5012391bfe6c61195094830080efebe3b9d8b9f099857d30fa47e309692f7",
+            "bytes": 3418
+          }
+        },
+        {
+          "n": 424,
+          "at": "2026-12-05T22:36:30+00:00",
+          "iteration": 27,
+          "tool": "code-review",
+          "category": "agent",
+          "reported": 4,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "builtin-assumed",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-73",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/code-review-2.27.0-r2.md",
+            "sha256": "411ada5d49e258c49e0b0698d5817ae2eea4f4e2efffc1318dc066d5ef3a6332",
+            "bytes": 2924
+          }
+        },
+        {
+          "n": 425,
+          "at": "2026-12-05T22:36:31+00:00",
+          "iteration": 27,
+          "tool": "judgment-day",
+          "category": "agent",
+          "reported": 5,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "global-skill",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "source_sha256": "1454be78206c52219b0af58db706983683f8e0c310ade6831eb829e269454fcc",
+          "source_root": "claude",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-74",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/judgment-day-2.27.0-r2.md",
+            "sha256": "faa54751969fd9b0bd0b841285cedfe21a3c7e3d8c50340778873d7a281e4070",
+            "bytes": 2105
+          }
+        },
+        {
+          "n": 426,
+          "at": "2026-12-05T22:36:31+00:00",
+          "iteration": 27,
+          "tool": "improve",
+          "category": "agent",
+          "reported": 3,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "global-skill",
+          "tests_source": "test-run TR-41",
+          "tests_commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+          "source_sha256": "1ecf5e4aaf218315d8c9b7523fbd056cc0a5164bb5fcd0ac8305cd4051030519",
+          "source_root": "claude",
+          "logged": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-75",
+          "reviewed": {
+            "tree": {
+              "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+              "src_dirty": {
+                ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+                "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+                "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+                "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+                "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+                "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+                "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+                "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+                "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+                "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+                "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+                "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+                "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+              },
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/improve-2.27.0-r2.md",
+            "sha256": "efceb468be46200cab9c3ef4bceaae974ee425a5235580cfdf5f4f1ae33d6a18",
+            "bytes": 2359
+          }
         }
       ]
     }
@@ -11152,6 +11838,188 @@
       "phase": "post",
       "via": "test-run",
       "run": "TR-39"
+    },
+    {
+      "n": 408,
+      "at": "2026-12-05T16:53:07+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 409,
+      "at": "2026-12-05T16:55:03+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 410,
+      "at": "2026-12-05T16:55:31+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 411,
+      "at": "2026-12-05T16:55:57+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 412,
+      "at": "2026-12-05T17:14:20+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 413,
+      "at": "2026-12-05T17:25:06+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-40"
+    },
+    {
+      "n": 414,
+      "at": "2026-12-05T17:47:18+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-41"
+    },
+    {
+      "n": 415,
+      "at": "2026-12-05T17:48:26+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 416,
+      "at": "2026-12-05T17:48:40+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 417,
+      "at": "2026-12-05T21:29:43+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 26
+    },
+    {
+      "n": 418,
+      "at": "2026-12-05T21:29:44+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "judgment-day",
+      "iteration": 26
+    },
+    {
+      "n": 419,
+      "at": "2026-12-05T21:29:45+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "improve",
+      "iteration": 26
+    },
+    {
+      "n": 420,
+      "at": "2026-12-05T22:34:52+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 421,
+      "at": "2026-12-05T22:35:07+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 422,
+      "at": "2026-12-05T22:36:18+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 423,
+      "at": "2026-12-05T22:36:27+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 424,
+      "at": "2026-12-05T22:36:30+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 27
+    },
+    {
+      "n": 425,
+      "at": "2026-12-05T22:36:31+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "judgment-day",
+      "iteration": 27
+    },
+    {
+      "n": 426,
+      "at": "2026-12-05T22:36:31+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "improve",
+      "iteration": 27
+    },
+    {
+      "n": 427,
+      "at": "2026-12-05T22:37:40+00:00",
+      "kind": "release-bump",
+      "id": "RB-8",
+      "repo": null
+    },
+    {
+      "n": 428,
+      "at": "2026-12-05T22:37:49+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 429,
+      "at": "2026-12-05T22:38:02+00:00",
+      "kind": "drift-ignored",
+      "id": null,
+      "repo": null
+    },
+    {
+      "n": 430,
+      "at": "2026-12-05T22:55:58+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-42"
+    },
+    {
+      "n": 431,
+      "at": "2026-12-05T23:16:01+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "test-run",
+      "run": "TR-43"
     }
   ],
   "escalations": [],
@@ -11159,7 +12027,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "a8503a59d8825d7023b1cac105297b86b5bc6f773645acd3d661573d24a77e6a"
+    "sha256": "8d8c1067f91759b137fa710c426b31c669462e42f7ed09b59d47e6d94504b607"
   },
   "readiness_history": [
     {
@@ -11999,22 +12867,31 @@
         "count": 0,
         "reports": []
       }
+    },
+    {
+      "at": "2026-12-05T23:16:07+00:00",
+      "score": 60.6,
+      "cap_applied": null,
+      "stale_discarded": {
+        "count": 0,
+        "reports": []
+      }
     }
   ],
   "measured": {
-    "at": "2026-12-04T21:41:57+00:00",
-    "score": 60.2,
+    "at": "2026-12-05T23:16:07+00:00",
+    "score": 60.6,
     "band": "IN PROGRESS",
-    "acceptance_done": 812,
-    "acceptance_total": 825,
+    "acceptance_done": 840,
+    "acceptance_total": 842,
     "next": {
-      "id": "AC-MG-1",
-      "text": "code changed after the last witnessed `test-run` is blocking drift (any tracked file, or untracked and"
+      "id": "AC-DF-1",
+      "text": "the root `QA-LEDGER.json` was recorded after the last engine change, decided by ancestry: the commit that last touched `qa_ledger.py` is the ledger's commit or an ancestor of it = GREEN; the ledger's commit is an ancestor of the engine's (HEAD is the code commit X, the evidence lands in X+1) = UNMEASURED; diverged histories = RED; shallow clone or no git = UNMEASURED. No clock is consulted."
     },
     "repos": {
       "uscha": {
         "phase": "qa",
-        "loops": 25,
+        "loops": 27,
         "stalled": false
       }
     }
@@ -56956,6 +57833,189 @@
       ],
       "env_jobs": "default",
       "cores": 16
+    },
+    {
+      "id": "TR-40",
+      "repo": "uscha",
+      "started_at": "2026-12-05T17:04:21+00:00",
+      "ended_at": "2026-12-05T17:25:02+00:00",
+      "wall_ms": 1241958,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+      "dirty": true,
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        }
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/uscha-claude-code-doc-EN.html": "ee0eb280e0425814b357971294751fa9dc119e39",
+          "docs/uscha-claude-code-doc.html": "fcf8b0901c6a861a97cc27f697b9f798c613ae2e",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "floor"
+      },
+      "exit_code": 1,
+      "status": "FAILED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "8ae217daa278f035b684b78be62a00b672ac0b36c9c97ac74c9495eeb86f4966",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16,
+      "output_tail": "be made here -- `os.utime(follow_symlinks=False)` is unsupported or the link was not created (NotImplementedError))\n== T223 (2.25.3): signal 2 and the ritual, nested .gitignore, anchored footprint skip ==\n  ok   signal 2 excuses the release bump and the ledger commit, nested .gitignore is honoured, the footprint skip is anchored (AC-MG-25, AC-MG-26, AC-SEC-32): OK 6 cases\n== T224 (2.25.3): engine temp hygiene, measured per verb; doctor's stale-temp advisory ==\n  ok   the engine verbs that make temp dirs leave none, doctor names stale uscha-* entries and deletes nothing (AC-TM-07, AC-TM-08): OK 2 cases\n== T225 (2.26.0): a stale red step is superseded by a later green run on the same code, and by nothing else ==\n  ok   the 2.25.3 scenario seals, other code / a later red run / a red claim / a failing snapshot stay red and name their source (AC-QF-59, AC-QF-60): OK 2 cases\n== T226 (2.26.0): no bare bash/sh launch in the suite's Python or the tools ==\n  ok   a bare bash/sh launch is found by AST, fixture strings and resolved paths are not, the hatch needs a reason (AC-SM-31): OK 1 cases\n== T227 (2.26.0): POSIX classes in the matcher, the origin dirt check pins, published claims ==\n  ok   the matcher lists what git lists over POSIX classes, the footprint pins hold, the published claims name no macOS support (AC-QF-61, AC-MG-30, AC-SM-32): OK 3 cases\n== T228 (unreleased): exec-view derives the executive acceptance view from the acceptance file, the report and the ledger ==\n  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented (AC-EX-01..07): OK 7 cases\n== T217 (2.25.0): the suite left nothing in the system temp outside its run root ==\n  ok   no uscha-*, pf4-* or tmp.* directory appeared in the system temp during the run (AC-TM-01): OK the run root holds 672 entries; nothing new in the system temp\nACCEPTANCE: 840/842 criteria measured green � UNMEASURED: AC-TM-09 � RED: AC-06\r\n\nRESULT: 516 ok · 2 fail\n"
+    },
+    {
+      "id": "TR-41",
+      "repo": "uscha",
+      "started_at": "2026-12-05T17:25:46+00:00",
+      "ended_at": "2026-12-05T17:47:16+00:00",
+      "wall_ms": 1290518,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+      "dirty": true,
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        }
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "floor"
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "25b6a95b882f33deb992688d203386afaa1826fa3266b628ddadf8f3ec3d8b61",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16
+    },
+    {
+      "id": "TR-42",
+      "repo": "uscha",
+      "started_at": "2026-12-05T22:37:42+00:00",
+      "ended_at": "2026-12-05T22:55:55+00:00",
+      "wall_ms": 1092171,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "ff578c44e9d55fabe14c598cd7ad008e90b2eab0",
+      "dirty": true,
+      "tree": {
+        "commit": "ff578c44e9d55fabe14c598cd7ad008e90b2eab0",
+        "src_dirty": {}
+      },
+      "floor_tree": {
+        "commit": "ff578c44e9d55fabe14c598cd7ad008e90b2eab0",
+        "src_dirty": {},
+        "scope": "floor"
+      },
+      "exit_code": 1,
+      "status": "FAILED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "a663abc462be6db18126e81d16dd4d31e5286b4dfe626b39d5441205f6e20c75",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16,
+      "output_tail": "`os.utime(follow_symlinks=False)` is unsupported or the link was not created (NotImplementedError))\n== T223 (2.25.3): signal 2 and the ritual, nested .gitignore, anchored footprint skip ==\n  ok   signal 2 excuses the release bump and the ledger commit, nested .gitignore is honoured, the footprint skip is anchored (AC-MG-25, AC-MG-26, AC-SEC-32): OK 6 cases\n== T224 (2.25.3): engine temp hygiene, measured per verb; doctor's stale-temp advisory ==\n  ok   the engine verbs that make temp dirs leave none, doctor names stale uscha-* entries and deletes nothing (AC-TM-07, AC-TM-08): OK 2 cases\n== T225 (2.26.0): a stale red step is superseded by a later green run on the same code, and by nothing else ==\n  ok   the 2.25.3 scenario seals, other code / a later red run / a red claim / a failing snapshot stay red and name their source (AC-QF-59, AC-QF-60): OK 2 cases\n== T226 (2.26.0): no bare bash/sh launch in the suite's Python or the tools ==\n  ok   a bare bash/sh launch is found by AST, fixture strings and resolved paths are not, the hatch needs a reason (AC-SM-31): OK 1 cases\n== T227 (2.26.0): POSIX classes in the matcher, the origin dirt check pins, published claims ==\n  ok   the matcher lists what git lists over POSIX classes, the footprint pins hold, the published claims name no macOS support (AC-QF-61, AC-MG-30, AC-SM-32): OK 3 cases\n== T228 (2.27.0): exec-view derives the executive acceptance view from the acceptance file, the report and the ledger ==\n  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented (AC-EX-01..07): OK 7 cases\n== T217 (2.25.0): the suite left nothing in the system temp outside its run root ==\n  ok   no uscha-*, pf4-* or tmp.* directory appeared in the system temp during the run (AC-TM-01): OK the run root holds 672 entries; nothing new in the system temp\nACCEPTANCE: 838/842 criteria measured green · UNMEASURED: AC-TM-09, AC-DF-01 · RED: AC-06, AC-DC-04\r\n\nRESULT: 517 ok · 1 fail\n"
+    },
+    {
+      "id": "TR-43",
+      "repo": "uscha",
+      "started_at": "2026-12-05T22:57:29+00:00",
+      "ended_at": "2026-12-05T23:15:59+00:00",
+      "wall_ms": 1110757,
+      "command": "bash uscha-kit/tests/smoke-engine.sh",
+      "command_origin": "live-config",
+      "shell": "cmd",
+      "platform": "win32",
+      "commit": "beeca86b759d8a0d72414863abe099c2bf18f51d",
+      "dirty": true,
+      "tree": {
+        "commit": "beeca86b759d8a0d72414863abe099c2bf18f51d",
+        "src_dirty": {}
+      },
+      "floor_tree": {
+        "commit": "beeca86b759d8a0d72414863abe099c2bf18f51d",
+        "src_dirty": {},
+        "scope": "floor"
+      },
+      "exit_code": 0,
+      "status": "PASSED",
+      "reports": [
+        {
+          "path": "reports/junit/uscha-acceptance.xml",
+          "kind": "junit",
+          "sha256": "a325be2a6278f75dd5e0f63b5d303af8b3f08ff7af5808e18de00489dcbc9ed6",
+          "sha256_eol": "lf"
+        }
+      ],
+      "unchanged": [
+        "reports/coverage.xml"
+      ],
+      "env_jobs": "default",
+      "cores": 16
     }
   ],
   "events": [
@@ -58132,6 +59192,76 @@
     {
       "kind": "drift_ignored",
       "at": "2026-12-04T21:29:54+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (.claude-plugin/marketplace.json, SYSTEM-FACTS.json, package.json)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T16:53:07+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/tests/blocks/acceptance__PYACC.py), commit-after-review (uscha-kit/tests/blocks/acceptance__PYACC.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T16:55:03+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py), commit-after-review (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T16:55:31+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py), commit-after-review (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T16:55:57+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py), commit-after-review (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T17:14:20+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (SYSTEM-FACTS.json, docs/uscha-claude-code-doc-EN.html, docs/uscha-claude-code-doc.html), commit-after-review (SYSTEM-FACTS.json, docs/uscha-claude-code-doc-EN.html, docs/uscha-claude-code-doc.html)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T17:48:26+00:00",
+      "note": "turn ended over blocking drift: commit-after-review (.claude-plugin/marketplace.json, SYSTEM-FACTS.json, docs/paper/uscha-paper.html)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T17:48:40+00:00",
+      "note": "turn ended over blocking drift: commit-after-review (.claude-plugin/marketplace.json, SYSTEM-FACTS.json, docs/paper/uscha-paper.html)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:34:52+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:35:07+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:36:18+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:36:27+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py, uscha-kit/tests/blocks/acceptance__PYACC.py, uscha-kit/tests/blocks/t228_1.py)"
+    },
+    {
+      "kind": "release_bump",
+      "at": "2026-12-05T22:37:40+00:00",
+      "note": "RB-8: release 2.27.0 rewrote 29 path(s)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:37:49+00:00",
+      "note": "turn ended over blocking drift: code-after-test-run (.claude-plugin/marketplace.json, SYSTEM-FACTS.json, package.json)"
+    },
+    {
+      "kind": "drift_ignored",
+      "at": "2026-12-05T22:38:02+00:00",
       "note": "turn ended over blocking drift: code-after-test-run (.claude-plugin/marketplace.json, SYSTEM-FACTS.json, package.json)"
     }
   ],
@@ -137300,6 +138430,2337 @@
         "src_dirty": {},
         "scope": "floor"
       }
+    },
+    {
+      "id": "RV-70",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 26,
+      "at": "2026-12-05T21:26:52+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 417,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "floor"
+      }
+    },
+    {
+      "id": "RV-71",
+      "repo": "uscha",
+      "tool": "judgment-day",
+      "iteration": 26,
+      "at": "2026-12-05T21:26:54+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 418,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "floor"
+      }
+    },
+    {
+      "id": "RV-72",
+      "repo": "uscha",
+      "tool": "improve",
+      "iteration": 26,
+      "at": "2026-12-05T21:26:55+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 419,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "1c75650c68bbbaf536ca83abf9b03f8d2af28d31",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "2f86a3db53af290eed7ac9e4596239af6814a37e",
+          "uscha-kit/tests/blocks/t228_1.py": "2105b71e0fc1e5f81843e7bf2145563dd6521226",
+          "uscha-kit/tests/smoke-engine.sh": "0f26f22c04d990eea8cf6ed437522f4f9b2230e8"
+        },
+        "scope": "floor"
+      }
+    },
+    {
+      "id": "RV-73",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 27,
+      "at": "2026-12-05T22:34:08+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 424,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "code-review-2.27.0-r1.md": [
+          "8c75fe7018eb8ec61db1e2efd8ded0b8ef2bdbee7ee79145f35e2d81d330c565",
+          21955048185019899,
+          1796506143396576200
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "improve-2.27.0-r1.md": [
+          "a9b5012391bfe6c61195094830080efebe3b9d8b9f099857d30fa47e309692f7",
+          23362423068571439,
+          1796506101188252400
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ],
+        "judgment-day-2.27.0-r1.md": [
+          "09a88f0f80ad58cf19ca9925d2637094058fc052b4efef1ac27a6616926f479f",
+          28147497672656385,
+          1796506148507884900
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "floor"
+      }
+    },
+    {
+      "id": "RV-74",
+      "repo": "uscha",
+      "tool": "judgment-day",
+      "iteration": 27,
+      "at": "2026-12-05T22:34:09+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 425,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "code-review-2.27.0-r1.md": [
+          "8c75fe7018eb8ec61db1e2efd8ded0b8ef2bdbee7ee79145f35e2d81d330c565",
+          21955048185019899,
+          1796506143396576200
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "improve-2.27.0-r1.md": [
+          "a9b5012391bfe6c61195094830080efebe3b9d8b9f099857d30fa47e309692f7",
+          23362423068571439,
+          1796506101188252400
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ],
+        "judgment-day-2.27.0-r1.md": [
+          "09a88f0f80ad58cf19ca9925d2637094058fc052b4efef1ac27a6616926f479f",
+          28147497672656385,
+          1796506148507884900
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "floor"
+      }
+    },
+    {
+      "id": "RV-75",
+      "repo": "uscha",
+      "tool": "improve",
+      "iteration": 27,
+      "at": "2026-12-05T22:34:11+00:00",
+      "tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 426,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "code-review-2.27.0-r1.md": [
+          "8c75fe7018eb8ec61db1e2efd8ded0b8ef2bdbee7ee79145f35e2d81d330c565",
+          21955048185019899,
+          1796506143396576200
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "improve-2.27.0-r1.md": [
+          "a9b5012391bfe6c61195094830080efebe3b9d8b9f099857d30fa47e309692f7",
+          23362423068571439,
+          1796506101188252400
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ],
+        "judgment-day-2.27.0-r1.md": [
+          "09a88f0f80ad58cf19ca9925d2637094058fc052b4efef1ac27a6616926f479f",
+          28147497672656385,
+          1796506148507884900
+        ]
+      },
+      "floor_tree": {
+        "commit": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+        "src_dirty": {
+          ".claude-plugin/marketplace.json": "486c23d6a4d730b56a70ce9cdf123486ca67bbc4",
+          "SYSTEM-FACTS.json": "326d5428e15ce27f82f6113411fd949d152db9d0",
+          "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+          "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+          "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+          "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+          "site/es/index.html": "076485757e7c785753e095d9f174f7a433f28771",
+          "site/index.html": "bc90a5a373781073da55fae7b2cc0d142a750d62",
+          "site/llms.txt": "8d1fb21c9c18cbb38e209c5d6dc9dfe80c13fd9a",
+          "uscha-kit/.claude-plugin/plugin.json": "ee38ae0b7d929e4677663f773420e234c9f70e0a",
+          "uscha-kit/.claude/skills/uscha-devloop/_qa_ledger_impl.py": "f3d8c80db8aa4b7313b16d4e8397a8843086f1a1",
+          "uscha-kit/tests/blocks/acceptance__PYACC.py": "e31dd1307267c045d030cb04961a53bc47b9f9eb",
+          "uscha-kit/tests/blocks/t228_1.py": "b816e0aa48d2350ade579b3670f6e2e82b659cd5",
+          "uscha-kit/tests/smoke-engine.sh": "4687bc0aa5dd6902bd591aec1e608b3b1d4ee173"
+        },
+        "scope": "floor"
+      }
     }
   ],
   "release_bumps": [
@@ -137805,6 +141266,78 @@
         "uscha-kit/REFERENCE.md": "1d6b0b56a30a2ad81dd45251de0c17d085b08ba6",
         "uscha-kit/VERSION": "1071c31d422353c15285f9f5964929f7a4d55a99",
         "uscha-kit/uscha.config.json": "09c99649c89a9564c507cf601050f0bb62871cf6"
+      }
+    },
+    {
+      "id": "RB-8",
+      "at": "2026-12-05T22:37:40+00:00",
+      "version": "2.27.0",
+      "head": "71673fc0d284ad43b92b96f50e20f06eded616ae",
+      "paths": {
+        "version": [
+          ".claude-plugin/marketplace.json",
+          "package.json",
+          "uscha-kit/.claude-plugin/plugin.json",
+          "uscha-kit/.codex-plugin/plugin.json",
+          "uscha-kit/VERSION",
+          "uscha-kit/uscha.config.json"
+        ],
+        "facts": [
+          "SYSTEM-FACTS.json"
+        ],
+        "claims": [
+          ".claude-plugin/marketplace.json",
+          "README.md",
+          "docs/paper/uscha-paper.html",
+          "docs/paper/uscha-paper.tex",
+          "docs/uscha-claude-code-doc-EN.html",
+          "docs/uscha-claude-code-doc.html",
+          "docs/uscha-dev-course-EN.html",
+          "docs/uscha-dev-course.html",
+          "site/diamond/index.html",
+          "site/es/diamond/index.html",
+          "site/es/field-notes/001-treasury-migration/index.html",
+          "site/es/how/index.html",
+          "site/es/index.html",
+          "site/es/why/index.html",
+          "site/field-notes/001-treasury-migration/index.html",
+          "site/how/index.html",
+          "site/index.html",
+          "site/llms.txt",
+          "site/why/index.html",
+          "uscha-kit/.claude-plugin/plugin.json",
+          "uscha-kit/README.md",
+          "uscha-kit/REFERENCE.md"
+        ]
+      },
+      "blobs": {
+        ".claude-plugin/marketplace.json": "57bf8bbe7821cb3ccc1556bb04d2e55aac8da689",
+        "README.md": "012767920deab58cb2c02c85f5ec8d052c56ae3a",
+        "SYSTEM-FACTS.json": "236f192b29a86511e3ff4a838d6abbea661f5d41",
+        "docs/paper/uscha-paper.html": "a5ab92293e8e335b76154a72f2220d7c6733907d",
+        "docs/paper/uscha-paper.tex": "e23decc2c0ed0cdb8cb8513beb67223d9d653e05",
+        "docs/uscha-claude-code-doc-EN.html": "ee1284f2b40443267dcb49e642b05a517f46a89d",
+        "docs/uscha-claude-code-doc.html": "7d68b89cdd878c8e38c570b9980d7bcdca4e3493",
+        "docs/uscha-dev-course-EN.html": "71f56a693fff7ba016bc94aa804a1a7786c31329",
+        "docs/uscha-dev-course.html": "812b611a5713a79c356314332ea857ecd8cc7dd7",
+        "package.json": "7d0cf2395810a4506605aad7178fe59a570f8151",
+        "site/diamond/index.html": "dfd7f26290d44ca89f878c7d05841eb829b77f43",
+        "site/es/diamond/index.html": "8ff2464ac021e17932d3591349d61a0852f21547",
+        "site/es/field-notes/001-treasury-migration/index.html": "1c14661636a42fc0b772abca84427b1f5916254e",
+        "site/es/how/index.html": "906121152fe487e48059a83cdaa4a6ce23276b18",
+        "site/es/index.html": "814d81cdf76789ef19bb21446f5a47cd7c0b6b9e",
+        "site/es/why/index.html": "10279c1f91d1c583ea19e9910f819019a3c084ef",
+        "site/field-notes/001-treasury-migration/index.html": "ddac752ccdcf7a0c94a867d08cdb2d452ceec3f0",
+        "site/how/index.html": "e0e784310f48d094492ee6d43ddb95a7bb998c7f",
+        "site/index.html": "f18db84d7553ff96e40c688f9c398550e0032b6a",
+        "site/llms.txt": "291231d8dc6bb0786d70c9e1fbedd1c21502f6f8",
+        "site/why/index.html": "85678e418271daf99ba6bb2be02cef6364851527",
+        "uscha-kit/.claude-plugin/plugin.json": "11f1515d28bbc2c06aac83c98f7e460f956da3ea",
+        "uscha-kit/.codex-plugin/plugin.json": "87f5c835f8f4decd2fedd70dcda456e16d2ac2d2",
+        "uscha-kit/README.md": "cadda59f2680b79a714166a8e5a17b2607922864",
+        "uscha-kit/REFERENCE.md": "bcfa5ae472b67eab01abe206b6fe894c2def4925",
+        "uscha-kit/VERSION": "205f3ae91420b87de3e0b57b19681b8730d364cc",
+        "uscha-kit/uscha.config.json": "447a53862a7575b3a5f00502f7e2d2c3c4ff89ea"
       }
     }
   ]

@@ -70,4 +70,4 @@ missing ledger block leaves `null`. The rest are listed below.
 - Not checked: whether a reinstall's re-init keeps an `exec_view` block.
 - AC-DF-01 and AC-TM-09 read UNMEASURED by design.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 518 checks · 0 fail; acceptance 840/842.
