@@ -60,6 +60,9 @@ if [ -z "$PY" ]; then
   done
 fi
 [ -n "$PY" ] || { echo "FAIL: no hay Python funcional en PATH"; exit 1; }
+# $PY as the body of a JSON string, for fixtures that write it into a config: with PYTHON set to a Windows path
+# (the release ritual sets it to sys.executable) a raw "$PY" puts invalid escapes like \P into the JSON
+PY_JSON="$("$PY" -c 'import json,sys;print(json.dumps(sys.argv[1])[1:-1])' "$PY")"
 if [ "${USCHA_INSTALLER_P0_D_ONLY:-0}" = "1" ]; then
   "$PY" - "$KIT/install-uscha.py" < "$KIT/tests/blocks/pre_1.py"
   exit $?
@@ -2731,7 +2734,7 @@ mkdir -p title-sb && ( cd title-sb
   printf -- "# ACCEPTANCE\n\n- [ ] uno\n- [ ] dos\n" > title-acc.md
   # ADR-073: static evidence is witnessed -- the fixture declares an analyzer and B below runs it, so a passing gate is a measurement
   mkdir -p r; printf "import os\nos.makedirs('reports', exist_ok=True)\nopen('reports/ruff.json', 'w').write('[]')\n" > t78-an.py
-  printf '{ "defaults": { "acceptance_file": "title-acc.md" },\n  "repos": [ {"name":"solo","path":"r","type":"python","static_commands":[["%s","../t78-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > title-cfg.json
+  printf '{ "defaults": { "acceptance_file": "title-acc.md" },\n  "repos": [ {"name":"solo","path":"r","type":"python","static_commands":[["%s","../t78-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY_JSON" > title-cfg.json
   run init --config title-cfg.json --out L-title-a.json >/dev/null 2>&1
   # A: virgin ledger -> score 0 -> "sin evidencia medida", NOT "no arranca"
   run dashboard --ledger L-title-a.json --json 2>/dev/null | "$PY" -c "
@@ -2817,8 +2820,8 @@ t82_setup() { # $1 = config, $2 = ledger
 }
 # ADR-073: the fixture repo declares an analyzer (a clean SpotBugs report) and t82_setup runs it: static is a witnessed measurement
 printf '%s\n' 'import os' "os.makedirs('target', exist_ok=True)" "open('target/spotbugsXml.xml', 'w').write('<BugCollection></BugCollection>')" > t82-an.py
-printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md" },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > t82-base.json
-printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "readiness_weights": {"coverage": 0} },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > t82-decl.json
+printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md" },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY_JSON" > t82-base.json
+printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "readiness_weights": {"coverage": 0} },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY_JSON" > t82-decl.json
 t82_setup t82-base.json L-t82b.json
 t82_setup t82-decl.json L-t82d.json
 T82_BASE=$(run readiness --ledger L-t82b.json --json 2>/dev/null | "$PY" -c "import json,sys; print(json.load(sys.stdin)['by_repo']['t82sin']['score'])")

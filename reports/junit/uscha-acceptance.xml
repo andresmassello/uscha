@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="906" failures="2" errors="0" skipped="2" timestamp="2026-12-08T19:16:30.413787Z">
+<testsuite name="uscha-acceptance" tests="906" failures="1" errors="0" skipped="2" timestamp="2026-12-08T20:43:43.847257Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -11,7 +11,7 @@
   <testcase classname="uscha.acceptance" name="AC-05_doc_es_en_twins">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-06_smoke_suite_green">
-    <failure message="4 smoke check(s) failed"/>
+    <failure message="3 smoke check(s) failed"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FP-01_fastpath">
   </testcase>
@@ -1701,7 +1701,6 @@
   <testcase classname="uscha.acceptance" name="AC-SR-13_static-run">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SR-14_static-run">
-    <failure message="T229 case failed or missing"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SR-15_static-run">
   </testcase>
