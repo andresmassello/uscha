@@ -194,4 +194,4 @@ control); AC-SR-28 is the new RED replay of the static exception that dies with 
 its bounds; the replays are the only link to the engine. The recorded `deep` run of `deep-shipped-wide.cfg` predates the module and stays an
 advisory until it is run again by hand.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 523 checks · 0 fail; acceptance 904/906.
