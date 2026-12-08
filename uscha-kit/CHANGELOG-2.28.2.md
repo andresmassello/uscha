@@ -25,4 +25,4 @@ That cell took 19 minutes on the v2.27.0 tag and 29 on v2.28.0, whose new T229 b
   the cell's limit and shorter than `publish.yml`'s 55: a queued matrix makes it refuse with I8 while publish would still wait; it fails
   closed and resumes with `--from-step 6`. To be aligned in a later release.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 523 checks · 0 fail; acceptance 905/906.
