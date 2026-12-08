@@ -314,6 +314,8 @@ def case17():
             rep = os.path.join(".uscha", "reviews", tool + "-" + rid + ".md")
             ns["write"](d, rep.replace(os.sep, "/"), "# report " + tool + " " + rid + NL + NL + "Scope: the diff under review, read end to end, with the callers of every changed function and the tests that cover them. Every finding below names its file:line and a reproduction." + NL + NL + "reported: 0, gated (BLOCKER+CRITICAL+HIGH): 0" + NL)
             sh_(d, *(qa + ["log-step", "--repo", "uscha", "--tool", tool, "--iteration", "1", "--reported", "0", "--gated-reported", "0", "--review", rid, "--findings", rep]))
+        # ADR-073 amendment D: the static condition of the floor is a witnessed run over the reviewed tree, taken with the passes
+        sh_(d, *(qa + ["static-run", "--repo", "uscha"]))
         rel = ns["rel_run"](d, "1.0.1", "--message-file", "msg.txt")
         if rel.returncode != 0 or "REFUSED" in rel.stdout or "SEALED" not in rel.stdout:
             p.append("the ritual did not seal: rc=%s %s" % (rel.returncode, rel.stdout[-300:]))

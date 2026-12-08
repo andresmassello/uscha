@@ -28,7 +28,7 @@
     ]
   },
   "subcommands": {
-    "count": 77,
+    "count": 78,
     "list": [
       "bench",
       "bench-curate",
@@ -103,11 +103,12 @@
       "spec-check",
       "spec-doubt",
       "spec-drift",
+      "static-run",
       "summary",
       "test-run",
       "top",
       "waste-check"
     ]
   },
-  "version": "2.27.0"
+  "version": "2.28.0"
 }

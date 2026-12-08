@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.27.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.28.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -100,7 +100,7 @@ BEFORE touching anything.
 
 - **Python 3.8+** (stdlib only — no `pip install`). `cloc` is NOT needed; the LOC is
   counted in Python.
-- For `ingest-gate` and coverage to work, your Maven build must emit the
+- For `static-run` (2.28.0, ADR-073: the witnessed way; `ingest-gate` is the manual diagnostic) and coverage to work, your Maven build must emit the
   reports (your `java-qa-gate` already has the plugins; these are the paths the ledger
   expects):
 
@@ -124,8 +124,8 @@ BEFORE touching anything.
   | ruff        | `ruff check --output-format=json > reports/ruff.json` | `reports/ruff.json` (S*/E9*/F82*→HIGH · B*→MEDIUM · rest→LOW) |
   | mypy        | `mypy src > reports/mypy.txt`                     | `reports/mypy.txt` (error→HIGH · warning→MEDIUM · note→INFO) |
 
-  `ingest-gate` finds them automatically by the repo's type, or with explicit `--ruff/--mypy`.
-  Contract identical to Java: a missing report = the gate didn't run (it never credits fixes).
+  `static-run` and `ingest-gate` find them automatically by the repo's type (`ingest-gate` also takes explicit `--ruff/--mypy`).
+  Contract identical to Java: a missing report = the gate didn't run (it never credits fixes). A `mypy` report needs mypy's own summary line (`Success: no issues found ...` / `Found N errors ...`): one with neither a finding nor a summary is not evidence, and `--no-error-summary` is refused in `static_commands`.
 
   TypeScript/JS (`type: node`, kit 1.5.0):
 
@@ -136,7 +136,7 @@ BEFORE touching anything.
   | eslint      | `eslint . --format json > reports/eslint.json`    | `reports/eslint.json` (error→HIGH · warn→MEDIUM · `security/*` floor HIGH · ruleId null→HIGH) |
   | tsc         | `tsc --noEmit > reports/tsc.txt`                  | `reports/tsc.txt` (error TS → HIGH) |
 
-  `ingest-gate` finds them by the repo's type, or with explicit `--eslint/--tsc`.
+  declare the command in `static_commands` and `static-run` finds it by the repo's type (`ingest-gate` is the manual diagnostic, with explicit `--eslint/--tsc`).
   Same absence contract.
 
   Go (`type: go`, kit 1.6.0):
@@ -147,7 +147,7 @@ BEFORE touching anything.
   | test count  | `gotestsum --junitfile reports/junit.xml -- ./...`| `reports/junit.xml` (wrapped JUnit supported) |
   | golangci    | `golangci-lint run --output.checkstyle.path=reports/golangci.xml` (v2; in v1: `--out-format checkstyle > ...`) | `reports/golangci.xml` (checkstyle format: error→HIGH · warning→MEDIUM; includes gosec if enabled) |
 
-  `ingest-gate` finds it by the repo's type, or with explicit `--golangci`. The
+  declare the command in `static_commands` and `static-run` finds it by the repo's type (`ingest-gate` is the manual diagnostic, with explicit `--golangci`). The
   `_test.go` tests live alongside the code (Go convention) — the LOC classifies them by suffix.
   `vendor/` and `testdata/` are excluded from the LOC. Same absence contract.
   **Watch out for severities**: golangci-lint emits `severity=error` for EVERYTHING unless you
@@ -162,7 +162,7 @@ BEFORE touching anything.
   | test count  | `cargo nextest run` + copy (see note)              | `reports/junit.xml` (wrapped JUnit supported) |
   | clippy      | `cargo clippy --message-format=json > reports/clippy.json` | `reports/clippy.json` (JSONL: error→HIGH · warning→MEDIUM · `code:null` compile-error→HIGH; summaries without span ignored) |
 
-  `ingest-gate` with explicit `--clippy` or by type. Its JSONL evidence is fail-closed:
+  Declare it in `static_commands`; `static-run` reads it by type (`ingest-gate --clippy` is the manual diagnostic). Its JSONL evidence is fail-closed:
   each nonblank line must be a UTF-8 Cargo JSON object with a string `reason`; malformed
   records or malformed compiler diagnostics are rejected before ledger mutation. An empty
   file plus valid Cargo summaries and span-less diagnostic summaries remain clean/noise.
@@ -181,7 +181,7 @@ BEFORE touching anything.
   | test count  | `dotnet test --logger "junit;LogFilePath=$PWD/reports/junit.xml"` (JUnitXml.TestLogger package) | `reports/junit.xml` |
   | roslyn      | `dotnet build /p:ErrorLog="reports/analysis.sarif,version=2"` | `reports/analysis.sarif` (SARIF: error→HIGH · warning→MEDIUM · note→INFO; suppressed ignored) |
 
-  `ingest-gate` with explicit `--sarif` or by type. SARIF is the universal static-analysis
+  Declare it in `static_commands`; `static-run` reads it by type (`ingest-gate --sarif` is the manual diagnostic). SARIF is the universal static-analysis
   format — the parser works for any tool that emits it.
   **Watch out for paths**: relative `LogFilePath` and `CoverletOutput` resolve against the
   TEST PROJECT directory, not the repo root — hence the `$PWD`
@@ -197,7 +197,7 @@ BEFORE touching anything.
   | test count  | `ctest --test-dir build --output-junit ../reports/junit.xml` (CMake ≥3.21) or `--gtest_output=xml:...` | `reports/junit.xml` (flat AND wrapped root supported) |
   | clang-tidy  | `clang-tidy <files> > reports/clang-tidy.txt`     | `reports/clang-tidy.txt` (error→HIGH · warning→MEDIUM · `cert-*`/security floor HIGH) |
 
-  `ingest-gate` with explicit `--clang-tidy` or by type. The build system (CMake/
+  Declare it in `static_commands`; `static-run` reads it by type (`ingest-gate --clang-tidy` is the manual diagnostic). The build system (CMake/
   Bazel/make) belongs to the per-repo adapter — the kit only requires that the reports exist.
   `cmake-build-*` (any CLion profile) and `_deps` are excluded from the LOC.
 
@@ -218,15 +218,14 @@ BEFORE touching anything.
   | test count  | (same `./gradlew test`)                           | `build/test-results/**/TEST-*.xml` (per-class, like surefire) |
   | detekt      | `./gradlew detekt` **separately** (see note)      | `build/reports/detekt/detekt.xml` (checkstyle format: error→HIGH · warning→MEDIUM; absolute paths relativized) |
 
-  `ingest-gate` with explicit `--detekt` or by type. It works the same for Java-over-
+  Declare it in `static_commands`; `static-run` reads it by type (`ingest-gate --detekt` is the manual diagnostic). It works the same for Java-over-
   Gradle. LOC: `src/main` = prod; `src/test` AND custom source sets (`src/
   integrationTest`, `src/functionalTest` — any `src/*Test`) = test
   (`.kt`/`.kts`/`.java`). The JaCoCo requirement: `jacoco` plugin +
   `jacocoTestReport { reports { xml.required = true } }`.
   **Watch out for detekt**: do NOT chain it to the test command — its default is `maxIssues: 0`,
   meaning ONE finding breaks the build and the test run would read red even though
-  the tests pass. Run `./gradlew detekt` separately, before the `ingest-gate`
-  (the lint gate has its own channel).
+  the tests pass. Declare `./gradlew detekt` in `static_commands` (its own channel, separate from the test command), not in the test command.
 
   Swift (`type: swift`, kit 1.9.0):
 
@@ -236,7 +235,7 @@ BEFORE touching anything.
   | test count  | `swift test --xunit-output reports/junit.xml`     | `reports/junit.xml` **+ `reports/junit-swift-testing.xml`** (they are SUMMED — see note) |
   | swiftlint   | `swiftlint lint --reporter checkstyle > reports/swiftlint.xml` | `reports/swiftlint.xml` (checkstyle format: error→HIGH · warning→MEDIUM; absolute paths relativized) |
 
-  `ingest-gate` with explicit `--swiftlint` or by type. LOC: SwiftPM convention
+  Declare it in `static_commands`; `static-run` reads it by type (`ingest-gate --swiftlint` is the manual diagnostic). LOC: SwiftPM convention
   (`Sources/` = prod, `Tests/` + `*Tests.swift` = test). The lcov export needs
   the `llvm-cov export` step against the tests binary (the `.profdata` alone is
   not enough) — leave it in your repo's `test_command_swift`; on macOS it is
@@ -480,12 +479,13 @@ python3 $QL test-run      --repo backend-api
 python3 $QL check-coverage --repo backend-api       # exit 0 = OK, 1 = below threshold
 # run the DECLARED secret / dependency scanners (gitleaks, osv-scanner), record the witnessed verdict (2.22.0):
 python3 $QL security-scan                           # exit 0 clear/advisory, 1 blocking, 2 UNMEASURED
-python3 $QL ingest-gate   --repo backend-api --iteration 1
+# run the DECLARED analyzers (repos[].static_commands), ingest only the reports that run wrote (2.28.0, ADR-073):
+python3 $QL static-run    --repo backend-api        # exit 0 COMPLETED, 1 TIMEOUT/FAILED, 2 NO_REPORT / nothing declared
 python3 $QL summary                                 # human summary
 python3 $QL summary --json                          # includes post_merge_calibration
 ```
 
-If `test-run`/`ingest-gate` say "no report found", it's because the build hasn't generated
+If `test-run`/`static-run` say "no report found", it's because the build hasn't generated
 the XML yet — make sure the declared test command (`mvn test` with the plugins active) writes it.
 `test-run` exits 2 when no test command is declared: the kit never guesses one.
 
@@ -588,7 +588,7 @@ python3 $QL simplicity-check --diff changes.diff --json        # consumed by usc
 
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (77 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (78 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
 
 **Method guard (2.23.0, ADR-069).** `drift` measures five signals against the ledger (code after the last witnessed
 `test-run` and a commit after the last review block; three more advise); on Claude Code the `Stop` hook stops the first
@@ -604,6 +604,13 @@ window) of `code-review`, `judgment-day` and `improve` over the final code, a gr
 active cap; a code commit after a pass invalidates it, `floor-exception` (a human's act, per tool) is the only way round
 it, and a project READY today without the three tools reads NOT READY after the upgrade. See
 [Quality floor](REFERENCE.md#quality-floor-adr-070-2250---did-the-three-quality-tools-review-the-code-that-ships).
+
+**Witnessed static evidence (2.28.0, ADR-073).** `static-run --repo R` runs the analyzers the repo declares in `static_commands`
+(every entry, in order, whatever the earlier ones exit), ingests only the reports that run wrote and links each `static-gate` step to
+an `SR-n` record; `readiness`, `converged` and `phase` count a linter step only while its run is still at the current tree and of the declaration resolved now, and a step
+from `ingest-gate` is shown as `unwitnessed` (never clean; a red one still blocks until a `static-run` rewrites each of its report paths clean and lifts it, or a human `floor-exception --tool static` in force suspends it; except a red recorded by 2.27 or earlier without per-path results: its only exits are a later legacy clean record or the human exception). Findings never move the exit code. Nothing declared is UNMEASURED
+(exit 2); `doctor` names a lint-capable repo with no `static_commands`. **Static analysis is also part of the completion floor** (amendment D): READY, `check-terminado` and `pr-ready` need a COMPLETED `static-run` at the final tree for every lint-capable repo, or a human `floor-exception --repo R --tool static`; a project finished before 2.28.0 that declares no `static_commands` reads not-READY until then. See
+[Witnessed static evidence](REFERENCE.md#witnessed-static-evidence-adr-073-2280---who-ran-this-analyzer).
 
 `gate-check --repo R` SCOPES the diff to `repos[R].path` (2.2.0): in a monorepo one `git diff`
 carries every repo's hunks, and a sibling's findings are neither this repo's report nor this
@@ -647,8 +654,8 @@ cores — a 2–4-core CI runner gains much less than a workstation.
 - **ADR experiments are visible hypotheses.** `Status: Experiment` requires Hypothesis, Feedback Signal, Review By/Trigger, Promote Criteria and Rollback/Supersede Criteria. Missing or expired metadata is shown by `dashboard --json`/Mirador as advisory, not as a hard PR gate.
 - **Tracked `.md` protocol.** Before touching CLAUDE.md / plan/delta docs / docs/adr,
   the skill asks for the current version of the file (it doesn't regenerate and overwrite real progress).
-- `ingest-gate` credits a fix only if the report EXISTS and came back clean; a missing
-  report = the gate didn't run (it doesn't invent zeros).
+- `static-run` (and the manual `ingest-gate`) credit a fix only if the report EXISTS and came back clean; a missing
+  report = the gate didn't run (it doesn't invent zeros). Since 2.28.0 only a `static-run` record gates; `ingest-gate` records are shown as `unwitnessed`.
 
 ## Setting up the workbench (generic setup)
 

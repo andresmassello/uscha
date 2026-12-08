@@ -101,7 +101,10 @@ def fixture():
         "project": "rl", "defaults": {"acceptance_file": "ACCEPTANCE.md",
                                       "qa_tools_external": ["judgment-day", "improve"]},
         "repos": [{"name": "uscha", "path": ".", "type": "python",
-                   "test_command": [sys.executable.replace(chr(92), "/"), "fake-suite.py"]}],
+                   "test_command": [sys.executable.replace(chr(92), "/"), "fake-suite.py"],
+                   # ADR-073 amendment D: a finished project has a witnessed static run; the stand-in suite below runs it
+                   "static_commands": [[sys.executable.replace(chr(92), "/"), "-c",
+                                        "import os; os.makedirs('reports', exist_ok=True); open('reports/ruff.json', 'w').write('[]')"]]}],
         "integration": {"enabled": False}}, indent=2) + NL)
     write(d, "ACCEPTANCE.md", "# A" + NL * 2 + "- [x] AC-01 - a" + NL + "- [ ] AC-02 - b" + NL)
     write(d, "README.md", "A repo." + NL)
@@ -131,6 +134,7 @@ def fixture():
           + "    rep = os.path.join('.uscha', 'reviews', tool + '-' + rv + '.md')" + NL
           + "    open(rep, 'w').write('# report ' + tool + ' ' + rv + chr(10) * 2 + 'Scope: the fixture diff, read end to end, with the callers of every changed function and the tests that cover them. Every finding below names its file:line and a reproduction.' + chr(10) * 2 + 'reported: 0, gated (BLOCKER+CRITICAL+HIGH): 0' + chr(10))" + NL
           + "    subprocess.run(Q + ['log-step', '--repo', 'uscha', '--tool', tool, '--iteration', '1', '--reported', '0', '--gated-reported', '0', '--review', rv, '--findings', rep], capture_output=True, text=True)" + NL
+          + "subprocess.run(Q + ['static-run', '--repo', 'uscha'], capture_output=True, text=True)" + NL
           + "print('RESULT: 7 ok " + DOT + " 0 fail')" + NL
           + "print('ACCEPTANCE: 5/5 criteria measured green')" + NL)
     sh(d, sys.executable, os.path.join(d, "uscha-kit", ".claude", "skills", "uscha-devloop",
@@ -215,6 +219,16 @@ def measure():
     why["AC-RL-01"] = "diverged=%r mid-merge=%r ahead-and-dirty=%r" % (
         diverged[-110:], mid_merge[-110:], ahead[-110:])
 
+    # I9 (2.28.0): the CI lint holds at X. A stand-in tools/shellcheck-baseline.py answers 1 (a new finding), 2 (ShellCheck missing) or 0
+    def stub(code):
+        write(base, "tools/shellcheck-baseline.py", "import sys" + NL + "sys.exit(%d)" % code + NL)
+    lint_new = committed_check(base, "1.0.1", lambda: stub(1))
+    lint_missing = committed_check(base, "1.0.1", lambda: stub(2))
+    lint_ok = committed_check(base, "1.0.1", lambda: stub(0))
+    res["AC-RL-08"] = bool("WOULD REFUSE -- I9" in lint_new and "WOULD REFUSE -- I9" in lint_missing
+                           and "shellcheck-py==0.11.0.1" in lint_missing and "WOULD REFUSE" not in lint_ok)
+    why["AC-RL-08"] = "new=%r missing=%r ok=%r" % (lint_new[-110:], lint_missing[-140:], lint_ok[-80:])
+
     no_place = committed_check(
         base, "1.0.1",
         lambda: write(base, "uscha-kit/CHANGELOG-1.0.1.md", CL_BODY.replace(PLACEHOLDER, "none")))
@@ -251,7 +265,7 @@ def measure():
         and x_paths == sorted(list(SURFACES) + ["SYSTEM-FACTS.json", "src/app.py"]
                               + list(FX_SKILLS_MD))
         and all("uscha kit: 1.0.1" in body for body in stamped)
-        and x1_paths == ["QA-LEDGER.json", "reports/junit/TEST-fake.xml",
+        and x1_paths == ["QA-LEDGER.json", "reports/junit/TEST-fake.xml", "reports/ruff.json",   # ADR-073 amendment D: the static report is evidence too
                          "uscha-kit/CHANGELOG-1.0.1.md"]
         and PLACEHOLDER not in cl_after and FILLED in cl_after)
     why["AC-RL-03"] = "rc=(%s,%s) X=%s X+1=%s stamped=%s" % (

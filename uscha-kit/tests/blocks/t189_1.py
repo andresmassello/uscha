@@ -185,6 +185,9 @@ def app_fixture(rtype, big):
               "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
         if p.returncode != 0:
             BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
+    # ADR-073 amendment D: a lint-capable repo needs a witnessed static run to reach the completion floor
+    from _witness import static_complete
+    static_complete(ENG, d, "QA-LEDGER.json", "app")
     return d
 
 
@@ -426,6 +429,10 @@ def measure():
             for tag in ("clean", "dirty"):
                 if tag == "dirty":
                     write(os.path.join(d, "app", "src", "M.java"), "class M { int v; }" + NL)
+                    # ADR-073 amendment D: the static run is bound to its tree like the test-run; re-witness it on the
+                    # dirty tree so the new engine's extra gate reads the same as the old engine's
+                    from _witness import static_complete
+                    static_complete(ENG, d, "QA-LEDGER.json", "app")
                 for argv in CMDS:
                     a, b = q(d, *argv, eng=old), q(d, *argv)
                     if (a.returncode, mask(a.stdout), a.stderr) != (b.returncode, mask(b.stdout), b.stderr) or not a.stdout:

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # _jobs.sh -- parallel units for smoke-engine.sh (ADR-053, default flipped by ADR-054). Sourced,
 # never executed.
 #

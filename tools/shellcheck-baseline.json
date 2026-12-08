@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "uscha-kit/tests/_jobs.sh": {
+      "SC2030": 2,
+      "SC2031": 2
+    },
+    "uscha-kit/tests/smoke-engine.sh": {
+      "SC1091": 1,
+      "SC2015": 181,
+      "SC2018": 1,
+      "SC2019": 1,
+      "SC2034": 2,
+      "SC2086": 3,
+      "SC2155": 1,
+      "SC2162": 2,
+      "SC2181": 8,
+      "SC2319": 1,
+      "SC2329": 95
+    }
+  },
+  "schema": "uscha/shellcheck-baseline@1"
+}

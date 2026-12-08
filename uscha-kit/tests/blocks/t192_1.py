@@ -105,6 +105,9 @@ def fixture(big):
               "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
         if p.returncode != 0:
             BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
+    # ADR-073 amendment D: a lint-capable repo needs a witnessed static run to reach the completion floor
+    from _witness import static_complete
+    static_complete(ENG, d, "QA-LEDGER.json", "app")
     return d
 
 

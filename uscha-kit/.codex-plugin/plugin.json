@@ -1,6 +1,6 @@
 {
   "name": "uscha",
-  "version": "2.27.0",
+  "version": "2.28.0",
   "description": "Uscha spec-driven development methodology for coding agents. Includes npm/npx router.",
   "author": {
     "name": "Andres Massello",

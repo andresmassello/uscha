@@ -50,7 +50,7 @@ itself.
    The script performs the six steps (preflight; bump the six surfaces + regenerate
    `SYSTEM-FACTS.json`; commit the working tree AND the bump as X; run the suite as
    `qa_ledger.py test-run --repo uscha`; record the evidence as X+1; seal, push, tag) and every
-   refusal names the invariant it protects. **I1-I8 are defined in the docstring of
+   refusal names the invariant it protects. **I1-I9 are defined in the docstring of
    `tools/release.py` -- read them there, not here.** The gated published claims are ONE list,
    `tools/facts-gated-files.txt` (its header explains the `# canonical` / `# deployed` halves;
    both are written, and an unreadable gated file is a refusal). Since 2.25.0 `site/docs/` is NOT
@@ -189,6 +189,15 @@ itself.
   cells went red while local Windows stayed green, the mirror image of the bash 3.2 trap.
   **Always `os.path.realpath` BOTH sides before comparing paths.** Same lesson, different
   platform: the matrix cell is the instrument, not the dev box.
+
+- **The CI `lint` job (2.28.0) is a gate, and the release ritual runs its ShellCheck half first.** `lint` runs `actionlint` over every
+  workflow and `python tools/shellcheck-baseline.py check` over the tracked `*.sh`; both tools are pinned from PyPI
+  (`python -m pip install shellcheck-py==0.11.0.1 actionlint-py==1.7.12.25`). The ShellCheck baseline
+  (`tools/shellcheck-baseline.json`) counts findings per (file, code): only a count ABOVE it fails, and a count below it only prints, so
+  an improvement is not recorded until someone runs `--update` -- do that on purpose, never to silence a new finding. `tools/release.py`
+  preflight (I9) runs ONLY the baseline check (`actionlint` is CI-only: run it yourself before pushing a workflow change) and refuses on a
+  new finding (exit 1) and on exit 2. **I9 needs ShellCheck ON THE PATH**: with the pip user Scripts directory off PATH it refuses with an
+  "install it" message even though ShellCheck is installed (put the directory on PATH). `publish.yml`'s fallback path runs the same lint.
 
 - The PNGs in `docs/` are regenerated from `docs/diagram-sources/*.html` with headless Edge
   (`--force-device-scale-factor=2`) + PIL autocrop (the render clips ~70px at the bottom if the

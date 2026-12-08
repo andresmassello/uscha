@@ -239,16 +239,24 @@ def measure():
     # --- AC-RP-09: quick = one code-review pass plus the linters once as a gate -- the deep list
     # (three tools) is not required, and a gated linter still blocks
     mark = len(BAD)
-    d = project("quick", T_QUICK, order=TOOLS3)
+    # 2.28.0 (ADR-073): the linters' run is WITNESSED, so the report comes out of a declared `static_commands` (a stand-in
+    # analyzer that copies ruff-in.json to reports/ruff.json) and is ingested by `static-run`; an `ingest-gate` record no longer gates
+    STUB = NL.join(["import os, shutil", "os.makedirs('reports', exist_ok=True)",
+                    "shutil.copyfile('ruff-in.json', os.path.join('reports', 'ruff.json'))", ""])
+    # the stub is in the BASE commit and its inputs/outputs are quick-tier paths, so the change under review is still a.py alone
+    t_quick_sr = dict(T_QUICK, quick=T_QUICK["quick"] + ["ruff-in.json", "reports/**"])
+    d = project("quick", t_quick_sr, order=TOOLS3, base={"ruff_stub.py": STUB})
+    conf = json.loads(io.open(os.path.join(d, "uscha.config.json"), encoding="utf-8").read())
+    conf["repos"][0]["static_commands"] = [[XPY, "ruff_stub.py"]]
+    write(os.path.join(d, "uscha.config.json"), json.dumps(conf, indent=2) + NL)
+    write(os.path.join(d, "api", "ruff-in.json"), "[]" + NL)
+    must(q(d, "static-run", "--repo", "api"), "static-run clean")
+    tests(d)                                  # after the report files exist: the floor counts every changed path as code
     rec = review(d, CR, 1)
-    clean = os.path.join(d, "ruff-clean.json")
-    write(clean, "[]" + NL)
-    must(q(d, "ingest-gate", "--repo", "api", "--iteration", "1", "--ruff", clean), "ingest")
     ok1 = phase(d, floor=True)
-    dirty = os.path.join(d, "ruff-dirty.json")
-    write(dirty, json.dumps([{"code": None, "filename": "a.py", "location": {"row": 1},
-                              "message": "syntax"}]) + NL)
-    must(q(d, "ingest-gate", "--repo", "api", "--iteration", "2", "--ruff", dirty), "ingest")
+    write(os.path.join(d, "api", "ruff-in.json"), json.dumps([{"code": None, "filename": "a.py", "location": {"row": 1},
+                                                              "message": "syntax"}]) + NL)
+    must(q(d, "static-run", "--repo", "api"), "static-run dirty")
     no2 = phase(d)
     res["AC-RP-09"] = bool(len(BAD) == mark and rec.get("tier") == "quick" and ready(ok1)
                            and refused(no2, "static-gate", "ruff"))
@@ -418,7 +426,7 @@ def measure():
         review(d, CR, 2)
         floor_complete(ENG, d, "QA-LEDGER.json", "api", ENV)       # 2.25.0: the floor, so phase still reads pr-ready as in 2.15.1
         r4 = start(d, CR, 4)
-        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "")) == qf_norm(q(d, *a, eng=pe).stdout)
+        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "").replace("no witnessed static run in:", "static gate NEVER ran in:")) == qf_norm(q(d, *a, eng=pe).stdout)
                    for a in (["readiness"], ["readiness", "--json"],
                              ["phase", "--repo", "api", "--require", "pr-ready"],
                              ["converged", "--repo", "api"]))

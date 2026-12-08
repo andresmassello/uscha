@@ -122,6 +122,10 @@ def rv_pass(d, tool, with_counts=True):
 def passes(d):
     for t in FLOOR:
         rv_pass(d, t)
+    # ADR-073 amendment D: the floor also reads the static condition; a case about another gate gets it completed
+    sys.path.insert(0, os.path.join(kit, "tests"))
+    from _witness import static_complete
+    static_complete(ENG, d, "QA-LEDGER.json", "api")
 
 
 def readiness(d, env=None, text=False):

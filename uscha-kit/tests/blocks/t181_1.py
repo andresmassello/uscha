@@ -318,7 +318,7 @@ def measure():
                  ["phase", "--repo", "backend-api", "--require", "pr-ready"],
                  ["phase", "--repo", "backend-api", "--json"],
                  ["converged", "--repo", "backend-api"])
-        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "")) == qf_norm(q(d, *a, eng=pe).stdout) for a in argvs)
+        same = all(qf_norm(q(d, *a).stdout.replace("--- security: not declared\n", "").replace("no witnessed static run in:", "static gate NEVER ran in:")) == qf_norm(q(d, *a, eng=pe).stdout) for a in argvs)
         res["AC-SL-01"] = bool(len(BAD) == mark and same and set(rec) == keys216)
         why["AC-SL-01"] = "same=%s keys=%r bad=%r" % (same, sorted(set(rec) ^ keys216),
                                                       BAD[mark:][:2])

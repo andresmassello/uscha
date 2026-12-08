@@ -93,6 +93,10 @@ def fixture():
                   "--files-changed", "0", "--tests-passed", "true", "--review", rv, "--findings", findings_file(d, t, rv))
             if p.returncode != 0:
                 BAD.append("log-step rc=%s %s" % (p.returncode, p.stderr[-120:]))
+    # ADR-073 amendment D: a lint-capable repo needs a witnessed static run to reach the completion floor
+    from _witness import static_complete
+    for r in REPOS:
+        static_complete(ENG, d, "QA-LEDGER.json", r)
     return d
 
 
@@ -187,6 +191,13 @@ def measure():
         diffs = []
 
         def same_everywhere(tag):
+            # ADR-073 amendment D: a lint-capable repo's static run is bound to the tree it ran on, like the test-run;
+            # re-witness it on the tree under comparison, so the new engine's extra gate reads the same as the old one's
+            from _witness import floor_complete
+            for r in REPOS:
+                # everything the completion floor needs on THIS tree: tests, the three passes, the static run
+                q(d, "test-run", "--repo", r)
+                floor_complete(ENG, d, "QA-LEDGER.json", r, ENV, include_order=True)
             for argv in READ_CMDS:
                 a, b = q(d, *argv, eng=old), q(d, *argv)
                 if sig(a) != sig(b):
@@ -213,6 +224,12 @@ def measure():
         write(os.path.join(d, "api", "mod.py"), "v = 9" + NL)
         rc2, out2, _c, _m = run_inproc(d, ["readiness", "--json"], mod)
         rc3, out3, _c, _m = run_inproc(d, ["test-run", "--repo", "api"], mod)
+        # ADR-070 / ADR-073 amendment D: the edited tree is brought to what the floor needs (passes, static run), so the
+        # engine under test is not capped by a floor the fixture never completed
+        from _witness import floor_complete
+        for r in REPOS:
+            q(d, "test-run", "--repo", r)
+            floor_complete(ENG, d, "QA-LEDGER.json", r, ENV, include_order=True)
         rc4, out4, _c, _m = run_inproc(d, ["readiness", "--json"], mod)
         rc5, out5, _c, _m = run_inproc(d, PHASE, mod)
         want4, want5 = q(d, "readiness", "--json", eng=old), q(d, *PHASE, eng=old)

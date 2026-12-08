@@ -245,7 +245,7 @@ FAMILIES = (
     (".df-cases.json", "dogfood-ancestry", "T150",                  # ADR-041
      _seq("AC-DF", 2, 5)),
     (".rl-cases.json", "release-ritual", "T151",                    # ADR-041
-     _seq("AC-RL", 1, 7)),
+     _seq("AC-RL", 1, 8)),
     (".dc-cases.json", "docs-generated", "T152",                    # 1.97.0
      _seq("AC-DC", 1, 4)),
     # AC-FW-08 is the RED PROBE: it runs the v2.1.0 engine out of git -- without it (no git, a
@@ -520,6 +520,9 @@ FAMILIES = (
     # AC-EX-07 reads the repo root (REFERENCE, docs/adr): None = UNMEASURED from an extracted kit.
     (".exec-view-cases.json", "exec-view", "T228",                          # 2.27.0, ADR-072
      _seq("AC-EX", 1, 7)),
+    # AC-SR-14 reads the repo root (README.md, the facts gate): None = UNMEASURED from an extracted kit.
+    (".static-run-cases.json", "static-run", "T229",                          # 2.28.0, ADR-073
+     _seq("AC-SR", 1, 63)),
     # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.
     (".site-docs-cases.json", "site-docs-not-committed", "T213",              # 2.25.0
      _seq("AC-FW", 9, 10)),

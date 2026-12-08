@@ -22,12 +22,12 @@ You are running a disciplined development + QA cycle across one or more reposito
 The measurement engine is `./.claude/skills/uscha-devloop/qa_ledger.py` per project, or the installed Codex/Claude global engine (stdlib Python 3).
 **All metrics come from the ledger — never estimate counts from memory.** Run every
 QA tool through the ledger so the final retrospective is real. The ledger contract has
-two tiers: **measured** records (snapshots, ingest-gate, log-gate — parsed from real
+two tiers: **measured** records (snapshots, static-run, log-gate — parsed from real
 artifacts; these can block) and **self-reported** agent counts (log-step — narration
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.27.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.28.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -462,6 +462,11 @@ Per loop nothing changes: the tiers, the order and the profile decide what runs 
 purpose. At COMPLETION -- `readiness` READY, a `check-terminado` seal, `pr-gate` pr-ready -- the
 ENGINE asks for more, and no config key or flag lowers it:
 
+- **Every repo of a lint-capable type has a COMPLETED `static-run` current at the final tree with no gated finding open (ADR-073
+  amendment D).** A repo that declares no `static_commands` fails this with a named reason: not declaring is no way out. The only exit is
+  a human `floor-exception --repo R --tool static --reason ...`, from the owner's own terminal, which a later code commit invalidates
+  like a pass. `readiness` shows it next to the review tools: `static pass`, `static missing`, `static invalidated`, `static red`,
+  `static exception FE-n`.
 - **Each of `code-review`, `judgment-day` and `improve` (and any tool the project added to
   `qa_tools_order`) has a REAL pass over the branch's final code.** Real means: witnessed
   (`review-start` ... `log-step --review RV-n`) AND `--findings <file>`, the report that pass
@@ -595,7 +600,7 @@ After **each** tool pass:
 3. Log the agent QA tools (code-review / judgment-day / improve) with `log-step`,
    using counts from each tool's own summary. These counts are **self-reported
    narration** (recorded for churn/retrospective); the blocking signals in this loop
-   are the MEASURED records — ingest-gate, log-gate, snapshots:
+   are the MEASURED records — static-run, log-gate, snapshots:
 
 ```bash
 # --findings is the report this pass produced, written AFTER review-start (ADR-070)
@@ -708,17 +713,23 @@ conditional `--- field <repo>: ...` line per repo that declares a corpus or ran 
 no weight in the score (that dimension is deferred to its own ADR).
 
 4. The **static analysis gate** (`java-qa-gate`: Checkstyle/PMD/SpotBugs/FindSecBugs)
-   is NOT counted by hand. Run the gate so its XML reports are written, then ingest
-   them — the ledger parses the reports, normalizes severities to the common gate
-   scale, splits FindSecBugs (SECURITY) out from SpotBugs, and computes the real
-   `fixed` count by diffing finding-IDs against the previous run:
+   is NOT counted by hand and its reports are NOT produced by hand. The project declares its
+   analyzers once (`repos[].static_commands` in `uscha.config.json`); `static-run` runs them,
+   ingests only the reports that run wrote, and the ledger parses them, normalizes severities
+   to the common gate scale, splits FindSecBugs (SECURITY) out from SpotBugs, and computes the
+   real `fixed` count by diffing finding-IDs against the previous run. A static-gate step counts
+   only while its `static-run` still describes the code (ADR-073): re-run it after every change.
 
 ```bash
-# run your java-qa-gate first (it must emit:
-#   target/checkstyle-result.xml, target/pmd.xml, target/spotbugsXml.xml)
-python3 $QL ingest-gate --repo <REPO> --iteration <N>
-# one static-gate step is logged per linter; pass --combined to merge into one.
+python3 $QL static-run --repo <REPO>
+# every declared command runs, in order, whatever the earlier ones exit; one static-gate step
+# per linter whose report the run wrote. Exit 0 COMPLETED, 1 TIMEOUT/FAILED, 2 NO_REPORT or
+# nothing declared (UNMEASURED) -- findings never move the exit code.
 ```
+
+`ingest-gate` stays as a manual, diagnostic verb: its records never count as clean (shown as
+`unwitnessed`), but one with gated findings still blocks `converged` and `pr-ready` until a `static-run` replaces it. Nothing declared in `static_commands`: say so, do not run the analyzer by hand
+and ingest the XML -- declare it (the README has a Maven and a Python example).
 
 Severity normalization: Checkstyle error→HIGH / warning→MEDIUM; PMD priority
 1→BLOCKER … 5→LOW; SpotBugs priority 1→HIGH / 2→MEDIUM / 3→LOW; FindSecBugs
@@ -1015,7 +1026,7 @@ reads `SPEC_STALE`, mention it in the close block's `Blocks:` line as advisory c
 **Single-verdict view (kit 1.25.0, anti-ceremony).** By default `readiness` is ONE
 screen: the verdict line, any conditional warning that actually fired (it speaks only
 when it matters), and a `--- gates:` line that COLLAPSES every persisted gate record —
-the per-language linter gates (`*-qa-gate` from `ingest-gate`) plus the discrete fact
+the per-language linter gates (the linter steps `static-run` wrote while its run is current) plus the discrete fact
 gates (`gate:*` from `log-gate`, `rubric:grade`, `blocker:*` from `flag-blocker`) — into
 `N ok / M bloqueando (repo/gate...)`. This
 is presentation over facts already in the ledger — it never recomputes the score, so

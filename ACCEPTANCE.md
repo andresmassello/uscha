@@ -811,7 +811,7 @@ silence and exited 0, and the synthetic `integration` scope crashing `fastpath-e
 Shipped in 1.96.0. The ritual was ~20 manual steps and eight ordering invariants written as prose
 in `CLAUDE.md` rule 9, with the most dangerous one -- never amend X after the record -- in capitals
 because it had been hit. Prose a human re-reads is not an instrument. `tools/release.py` performs
-the six steps and REFUSES loudly, naming the invariant (I1..I8) each refusal protects. It is
+the six steps and REFUSES loudly, naming the invariant (I1..I8; I9 since 2.28.0) each refusal protects. It is
 repo-level and never shipped: `package.json` `files` does not carry `tools/`, so a bug in it can
 cost a release but can never reach an installed kit. It imports `_src_relevant` from the engine by
 path rather than re-typing the extension tables -- one definition of "a change that invalidates a
@@ -828,6 +828,7 @@ against the repo it is about to release.
 - [x] AC-RL-05 - an X+1 whose staged set carries a source-relevant path (by the engine's own `_src_relevant`) is refused naming I6: the ledger commit carries evidence, never code.
 - [x] AC-RL-06 - the whole ritual runs from a `git worktree add` of a wip branch while main is checked out in the primary tree (repo rule 9's own shape): the six steps complete, `check-terminado` prints SEALED at X+1 (I7), the push lands on `origin/main`, and the busy local `main` ref is left untouched with `git -C <path> merge --ff-only <sha>` printed for the human. Nothing is ever checked out - `git checkout main` inside a worktree fails with "already checked out at ...", which would have refused every real release.
 - [ ] AC-RL-07 - a local tag that is a different object than origin's tag of the same name but names the SAME commit (re-created and pushed from another clone) no longer makes preflight refuse: it is re-pointed to origin's object and named; when it names a DIFFERENT commit, preflight refuses naming I1, the tag and both commits. The private namespace the remote tags are read into is always removed (2.12.1).
+- [ ] AC-RL-08 - (I9, IM5-01) the release preflight runs `tools/shellcheck-baseline.py check` and refuses, naming I9, on a new ShellCheck finding (exit 1) and on a missing ShellCheck (exit 2, with the pinned `pip install` line); a clean check passes.
 
 ## Docs as generated artifacts (1.97.0) - closes on green `AC-DC-nn` smoke assertions
 
@@ -1463,7 +1464,7 @@ in `defaults`, so the origin ladder now reads DOTTED knob names. Measured by T16
 - ADR-037 — `o` triggers the command the HUMAN supplied at launch, then the engine's own `snapshot` ingests; the TUI never decides what to run and never writes.
 - ADR-038 — TERMINADO is sealed to the exact code state: reports are content-hashed at ingest, the seal is DERIVED at read time (never stored), and DONE does not render 100% while it is measured broken (INV-T1, INV-TOP-06).
 - ADR-039 — Evidence freshness is decided by CONTENT and COMMIT, not by the clock alone: a report is current when no source changed since the run that produced it, whatever the mtimes say; and the seal tolerates commits that touch no source (amends ADR-038).
-- ADR-041 — The dogfooding criterion is decided by git ANCESTRY, not by a wall clock — and the release ritual is a script that refuses (I1..I8), not prose a human re-reads.
+- ADR-041 — The dogfooding criterion is decided by git ANCESTRY, not by a wall clock — and the release ritual is a script that refuses (I1..I9), not prose a human re-reads.
 - ADR-042 — The cross-vendor arm: a SECOND vendor compiles the whole bench, blind, under the same withheld oracles; `--write-mode return` because the machine's approval policy forbids exec writes, and 0 executed commands means the confound that mode would have introduced does not exist.
 - ADR-043 — The simplicity score ADVISES by default: only a declared budget plus `defaults.simplicity.gate` makes it exit 1, `max_nesting` is named as the indentation proxy it is, and `log-gate --verdict advisory` records a measured, non-gating run that never reads as `ok`.
 - ADR-044 — The agent asks for DECISIONS, never for INFORMATION: information the tree holds is READ, and every acceptance criterion, ADR decision item or `HANDOFF.md` rule the AGENT introduced carries `(origin: agent)` until a human confirms THAT item with `confirmed: YYYY-MM-DD` — reported by `spec-check` and `readiness` as ADVISORY.
@@ -2474,7 +2475,8 @@ without the tag in git).
   empty, non-string, an unknown key, a non-object `language`) makes every command that loads the config
   exit 2, naming `uscha.config.json` and the key; well-formed tags such as `eu`, `pt-BR` and `zh-Hans` are accepted.
 - [ ] AC-LG-02 - with no `language` key every command's output is byte-identical to 2.17.1 (`doctor`
-  gains exactly the one language line of AC-LG-04).
+  gains exactly the one language line of AC-LG-04; amended by ADR-073: and, in a project whose lint-capable repo declares no
+  `static_commands`, the one advisory row of AC-SR-13, which the comparison masks as it masks the ADR-065 lines).
 - [ ] AC-LG-03 - `init --language X` writes both settings; `--conversation-language` and
   `--artifacts-language` write one each and override `--language`; `init` without a flag writes no
   `language` key.
@@ -2881,9 +2883,9 @@ never timed (T192).
   engine, and `lang-compare` still refuses arms whose oracles differ and
   an arm with no oracle (exit 2, same messages).
 - [ ] AC-SM-12 - repo rule 9 in `CLAUDE.md` is a short paragraph that points at the docstring of
-  `tools/release.py` for I1-I8 instead of re-narrating them, keeps the two facts the script cannot enforce
+  `tools/release.py` for I1-I9 instead of re-narrating them, keeps the two facts the script cannot enforce
   (never amend X after the record; the tag waits for the 4-cell CI run), and that docstring carries each of
-  I1-I8, the branch-2 / tag-4 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
+  I1-I9, the branch-2 / tag-4 cell split, `head_branch` and the `HEAD:main` push. The suite-time sentence points
   at the `test_runs` fields (AC-SM-09) instead of a frozen number. UNMEASURED outside this repo.
 
 ## Config refusals, --json on the read verbs, the top ladder (2.21.0) - closes on green `AC-UX-nn` smoke assertions
@@ -3615,3 +3617,86 @@ verb over a throw-away git repo with its own `ACCEPTANCE.md`, report, config and
   `.uscha/` profile log.
 - [ ] AC-EX-07 - `REFERENCE.md` names `exec-view` and `exec_view.capabilities`; one ADR with `executive` in its name exists,
   carries `model: not-needed` and an origin mark somewhere in its text (confirmed or not; not tied to the `model:` line), and is listed in `docs/adr/INDEX.md`. UNMEASURED from an extracted kit.
+
+## Witnessed static evidence (ADR-073, 2.28.0) - closes on green `AC-SR-nn` smoke assertions (T229)
+
+`static-run` runs the analyzers a project declared and honors only the reports that run wrote. Every case runs the verb over a
+throw-away git repo with a commit, a config and an initialised ledger; the analyzers are stand-in Python scripts that write a
+known report, so neither SpotBugs nor ruff is needed. Narrative: ADR-073 (Accepted, decided by the owner on 2026-12-07). It claims
+what T229 runs: static findings reach the seal through the readiness cap AND, since amendment D, through the completion-floor `static` condition (AC-SR-23..28).
+
+- [ ] AC-SR-01 - with no `static_commands`, `static-run` prints UNMEASURED, exits 2 and records nothing: no `static_runs` entry and no static-gate step.
+- [ ] AC-SR-02 - every command runs in order even when an earlier one exits non-zero (three commands, exit 3 / 0 / 5, all ran, in order); each command's exit code is recorded.
+- [ ] AC-SR-03 - a report present before the run and untouched by it is not born and not ingested (a pre-written
+  `spotbugsXml.xml` with commands that write nothing: `NO_REPORT`, exit 2, no step, no report on the record).
+- [ ] AC-SR-04 - a born report yields a `static-gate` step carrying `run_id: SR-n`; the run record holds commit, tree,
+  commands with origin and exit codes, `wall_ms`, shell, platform, `dirty`, and each born report with its sha256.
+- [ ] AC-SR-05 - findings in a born report give `COMPLETED` and exit 0 (three gated findings reached the ledger).
+- [ ] AC-SR-06 - a command that times out gives exit 1 and `TIMEOUT`, and one that cannot start gives exit 1 and `FAILED`, with its
+  `output_tail`; neither writes a step.
+- [ ] AC-SR-07 - a command that fails and leaves its report unborn is named in `missing` with its `output_tail`; the report the
+  other command wrote is ingested.
+- [ ] AC-SR-08 - a `static-gate` step written by `ingest-gate` (no `SR` link) is shown as `unwitnessed` (in the readiness facts and in
+  the text) and static reads UNMEASURED in `readiness` (dimension 0.0). (amended by ADR-073 amendment C: its gated findings are NOT dropped -- they keep blocking; see AC-SR-18.)
+- [ ] AC-SR-09 - after a `static-run` and a later source edit, static reads UNMEASURED and `stale`, and a stale RED record keeps blocking
+  (amended by ADR-073 amendment C: it used to lift with the staleness); a non-source edit does not make the run stale; a later
+  commit of other source keeps it UNMEASURED.
+- [ ] AC-SR-10 - the reports `static-run` writes (untracked `target/` and `reports/` files) do not change the tree stamp it records:
+  `readiness` run right after reads the run as current and the recorded tree carries no dirty source.
+- [ ] AC-SR-11 - `static_reports` with a non-default path is witnessed at that path; without it the same command is `NO_REPORT`
+  (the type globs apply).
+- [ ] AC-SR-12 - a string entry runs through the shell (a redirect works) and an argv entry without one; commands resolve from the
+  live config, then the frozen copy, and the origin is recorded; a malformed `static_commands` is refused at `init` and a malformed
+  `static_reports` by the verb, each naming its key.
+- [ ] AC-SR-13 - `doctor` names every lint-capable repo with no `static_commands` in one `warn` row (a flutter repo and a declared repo are not named); the exit code does not move.
+- [ ] AC-SR-14 - the README documents `static-run` with the Maven (SpotBugs + FindSecBugs) and Python (`ruff` + `mypy`)
+  examples; the facts gate (`facts --check` over `tools/facts-gated-files.txt`) passes. UNMEASURED from an extracted kit.
+- [ ] AC-SR-15 - (ADR-073 amendment A) the reports a `static-run` wrote are not code for the completion floor: a tracked report it rewrites leaves an earlier test-run and a review stamp unmoved, while a later hand edit of that file moves it.
+- [ ] AC-SR-16 - (ADR-073 amendment B) a 0-byte born report counts only when its command exited 0: empty plus non-zero exit goes to `missing` with exit code and tail (`NO_REPORT`, exit 2 when nothing else was born); empty plus exit 0 is `COMPLETED` with 0 findings; attribution is per command.
+- [ ] AC-SR-17 - `readiness` shows `tests green` after a `static-run` that rewrote a tracked report, and `tests older` after a hand edit of it.
+- [ ] AC-SR-18 - (ADR-073 amendment C) an `ingest-gate` record with gated findings keeps blocking `converged` and the readiness cap, naming the tool and the exit that exists for that red (a `static-run` that rewrites its report path clean, or a human `floor-exception --tool static`); after a `static-run` at the current tree rewrote that path clean it no longer blocks.
+- [ ] AC-SR-19 - a SHELL entry's exit code (`exit 127`) is any other non-zero exit: the run is `COMPLETED`, the command is in `missing`, the other command's report is ingested; `FAILED` is only an argv entry that cannot start.
+- [ ] AC-SR-20 - a repo whose only static-gate records are fact gates reads static UNMEASURED (dimension 0.0).
+- [ ] AC-SR-21 - (ADR-073 amendment F, which REVERSES the first wording of this criterion) a tool dropped from `static_commands` KEEPS its open red from the older run: `gated_open` stays, `readiness` says `still block` and never `none blocking`; only a newer run that is current, complete and rewrote that report path clean lifts it (the tool declared again, writing a clean report); the human `floor-exception --tool static` in force is the other exit (amendment G, AC-SR-58).
+- [ ] AC-SR-22 - the static inventory finds exactly the files the recursive globs found (on a fixture with hidden directories, neither the globs nor the inventory enter them), walks the tree once per call and does not follow links (`followlinks=False`: a real link cycle, built where the platform allows it, is not entered; where it cannot be built the case says so and skips that probe by name, never silently).
+- [ ] AC-SR-23 - (ADR-073 amendment D) a lint-capable repo with green tests and a real pass of all three floor tools but NO `static-run` is not pr-ready and not sealed; `readiness` shows `static missing` and the completion gate names it.
+- [ ] AC-SR-24 - the same repo with a COMPLETED `static-run` current at the final tree is pr-ready and sealed; `readiness` shows `static pass`.
+- [ ] AC-SR-25 - a lint-capable repo that declares no `static_commands` fails the floor with `no analyzer declared (static_commands)`.
+- [ ] AC-SR-26 - a human `floor-exception --tool static` lets it complete (`static exception`); an agent's unconfirmed request does not; a later code commit invalidates it.
+- [ ] AC-SR-27 - a static run made before a code change (stale) and a run with gated findings open do not satisfy the floor.
+- [ ] AC-SR-28 - the replay of the model's `tooth-static-exception-survives-commit` (ADR-073 rule 12): a human static exception lets the repo seal, and a later code commit invalidates it -- with the tests and the three passes current on the new code the repo no longer seals.
+- [ ] AC-SR-29 - (JD-01) a `static-run` counts for `readiness` and the completion floor only while its recorded `declaration_sha256` equals the declaration resolved now: a command swapped in the live config for one run and reverted leaves static UNMEASURED and the floor not `static pass`; a run of the declared command counts; a run recorded without the digest is not current.
+- [ ] AC-SR-30 - (JD-02) a COMPLETED run with a declared command in `missing` does not satisfy the floor: the line shows `static missing` and the reason names the command; a clean command that exited 0 and wrote nothing is not missing.
+- [ ] AC-SR-31 - (CR2-01) a red record of an older run keeps blocking while the newer run left its analyzer without a report (same declaration, or the command changed): `readiness` neither prints `none blocking` nor `static pass`; only a newer run that is current, complete and wrote that tool clean lifts it (AC-SR-34).
+- [ ] AC-SR-32 - (JD-03) `init` refuses a `static_reports` override that is source code for the repo type (key named, reason `source`), accepts one under `reports/`; no default report glob of any type counts as source; the static footprint never exempts a source-relevant path.
+- [ ] AC-SR-33 - (ADR-073 amendment E) a born report of a text kind (mypy, tsc, clang-tidy) that parses to zero findings counts only when its command exited 0: the shell's "not recognized" line of a missing tool is rejected (`NO_REPORT`, the command in `missing`); a failing tool with findings and an exit-0 run with the summary line count (a mypy report needs its summary whatever the exit code, AC-SR-37; an empty `tsc` report from an exit-0 run counts, AC-SR-16); JSON reports are untouched; a report that vanishes before its size is read is not born (AC-SR-16).
+- [ ] AC-SR-34 - (ADR-073 amendment F) an open gated red of tool T from a `static-run` is lifted ONLY by a newer `static-run` that is current (its declaration digest equals the declaration resolved now), complete (empty `missing`) and WROTE a report for that same tool T this run with zero gated findings: an analyzer that exits 0 and writes nothing (or leaves its report unchanged) never lifts it, `gated_open` stays and the readiness text says `still block`, never `none blocking`; one predicate decides both, so the text and the count cannot disagree (JD2-01, JD2-06).
+- [ ] AC-SR-35 - (CR3-02) a `static-run` record and a later `ingest-gate` record of the same tool are ONE open red: `gated_open`, the severity counts, the `converged` reasons and the gate rollup count it once.
+- [ ] AC-SR-36 - (JD2-03, JD2-10) `init` and the verb refuse a `static_reports` path that is absolute in any Windows or POSIX form (`/tmp/x.json`, `\q.json`, `C:q.json`) and refuse two tools mapped to the same path, naming `static_reports`.
+- [ ] AC-SR-37 - (JD2-05) a born mypy report with no finding and no mypy summary line (`Success: no issues found` / `Found N errors in`) is not evidence whatever the exit code: the command is `missing`, the run `NO_REPORT`; the summary line counts; a `static_commands` entry that runs mypy with `--no-error-summary` is refused naming the flag.
+- [ ] AC-SR-38 - (JD2-04) a malformed live declaration (`static_commands: []`, a string) makes the completion floor read `static invalidated` with the refusal as the reason: `readiness`, `check-terminado` and the completion gate answer instead of exiting with `invalid config`, and the repo does not complete.
+- [ ] AC-SR-39 - (JD2-07) the run record carries `unchanged_sha256` for the reports the run left alone, and they are footprint (not code) while their sha256 holds; a hand edit makes them code again.
+- [ ] AC-SR-40 - (JD2-08) with no git work tree the static `pass` carries the same note the other floor tools add (`no git work tree with a commit, so whether code changed after a pass cannot be measured`).
+- [ ] AC-SR-41 - (IM2-01) `_static_footprint` hashes each recorded report once per command (memoized in a read scope) and takes `only=<repo>`, so the seal and the drift read do not hash the other repos' reports.
+- [ ] AC-SR-42 - (ADR-073 amendment F, transition table row 1) an open red is keyed by (repo, tool, report path): a path rewritten CLEAN by a current, complete `static-run` lifts its red.
+- [ ] AC-SR-43 - (transition row 2) a path rewritten and still red stays red.
+- [ ] AC-SR-44 - (transition row 3) a path the run left UNCHANGED (while another tool of the run was written) keeps its red.
+- [ ] AC-SR-45 - (transition row 4) a path that VANISHED keeps its red (`gated_open` counts only that path) while a sibling path rewritten clean is lifted.
+- [ ] AC-SR-46 - (transition row 5, JD3-01) two reports of one tool with only one rewritten: the other keeps its red, `gated_open` counts only it and the run's step gets no `fixed` credit; rewriting the second lifts it.
+- [ ] AC-SR-47 - (transition row 6) a tool dropped from `static_commands` keeps its red.
+- [ ] AC-SR-48 - (transition row 7) a `static_reports` override re-pointed to a new clean path leaves the old path red until that path is rewritten clean.
+- [ ] AC-SR-49 - (transition row 8) an analyzer that exits 0 and writes nothing lifts nothing.
+- [ ] AC-SR-50 - (transition row 9, JD3-02, IM3-03) a REJECTED report (empty or zero findings from a failed command, mypy without a summary even when it holds error lines (a report cut by `| head`), a summary claiming N errors with fewer than N parsed) lifts nothing and its command is `missing` at any exit code, the output naming the file and the reason; the `--show-error-end` and module-level mypy forms parse as findings.
+- [ ] AC-SR-51 - (transition row 9b, IM3-01) a refused report makes ITS command `missing` even when another command of the run wrote a report: the run is not complete and the floor reads `static missing`.
+- [ ] AC-SR-52 - (transition row 10) a partial run (a declared command missing) lifts nothing even for a path it rewrote clean.
+- [ ] AC-SR-53 - (transition row 11) a run made before a code change is stale: it lifts nothing and static reads UNMEASURED again.
+- [ ] AC-SR-54 - (transition row 12) a run whose declaration digest differs from the declaration resolved now is not current and lifts nothing.
+- [ ] AC-SR-55 - (transition row 13) an `ingest-gate` red of a tool is lifted by a `static-run` that rewrites THAT report path clean.
+- [ ] AC-SR-56 - (transition row 14) an `ingest-gate` red stays when the `static-run` wrote another path.
+- [ ] AC-SR-57 - (transition row 15) an `ingest-gate --combined` red (`python-qa-gate`, ...) stays blocking and its reason names the exit that exists (the human exception), never "run static-run".
+- [ ] AC-SR-58 - (ADR-073 amendment G, transition row 16) a confirmed, in-force human `floor-exception --tool static` suspends the static reds of that repo for `gated_open`, the `readiness` text (which names the exception id), the cap and `converged` (and the static reds' contribution to the score; an exception suspends reds, not UNMEASURED); a pending (agent) request suspends nothing.
+- [ ] AC-SR-59 - (transition row 17) a code commit invalidates that exception and the red blocks again.
+- [ ] AC-SR-60 - (transition row 18, JD4-01) a red recorded without per-path results is never lifted by another run (two modules, the record stripped of `report_gated`, module a's report deleted, b clean): it stays; its exit is the human exception. The message says so: it names the human `floor-exception --tool static` and never "run static-run" (JD5-01, CR6-02).
+- [ ] AC-SR-61 - (transition row 19, JD4-03, JD5-03) a red lifted by a clean run reopens when that run goes stale (a code change or a declaration change): `gated_open` counts it again and the reason says the lifting run is no longer current and the red may already be fixed; a declaration change says to re-declare the analyzer; a PARTIAL run never lifted anything and is never credited with a lift.
+- [ ] AC-SR-62 - (transition row 20, CR6-01) a ledger written before 2.28.0 keeps its verdicts: a legacy red (no per-path results) followed by a LATER legacy clean record of the same tool LIFTS; the same red followed by a 2.28 clean `ingest-gate` record STAYS (a 2.28 record carries per-path data and a `static-run` never lifts a legacy red).
+- [ ] AC-SR-63 - (transition row 21, JD5-02) a red report path absent from disk is cleared by a declared command that writes it clean again; while it is absent the message says the report is absent and that only a declared command writing it again or the human exception clears it, and it still names the other open paths.

@@ -157,6 +157,36 @@ jobs:
             && cat reports/junit/uscha-acceptance.xml \
             || echo "no acceptance report emitted"
 
+  # 2.28.0: the workflows and the shell scripts are linted here. actionlint checks every workflow
+  # (and, with ShellCheck on the PATH, every `run:` block) and fails on ANY finding. ShellCheck over
+  # the tracked `*.sh` is gated by tools/shellcheck-baseline.json: the suite skeleton predates this
+  # job and carries accepted findings, so only a (file, code) count above the baseline fails. Both
+  # tools come from PyPI at pinned versions (a PyPI version is immutable). One cell is enough: the
+  # verdict does not depend on the OS. Part of the smoke run, so a red lint refuses the tag.
+  lint:
+    name: lint (actionlint, ShellCheck baseline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+
+      - name: Install the pinned linters
+        shell: bash
+        run: python -m pip install "shellcheck-py==0.11.0.1" "actionlint-py==1.7.12.25"
+
+      - name: actionlint (every workflow, run blocks through ShellCheck)
+        shell: bash
+        run: actionlint
+
+      - name: ShellCheck over the tracked scripts, new findings only
+        shell: bash
+        run: python tools/shellcheck-baseline.py check
+
   # ADR-059 (2.13.0): every design with state and rules that declared `model: required` -- and the
   # first manifest, GatedDebt (2.11.0) -- is model-checked here, at the bounded `ci` tier, with TLC
   # from a TAGGED release pinned by sha256 (never the rolling pre-release, whose jar is rebuilt per

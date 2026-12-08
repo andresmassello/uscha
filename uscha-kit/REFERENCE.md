@@ -31,6 +31,7 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
 - [Quality floor (ADR-070, 2.25.0) - did the three quality tools review the code that ships?](REFERENCE.md#quality-floor-adr-070-2250---did-the-three-quality-tools-review-the-code-that-ships)
 - [Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?](REFERENCE.md#executive-acceptance-view-adr-072---what-does-the-acceptance-report-say-in-one-page)
+- [Witnessed static evidence (ADR-073, 2.28.0) - who ran this analyzer?](REFERENCE.md#witnessed-static-evidence-adr-073-2280---who-ran-this-analyzer)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -1030,7 +1031,7 @@ read integrity, not quality. Since 2.25.0 the **completion floor** is the engine
 `readiness` READY, a `check-terminado` seal, `phase --require pr-ready` / `pr-gate` -- each of `code-review`,
 `judgment-day` and `improve` (and any tool the project added to `qa_tools_order`: the project may raise the floor, never
 lower it) needs a **real pass over the final code**, and the last witnessed `test-run` must be green and have run on that
-code. Criteria AC-QF-01..12 (smoke T212); the design is model-checked (`docs/quality-floor/models/`, repo rule 12).
+code. Criteria AC-QF-01..12 (smoke T212); the design is model-checked (`docs/quality-floor/models/`, repo rule 12); since 2.28.0 the same model also reads the per-repo `static` condition of ADR-073 amendment D (property `StaticHolds`, three teeth, a vacuity and a reachability control, replayed by AC-SR-23, AC-SR-27 and AC-SR-28).
 
 **A real pass** is witnessed (`review-start` ... `log-step --review RV-n`) AND carries `--findings <file>`: the report
 that pass produced, a file under `.uscha/reviews/` next to the ledger. `review-start` records what that directory held
@@ -1201,3 +1202,82 @@ A section joins the first capability whose `match` keyword is a case-insensitive
 `other`, and ids named only by a testcase are `unlisted`. With no block everything is one group, `all`. The block is checked
 by `init` and by the verb (T228 measures both): an unknown key, a duplicate or reserved id (`all`, `other`, `unlisted`) or an empty `match` is refused
 with the key named. Measured by T228 (AC-EX-01..07).
+
+## Witnessed static evidence (ADR-073, 2.28.0) - who ran this analyzer?
+
+`test-run` witnessed the tests (ADR-055); `static-run` witnesses the analyzers. `ingest-gate` reads whatever its globs find: no
+commit, no tree, no run, no hash, so a report from any earlier build counted the same as a real run. `qa_ledger.py static-run
+--repo R [--timeout S] [--json]` runs the analyzers the project DECLARED, inventories the report set between every command (the
+ADR-066 born rule: a report is born when it was absent before, or its bytes, its file id or its `mtime_ns` changed) and ingests
+only the reports the run wrote, with the same parsers `ingest-gate` uses (SpotBugs + FindSecBugs, PMD, Checkstyle, ruff, mypy,
+ESLint, tsc, golangci, clippy, clang-tidy, detekt, swiftlint, SARIF for dotnet). It records `SR-n` in `static_runs` and links every
+`static-gate` step it writes to it (`run_id`).
+
+**What you declare** (`uscha.config.json`, per repo):
+
+```json
+{"name": "backend-api", "path": "backend-api", "type": "maven",
+ "static_commands": ["mvn -B -q compile spotbugs:spotbugs"],
+ "static_reports": {"spotbugs": "target/spotbugsXml.xml"}}
+```
+
+- `static_commands`: a nonempty list. A string runs through the platform shell (`cmd.exe` on Windows, `sh` elsewhere); a list of
+  strings runs as argv, no shell, as `test_command`. EVERY entry runs, in order, every time: analyzers exit non-zero when they find
+  something, so chaining with `&&` would skip the second one. There is no default by type: nothing declared prints UNMEASURED,
+  exits 2 and records nothing that gates. The live `uscha.config.json` beside the ledger wins (only when it lists the repo), then
+  the frozen copy; the origin (`live-config` / `frozen`) is recorded.
+- `static_reports` (optional): `{tool: path}` when the project writes a report where the type globs do not look. The path is
+  relative to the repo and replaces the globs for that tool. `init` and the verb refuse a malformed value with the key named, and
+  refuse a path the engine counts as SOURCE for the repo type (its extension is a code extension, or it is a build file such as
+  `pom.xml`): an override names the file an analyzer WRITES, never code the completion floor must keep watching.
+- Commands run from the repo's `path`. No default timeout; `--timeout S` applies to each command.
+
+**The status comes from the born reports, never from an exit code.**
+
+| Situation | Status | Exit |
+|---|---|---|
+| at least one report born, with or without findings | `COMPLETED` | 0 |
+| every command ran, no report born | `NO_REPORT` | 2 |
+| nothing declared | UNMEASURED | 2 |
+| a command timed out, or could not start (exit 127) | `TIMEOUT` / `FAILED` | 1 |
+
+Each command's exit code is recorded. A command that wrote no report and either failed or ran in a run that wrote none is named
+in `missing` with its `output_tail`; the reports the other commands wrote are still ingested. Findings never move the exit code:
+they go through the severity gate (`gate-check`, `readiness`). A `TIMEOUT`, `FAILED` or `NO_REPORT` run is recorded but writes no
+step. A born report a parser refuses (malformed) exits 2 and records nothing, as `ingest-gate` does. The steps join the repo's
+latest iteration number (1 on a fresh repo).
+
+**Fail closed.** `readiness`, `converged` and `phase` count a linter `static-gate` step only when it is linked to an `SR-n` whose
+tree holds the same source as the tree now (the ADR-055 test: committing exactly the measured tree is not a change; a source edit
+is). A run also counts only while the declaration it ran (`static_commands` + `static_reports`, recorded as `declaration_sha256`)
+equals the declaration resolved now: a command swapped in the live config for one run and reverted leaves a run that is not current, and a run
+recorded without the digest is not current either. With no git work tree at all, a COMPLETED run stands and never goes stale (as `test-run`),
+as long as it is of the declaration resolved now and left no declared command missing. A step written by `ingest-gate` (no link) is shown as `unwitnessed` by `readiness` (the `top` step timeline and `summary` still render it by its gated count) and never counts as clean, and a repo whose linter records are all
+unwitnessed or stale reads the static dimension UNMEASURED (0.0). A source edit after the run makes it stale, with no grace period.
+**Amendment C (2026-12-07, owner decision): a red blocks, a green never counts.** An unwitnessed or stale linter record WITH findings at or
+above the severity gate keeps blocking `converged`, `phase --require pr-ready` and the BLOCKER/CRITICAL cap exactly as before ADR-073,
+with a reason naming the tool and the exit that exists for THAT red (a `static-run` that rewrites its report path clean, or a human `floor-exception --tool static`; a combined `ingest-gate --combined` record can only be suspended by the exception); a `static-run` at the current tree lifts the red of each report path it rewrote clean (amendment F). A red recorded by 2.27 or earlier without per-path results is not lifted by a `static-run` either (only the exception, or a later legacy clean record). A record with zero gated
+findings never counts as clean. Per tool, only a record of the NEWEST run that still describes the code counts as evidence; an open red of an
+older run is lifted only as amendment F says (below): a run that did not WRITE the tool, partial or complete, lifts nothing. A repo whose only static-gate records are fact gates
+(`gate:qa-tools`, ...) reads static UNMEASURED: they say nothing about an analyzer. A SHELL entry's exit code (127, 9009, anything) is any other
+non-zero exit; `FAILED` is only an argv entry `_run_declared` could not start. Fact-gate records (`gate:*`, `blocker:*`, `rubric:*`)
+are not linter records and are not filtered. The reports `static-run` writes (`target/`, `reports/`) are not source for the tree
+stamp, so `readiness` right after a run reads it as current. `check-terminado` (the seal) reads static findings through the readiness cap
+(`BLOCKER/CRITICAL open`, `readiness --cap-only`), which follows the same filter, AND since amendment D (below) requires the completion-floor `static`
+condition: a repo with no COMPLETED `static-run` at the final tree is not sealed unless a human `floor-exception --tool static` excuses it.
+
+**Amendment D (2026-12-07, owner decision): static analysis is part of the ADR-070 completion floor.** At completion (`readiness` READY, `check-terminado`, `pr-gate` pr-ready) every repo of a lint-capable type needs a COMPLETED `static-run` current at the final tree (the floor's own code-change test, on the `floor_tree` the run records) with no gated finding open; an unwitnessed or stale red still blocks (amendment C). A repo with no `static_commands` fails with `static: no analyzer declared (static_commands) in R`. The only exit is the existing per-tool floor exception, here the pseudo-tool `static` (`floor-exception --repo R --tool static --reason ... --requested-by NAME`, human-only, invalidated by a later code commit). `readiness` shows `static pass | missing | invalidated | red | exception FE-n` in the `--- completion floor` line, and the cap-49 label names it. There is no per-turn method-guard signal: the control is at completion only. A project can no longer finish without a witnessed static run or a human exception. **Migrating an existing project:** a lint-capable repo that declares no `static_commands` now fails this floor, so a project that was READY before 2.28.0 reads not-READY until it declares `static_commands` and runs `static-run --repo R` at the final tree, or a human records `floor-exception --repo R --tool static`. The floor applies to the types in `STATIC_LINT_TYPES` only: `flutter` and `generic` are outside it (no floor condition, no `doctor` row, no UNMEASURED reading), and a `static-run` of one of them is a diagnostic.
+
+**F. (2026-12-08, owner decision; reverses the first wording of AC-SR-21) An open gated red recorded for tool T by a static-run is lifted only by a newer static-run that is current, complete and WROTE a report for that same tool T this run with zero gated findings.** Current: its declaration digest equals the declaration resolved now and its tree is current; complete: empty `missing`; wrote: the report was born or rewritten by that run and freshly parsed. "Not written" never counts as clean: an analyzer that exits 0 and writes nothing, a report left unchanged by the run (the run records its sha256 in `unchanged_sha256`: it stays out of the code-moved test while the bytes hold, but it was not written), and a tool absent from the newer run (dropped from `static_commands`) all leave the older red blocking. **Round 3 re-keys the red by (repo, tool, report path)**: every run records `report_results` (path, kind, sha256, reported, gated) for each report it parsed, and each step records `report_gated` (path -> gated findings). The ONLY red -> clear transition for a path is a current, complete run that freshly parsed THAT EXACT path with zero gated findings; an unchanged report, a vanished path, a dropped tool, a re-pointed override (the old path keeps its red), a partial, stale or digest-changed run, and any report the engine rejected clear nothing, and a tool with an open red path the run did not rewrite gets no `fixed` credit. A run record without `report_results` is not complete (fail closed). A command whose report was rejected (empty from a failed command, zero findings from a failed command, mypy without a summary, a mypy summary claiming N errors with fewer than N parsed) is `missing` whatever its exit code and whatever the other commands wrote; the output names the file and the reason. A mypy line may carry `--show-error-end` positions or be module-level (`file: error:`). Old records with no per-path results keep their red under an unnamed path that NO run lifts (it names no report path a run could be shown to have rewritten): its exit is the human exception. A red lifted by a run that later goes stale (code or declaration changed) counts again, and the reason says the lifting run is no longer current. Every mypy report needs mypy's summary line, even one that holds findings (a truncated report is refused); a UTF-8 BOM is read through. **G. (2026-12-08, owner decision) A confirmed, in-force human `floor-exception --repo R --tool static` suspends the static reds of that repo everywhere**: `gated_open`, the readiness text (which names the exception id), the BLOCKER/CRITICAL cap, `converged` and `pr-ready`. "In force" is the completion floor's own rule (`_qf_exc_view`: confirmed by a human, granted on the current code, invalidated by a later code commit); an unconfirmed (agent) request suspends nothing, and the exception covers the static condition only, never a review-tool or tests condition. One predicate (`_static_last_and_open`) decides all of it, so the consumers cannot disagree, and a tool counts once even when a static-run record and an `ingest-gate` record of it are both red. **Rows 20 and 21 (2.28.0 round 5):** a red recorded by 2.27 or earlier without per-path results (no `report_gated`) is superseded only by a LATER legacy clean record of the same tool (no run id, gated 0), as 2.27 read it; a `static-run` and a 2.28 clean `ingest-gate` (it carries per-path data) never lift it, so its exits are that legacy clean record or the human `floor-exception --tool static`. A red path absent from disk is cleared by a declared command that writes it clean again, and the message says so while listing the other open paths. A lift recorded by a run that is no longer current reopens the red; a declaration change says to re-declare.
+
+Two rules added by the ADR-073 amendment of 2026-12-07 (owner decisions). **A. The reports a `static-run` wrote are not code for the ADR-070 completion floor**, like the reports a `test-run` wrote: a static run that rewrites a tracked `reports/ruff.json` stales neither an earlier witnessed `test-run` nor a review pass. The exemption is bound to the recorded bytes (the sha256 in the latest COMPLETED `SR-n` of the repo): a later hand edit of that file is code again. `reports/` is evidence and is never git-ignored. **B. A report of 0 bytes counts only when the command that wrote it exited 0** (a clean `tsc --noEmit` writes nothing and succeeds). The report set is inventoried between commands, so a report is attributed to the command that wrote it; an empty report from a command that exited non-zero (a tool that never started, behind a shell redirect) is named in `missing` with that command's exit code and `output_tail`, and when no report remains the run is `NO_REPORT` (exit 2).
+
+**E. (2026-12-08, owner decision) A born report of a TEXT kind (mypy, tsc, clang-tidy) that parses to zero findings counts only when the command that wrote it exited 0; a mypy report also needs mypy's own summary line at any exit.** Those parsers skip every line they do not recognize, so the shell's "not recognized" line of a tool that never started (`mypy src > reports/mypy.txt 2>&1`) or a crash traceback is a non-empty report with zero findings. From a non-zero command it is rejected like an empty one (listed in that command's `rejected_zero_findings`, the command becomes `missing`); a failing tool that DID report findings counts, and so does a clean tool that exited 0. JSON, XML and SARIF reports are untouched: a malformed file already makes the parser refuse. A report that vanishes between the inventory and the size read is not born (no abort). mypy ALWAYS prints a summary line (`Success: no issues found in N source files` or `Found N errors in M files`), so a mypy report with no finding and no summary line is not evidence at any exit code (the command becomes `missing`: `mypy . | tee reports/mypy.txt` with mypy missing exits 0 and leaves such a file), and `--no-error-summary` in a mypy `static_commands` entry is refused. `tsc` and `clang-tidy` can legitimately print nothing when clean, so a masked exit 0 (`| tee`) of those two stays a known residual: the kit cannot tell an empty clean report from an empty report of a tool that never ran. A `static_reports` override must be relative in every form (no leading slash or backslash, no drive such as `C:q.json`, no `..`) and two tools may not share one path.
+
+**Fixes of the 2.28.0 review rounds.** A run counts for readiness and the floor only while its `declaration_sha256` equals the declaration resolved now (JD-01). A run is COMPLETE when it is `COMPLETED` and `missing` is empty; the completion floor passes only on the newest run of the current declaration when it is complete, else it reads `static missing` naming the command (JD-02). A red record of an older run keeps blocking unless a newer run that is current, complete AND wrote that tool clean exists (CR2-01, refined by amendment F); an `ingest-gate` red is unchanged (amendment C). A live declaration the engine refuses reads the floor as `static invalidated` with the refusal as the reason; it does not stop `readiness`. The static footprint never exempts a source-relevant path (JD-03).
+
+`ingest-gate` stays as a manual and diagnostic verb: its records are parsed and diffed as before but never count as clean (a red one still blocks, amendment C).
+`doctor` names every repo of a lint-capable type (maven, python, node, go, rust, dotnet, cpp, gradle, swift, ant) with no
+`static_commands` in one `warn` row; it reads only the config, and the exit code does not move. Installing an analyzer is never
+done (ADR-052). Measured by T229 (AC-SR-01..63). What stays trusted is the declared command: the engine proves "this command ran at
+this tree and wrote these bytes", never that the command analyzes anything.

@@ -36,6 +36,8 @@ Six steps. Every refusal names the invariant it protects and exits non-zero:
         the path trap plus the interpreter floor -- and a tag runs the FOUR; publish.yml
         selects the tag's run by `head_branch`, the tag name, never "the newest run for this
         SHA". --wait-ci also polls the branch push's run before tagging: opt-in, off by default)
+    I9  the CI lint holds at X: `tools/shellcheck-baseline.py check` exits 0 (no new ShellCheck
+        finding against the committed baseline); a missing ShellCheck is a refusal, not a skip
     The push is `git push origin HEAD:main`, never a checkout: the release runs in a worktree
     and main lives in the primary tree, so the local ref moves only when no worktree holds it.
 
@@ -418,6 +420,19 @@ def step1(args, dry):
         refuse("I2", "%s does not carry the placeholder line %r. Its presence is the receipt "
                      "that the prose was written before the numbers existed." % (shown,
                                                                                  PLACEHOLDER))
+
+    baseline = os.path.join(REPO, "tools", "shellcheck-baseline.py")
+    if os.path.isfile(baseline):
+        lint = run([sys.executable, baseline, "check"])
+        if lint.returncode == 1:
+            refuse("I9", "tools/shellcheck-baseline.py check found a NEW ShellCheck finding -- the CI "
+                         "`lint` job would be red on this tree. Fix it; `--update` only on purpose.\n%s"
+                   % lint.stdout[-600:])
+        if lint.returncode != 0:
+            refuse("I9", "tools/shellcheck-baseline.py check could not run (exit %d): ShellCheck is "
+                         "missing, and UNMEASURED is not a pass. Install it with "
+                         "`python -m pip install shellcheck-py==0.11.0.1`.\n%s"
+                   % (lint.returncode, lint.stdout[-300:]))
 
     say("    branch ahead of origin/main only, no merge in progress, %s carries the "
         "placeholder, %s free" % (shown, tag))
@@ -863,7 +878,7 @@ STEPS = (step1, step2, step3, step4, step5, step6)
 def build_parser():
     p = argparse.ArgumentParser(
         prog="release.py",
-        description="Run the uscha release ritual, refusing on I1..I8 (ADR-041).")
+        description="Run the uscha release ritual, refusing on I1..I9 (ADR-041).")
     p.add_argument("version", help="the release version, X.Y.Z")
     p.add_argument("--message-file", default=None,
                    help="file holding the commit message for the code commit X (required "

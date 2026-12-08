@@ -98,6 +98,7 @@ else:
         """
         head = "  ! narrated-only: "
         s = s.replace("--- security: not declared\n", "")      # 2.22.0: the one line the security gate adds to every readiness
+        s = s.replace("no witnessed static run in:", "static gate NEVER ran in:")   # 2.28.0 (ADR-073): the sentence is renamed, the repo list and the rest of the line are still compared
         out = []
         for ln in s.split("\n"):
             if ln.startswith("--- completion floor"):

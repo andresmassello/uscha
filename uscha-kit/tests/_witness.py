@@ -170,7 +170,7 @@ def rstep_argv(ql, cwd, argv, env=None):
 FLOOR_TOOLS = ("code-review", "judgment-day", "improve")
 
 
-def floor_complete(ql, cwd, ledger_path, repo, env, tools=FLOOR_TOOLS, include_order=False):
+def floor_complete(ql, cwd, ledger_path, repo, env, tools=FLOOR_TOOLS, include_order=False, static=True):
     """2.25.0 (ADR-070): give the repo a REAL pass of every tool of the completion floor (and of any tool in its frozen
     qa_tools_order) over the tree now: the two tools that are not harness built-ins resolve as global skills under the
     isolated HOME (nothing is written into the project tree), each pass is witnessed and carries its born report."""
@@ -208,12 +208,65 @@ def floor_complete(ql, cwd, ledger_path, repo, env, tools=FLOOR_TOOLS, include_o
         subprocess.run([sys.executable, ql] + argv, cwd=cwd, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", env=env)
     shutil.rmtree(home, ignore_errors=True)
+    if static:      # ADR-073 amendment D; a case about the static condition itself passes static=False
+        static_complete(ql, cwd, ledger_path, repo, env)
+
+
+_CLEAN_REPORT = {".json": "[]", ".xml": '<checkstyle version="8"></checkstyle>', ".txt": "",
+                 ".sarif": '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"stand-in"}},"results":[]}]}'}
+
+
+def static_complete(ql, cwd, ledger_path, repo, env=None):
+    """ADR-073 amendment D: static analysis is a condition of the completion floor of every lint-capable repo, so a fixture that
+    stands for a finished project has a WITNESSED static run. ONE helper for every block: when the repo's type is lint-capable it
+    declares a stand-in analyzer (only when the repo declares none) that writes a CLEAN report where the
+    engine looks for it, then runs the engine's own `static-run`. The report has no findings, so it adds none to a fixture that
+    had none. Returns True when a run was made; the declaration is frozen in the ledger's config copy, not in a tracked file."""
+    import importlib
+    import json
+    import subprocess
+    here = os.path.dirname(os.path.abspath(ql))
+    sys.path.insert(0, here)
+    impl = importlib.import_module("_qa_ledger_impl")
+    led = os.path.abspath(os.path.join(cwd, ledger_path))
+    with open(led, encoding="utf-8") as fh:
+        data = json.load(fh)
+    entry = next((r for r in (data.get("config") or {}).get("repos", []) if r.get("name") == repo), None)
+    if not entry or entry.get("type", "maven") not in impl.STATIC_LINT_TYPES:
+        return False
+    if not entry.get("static_commands"):
+        spec = impl._static_specs(entry.get("type", "maven"))[0]
+        rel = next((g[3:] if g.startswith("**/") else g for g in spec[1]), spec[1][0]).replace(chr(92), "/")
+        body = _CLEAN_REPORT.get(os.path.splitext(rel)[1], "")
+        d = tempfile.mkdtemp(prefix="uscha-static-standin-")
+        script = os.path.join(d, "standin.py")
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write("import os, sys" + chr(10) + "p = sys.argv[1]" + chr(10)
+                     + "os.makedirs(os.path.dirname(p) or '.', exist_ok=True)" + chr(10) + "open(p, 'w').write(sys.argv[2])" + chr(10))
+        # the declaration goes into the ledger's FROZEN config (resealed by the engine's own save), never into a tracked file:
+        # editing uscha.config.json would be a code change that invalidates the passes and the test-run the fixture just made
+        here_cwd = os.getcwd()
+        os.chdir(cwd)
+        try:
+            with impl._ledger_lock(led, "static-run"):
+                ledger = impl._load(led)
+                for r in ledger["config"]["repos"]:
+                    if r.get("name") == repo:
+                        r["static_commands"] = [[sys.executable, script, rel, body]]
+                impl._save(led, ledger)
+        finally:
+            os.chdir(here_cwd)
+    subprocess.run([sys.executable, ql, "static-run", "--ledger", ledger_path, "--repo", repo], cwd=cwd,
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    return True
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif sys.argv[1] == "static":
+        static_complete(sys.argv[2], os.getcwd(), sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "emit":
         sys.exit(emit(sys.argv[2]))
     else:
-        sys.exit("usage: _witness.py prepare QL LEDGER REPO | emit STASH")
+        sys.exit("usage: _witness.py prepare QL LEDGER REPO | static QL LEDGER REPO | emit STASH")

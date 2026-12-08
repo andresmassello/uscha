@@ -2,8 +2,9 @@
 #
 # Provenance: this file IS the declaration of what "the static gate" means here.
 # The engine does not invent a rule set; a human declares it and the gate measures
-# against it. Reports land in reports/ruff.json and are ingested with
-# `qa_ledger.py ingest-gate --repo uscha --ruff reports/ruff.json`.
+# against it. `qa_ledger.py static-run --repo uscha` runs the analyzer declared in
+# uscha.config.json (repos[].static_commands) and ingests the reports/ruff.json that run wrote
+# (ADR-073: a hand-made ingest-gate record does not gate).
 
 target-version = "py38"   # the kit's floor: Python >= 3.8 (see the doctor's check)
 line-length = 100

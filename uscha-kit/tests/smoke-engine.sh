@@ -102,6 +102,12 @@ chk() { # $1 = descripción, $2 = exit esperado, $3.. = comando
 wrun() {
   "$PY" "$KIT/tests/_witness.py" prepare "$QL" "$1" "$2" && run test-run --ledger "$1" --repo "$2"
 }
+# ADR-073 amendment D: the completion floor also reads the static condition of a lint-capable repo. A section that checks ANOTHER
+# gate and needs the repo complete calls one of these (the two ways the floor accepts, shared by every section):
+#   wstatic LEDGER REPO -- a witnessed `static-run` (a declared stand-in analyzer, a clean report; the helper of the python blocks)
+#   wexc    LEDGER REPO -- the human floor exception for `static`, for a section whose subject is the ABSENCE of static evidence
+wstatic() { "$PY" "$KIT/tests/_witness.py" static "$QL" "$1" "$2" >/dev/null 2>&1; }
+wexc() { run floor-exception --ledger "$1" --repo "$2" --tool static --reason "the section under test is about the absence of static evidence" --requested-by owner >/dev/null 2>&1; }
 # rstep <log-step args> -- since 2.11.0 (ADR-056 R2') a QA step counts only when it is WITNESSED:
 # `review-start` stamps the tree the review starts on and `log-step --review RV-n` carries it. A
 # block that logs a QA pass it means to count calls this instead of `run log-step`; the args are
@@ -416,6 +422,19 @@ printf '<testsuite name="F" tests="6" failures="2" errors="0" skipped="0"/>\n' >
 run snapshot --repo repo-a >/dev/null
 chk "snapshot rojo -> NOT converged" 1 run converged --repo repo-a
 
+# 2.28.0 (ADR-073): a static gate counts only when `static-run` wrote it. These repos declare a stand-in analyzer that rewrites
+# the fixture report in place (same bytes, new mtime: born under ADR-066), so T14/T16/T18/T27 can show the record that GATES.
+# The live config wins over the frozen copy, so the declaration is added after init.
+cat > restamp.py <<'EOF'
+import sys
+for p in sys.argv[1:]:
+    with open(p, "rb") as fh:
+        data = fh.read()
+    with open(p, "wb") as fh:
+        fh.write(data)
+EOF
+"$PY" - < "$KIT/tests/blocks/t14_1.py"
+
 echo "== T13 adapter python: coverage Cobertura + junit ENVUELTO + LOC =="
 mkdir -p repo-c/src/pkg repo-c/tests repo-c/reports
 printf 'def f():\n    return 1\nX = 2\n' > repo-c/src/pkg/mod.py
@@ -434,7 +453,7 @@ echo "$SNAP" | grep -q "tests=5" && { PASS=$((PASS+1)); echo "  ok   junit ENVUE
 echo "$SNAP" | grep -q "prod_loc=3, test_loc=2" && { PASS=$((PASS+1)); echo "  ok   LOC prod=3 / test=2 bien clasificado"; } || { FAIL=$((FAIL+1)); echo "  FAIL LOC python ($SNAP)"; }
 
 echo "== T14 python UNMEASURED pre-ingest / medido post-ingest =="
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-c" \
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-c" \
   && { PASS=$((PASS+1)); echo "  ok   repo-c UNMEASURED antes del ingest"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL repo-c no aparece como UNMEASURED"; }
 cat > repo-c/reports/ruff.json <<'EOF'
@@ -446,9 +465,14 @@ printf 'src/pkg/mod.py:2: error: Incompatible return value type (got "int", expe
 ING=$(run ingest-gate --repo repo-c --iteration 1 2>&1)
 echo "$ING" | grep -q "repo-c/ruff: reported=3 gated=2" && { PASS=$((PASS+1)); echo "  ok   ruff: 3 findings, 2 gateados (S101 + code:null syntax = HIGH; E501 = LOW)"; } || { FAIL=$((FAIL+1)); echo "  FAIL ruff ($ING)"; }
 echo "$ING" | grep -q "repo-c/mypy: reported=1 gated=1" && { PASS=$((PASS+1)); echo "  ok   mypy: error -> HIGH gateado"; } || { FAIL=$((FAIL+1)); echo "  FAIL mypy ($ING)"; }
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-c" \
-  && { FAIL=$((FAIL+1)); echo "  FAIL repo-c sigue UNMEASURED tras ingest"; } \
-  || { PASS=$((PASS+1)); echo "  ok   repo-c ya no es UNMEASURED tras ingest"; }
+# 2.28.0 (ADR-073): an ingest-gate record is manual and does not gate; the repo reads UNMEASURED until a static-run wrote the record
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-c" \
+  && { PASS=$((PASS+1)); echo "  ok   repo-c sigue UNMEASURED tras ingest-gate (registro no atestiguado, ADR-073)"; } \
+  || { FAIL=$((FAIL+1)); echo "  FAIL repo-c dejo de ser UNMEASURED por un ingest-gate"; }
+run static-run --repo repo-c >/dev/null 2>&1
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-c" \
+  && { FAIL=$((FAIL+1)); echo "  FAIL repo-c sigue UNMEASURED tras static-run"; } \
+  || { PASS=$((PASS+1)); echo "  ok   repo-c ya no es UNMEASURED tras static-run"; }
 
 echo "== T15 adapter node: lcov + junit envuelto + LOC ts =="
 mkdir -p repo-d/src repo-d/reports repo-d/coverage
@@ -465,7 +489,7 @@ echo "$SNAPD" | grep -q "tests=7" && { PASS=$((PASS+1)); echo "  ok   junit envu
 echo "$SNAPD" | grep -q "prod_loc=4, test_loc=2" && { PASS=$((PASS+1)); echo "  ok   LOC prod=4 (.ts) / test=2 (.test.ts) bien clasificado"; } || { FAIL=$((FAIL+1)); echo "  FAIL LOC node ($SNAPD)"; }
 
 echo "== T16 node UNMEASURED pre-ingest / eslint+tsc post-ingest =="
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-d" \
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-d" \
   && { PASS=$((PASS+1)); echo "  ok   repo-d UNMEASURED antes del ingest"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL repo-d no aparece como UNMEASURED"; }
 cat > repo-d/reports/eslint.json <<'EOF'
@@ -479,9 +503,14 @@ printf 'src/app.ts(2,3): error TS2322: Type mismatch.\nerror TS18003: No inputs 
 INGD=$(run ingest-gate --repo repo-d --iteration 1 2>&1)
 echo "$INGD" | grep -q "repo-d/eslint: reported=4 gated=2" && { PASS=$((PASS+1)); echo "  ok   eslint: security floor + fatal = HIGH; null NO-fatal (ESLint 9) = MEDIUM, no bloquea"; } || { FAIL=$((FAIL+1)); echo "  FAIL eslint ($INGD)"; }
 echo "$INGD" | grep -q "repo-d/tsc: reported=2 gated=2" && { PASS=$((PASS+1)); echo "  ok   tsc: error con archivo + error GLOBAL sin archivo (tsconfig roto) = HIGH"; } || { FAIL=$((FAIL+1)); echo "  FAIL tsc ($INGD)"; }
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-d" \
-  && { FAIL=$((FAIL+1)); echo "  FAIL repo-d sigue UNMEASURED tras ingest"; } \
-  || { PASS=$((PASS+1)); echo "  ok   repo-d ya no es UNMEASURED tras ingest"; }
+# 2.28.0 (ADR-073): an ingest-gate record is manual and does not gate; the repo reads UNMEASURED until a static-run wrote the record
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-d" \
+  && { PASS=$((PASS+1)); echo "  ok   repo-d sigue UNMEASURED tras ingest-gate (registro no atestiguado, ADR-073)"; } \
+  || { FAIL=$((FAIL+1)); echo "  FAIL repo-d dejo de ser UNMEASURED por un ingest-gate"; }
+run static-run --repo repo-d >/dev/null 2>&1
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-d" \
+  && { FAIL=$((FAIL+1)); echo "  FAIL repo-d sigue UNMEASURED tras static-run"; } \
+  || { PASS=$((PASS+1)); echo "  ok   repo-d ya no es UNMEASURED tras static-run"; }
 
 echo "== T17 adapter go: cover profile nativo + gotestsum junit + LOC _test.go =="
 mkdir -p repo-e/pkg repo-e/reports
@@ -502,7 +531,7 @@ echo "$SNAPE" | grep -q "tests=4" && { PASS=$((PASS+1)); echo "  ok   gotestsum 
 echo "$SNAPE" | grep -q "prod_loc=4, test_loc=2" && { PASS=$((PASS+1)); echo "  ok   LOC prod=4 (mod.go) / test=2 (_test.go junto al codigo)"; } || { FAIL=$((FAIL+1)); echo "  FAIL LOC go ($SNAPE)"; }
 
 echo "== T18 go UNMEASURED pre-ingest / golangci (checkstyle reusado) post-ingest =="
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-e" \
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-e" \
   && { PASS=$((PASS+1)); echo "  ok   repo-e UNMEASURED antes del ingest"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL repo-e no aparece como UNMEASURED"; }
 cat > repo-e/reports/golangci.xml <<'EOF'
@@ -516,9 +545,14 @@ cat > repo-e/reports/golangci.xml <<'EOF'
 EOF
 INGE=$(run ingest-gate --repo repo-e --iteration 1 2>&1)
 echo "$INGE" | grep -q "repo-e/golangci: reported=2 gated=1" && { PASS=$((PASS+1)); echo "  ok   golangci via parse_checkstyle: error=HIGH gateado, warning=MEDIUM"; } || { FAIL=$((FAIL+1)); echo "  FAIL golangci ($INGE)"; }
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-e" \
-  && { FAIL=$((FAIL+1)); echo "  FAIL repo-e sigue UNMEASURED tras ingest"; } \
-  || { PASS=$((PASS+1)); echo "  ok   repo-e ya no es UNMEASURED tras ingest"; }
+# 2.28.0 (ADR-073): an ingest-gate record is manual and does not gate; the repo reads UNMEASURED until a static-run wrote the record
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-e" \
+  && { PASS=$((PASS+1)); echo "  ok   repo-e sigue UNMEASURED tras ingest-gate (registro no atestiguado, ADR-073)"; } \
+  || { FAIL=$((FAIL+1)); echo "  FAIL repo-e dejo de ser UNMEASURED por un ingest-gate"; }
+run static-run --repo repo-e >/dev/null 2>&1
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-e" \
+  && { FAIL=$((FAIL+1)); echo "  FAIL repo-e sigue UNMEASURED tras static-run"; } \
+  || { PASS=$((PASS+1)); echo "  ok   repo-e ya no es UNMEASURED tras static-run"; }
 
 echo "== T19 adapter rust: Cobertura (cargo llvm-cov) + nextest junit + LOC tests/ =="
 mkdir -p repo-f/src repo-f/tests repo-f/reports
@@ -667,9 +701,14 @@ ok = any(x.startswith('detekt:') and 'src/main/kotlin/App.kt' in x.replace(chr(9
 sys.exit(0 if ok else 1)" \
   && { PASS=$((PASS+1)); echo "  ok   IDs detekt repo-relativos (path absoluto relativizado)"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL IDs detekt no relativizados"; }
-run readiness 2>/dev/null | grep "NEVER ran" | grep -q "repo-i" \
-  && { FAIL=$((FAIL+1)); echo "  FAIL repo-i sigue UNMEASURED tras ingest"; } \
-  || { PASS=$((PASS+1)); echo "  ok   repo-i ya no es UNMEASURED tras ingest"; }
+# 2.28.0 (ADR-073): an ingest-gate record is manual and does not gate; the repo reads UNMEASURED until a static-run wrote the record
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-i" \
+  && { PASS=$((PASS+1)); echo "  ok   repo-i sigue UNMEASURED tras ingest-gate (registro no atestiguado, ADR-073)"; } \
+  || { FAIL=$((FAIL+1)); echo "  FAIL repo-i dejo de ser UNMEASURED por un ingest-gate"; }
+run static-run --repo repo-i >/dev/null 2>&1
+run readiness 2>/dev/null | grep "no witnessed static run" | grep -q "repo-i" \
+  && { FAIL=$((FAIL+1)); echo "  FAIL repo-i sigue UNMEASURED tras static-run"; } \
+  || { PASS=$((PASS+1)); echo "  ok   repo-i ya no es UNMEASURED tras static-run"; }
 
 echo "== T28 adapter swift: lcov + xunit + LOC Sources/Tests + swiftlint =="
 mkdir -p repo-j/Sources/Kit repo-j/Tests/KitTests repo-j/coverage repo-j/reports
@@ -921,6 +960,7 @@ for t in code-review judgment-day improve; do
     --gated-reported 0 --files-changed 0 --tests-passed true >/dev/null 2>&1
 done
 wrun L-solo.json solo >/dev/null 2>&1     # 2.25.0 (ADR-070): the stop signal is a completion: a witnessed green run too
+wstatic L-solo.json solo                    # ADR-073 D: and a witnessed static run
 RDY=$(run readiness --ledger L-solo.json --json 2>/dev/null)
 echo "$RDY" | "$PY" -c "
 import json, sys
@@ -1059,6 +1099,7 @@ for t in code-review judgment-day improve; do
   rstep --ledger L-fsm.json --repo fsm --tool $t --iteration 2 \
     --gated-reported 0 --files-changed 0 --tests-passed true >/dev/null 2>&1
 done
+wexc L-fsm.json fsm     # ADR-073 D: T70 below measures that static SILENCE is not evidence, so the floor is met by the human exception, not a run
 chk "convergido + limpio -> pr-ready" 0 run phase --ledger L-fsm.json --repo fsm --require pr-ready
 
 echo "== T41 spike/*: codigo descartable por contrato — jamas pasa el gate de PR =="
@@ -2688,7 +2729,9 @@ echo "== T78 (1.41.2): NOT READY title is score-aware -- never says 'no arranca'
 # isolated subdir: dashboard scans the CWD for ADRs/specs, so run away from the shared sandbox
 mkdir -p title-sb && ( cd title-sb
   printf -- "# ACCEPTANCE\n\n- [ ] uno\n- [ ] dos\n" > title-acc.md
-  printf '{ "defaults": { "acceptance_file": "title-acc.md" },\n  "repos": [ {"name":"solo","path":"r","type":"python"} ], "integration": {"enabled": false} }\n' > title-cfg.json
+  # ADR-073: static evidence is witnessed -- the fixture declares an analyzer and B below runs it, so a passing gate is a measurement
+  mkdir -p r; printf "import os\nos.makedirs('reports', exist_ok=True)\nopen('reports/ruff.json', 'w').write('[]')\n" > t78-an.py
+  printf '{ "defaults": { "acceptance_file": "title-acc.md" },\n  "repos": [ {"name":"solo","path":"r","type":"python","static_commands":[["%s","../t78-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > title-cfg.json
   run init --config title-cfg.json --out L-title-a.json >/dev/null 2>&1
   # A: virgin ledger -> score 0 -> "sin evidencia medida", NOT "no arranca"
   run dashboard --ledger L-title-a.json --json 2>/dev/null | "$PY" -c "
@@ -2701,6 +2744,7 @@ sys.exit(0 if (r['band'] == 'NOT READY' and (r['score'] or 0) == 0
     || { FAIL=$((FAIL+1)); echo "  FAIL titulo virgen incorrecto"; }
   # B: one passing gate -> score >0 but still NOT READY -> "en construccion", never "no arranca"
   cp L-title-a.json L-title-b.json
+  run static-run --repo solo --ledger L-title-b.json >/dev/null 2>&1
   run log-gate --repo solo --iteration 1 --kind simplicity --verdict pass --ledger L-title-b.json >/dev/null 2>&1
   run dashboard --ledger L-title-b.json --json 2>/dev/null | "$PY" -c "
 import json, sys
@@ -2768,10 +2812,13 @@ t82_setup() { # $1 = config, $2 = ledger
     rstep --repo t82sin --tool "$t" --iteration 1 --tests-passed true --ledger "$2" >/dev/null 2>&1
   done
   run ingest-gate --repo t82sin --tool code-review --iteration 1 --json-report /dev/null --ledger "$2" >/dev/null 2>&1
+  run static-run --repo t82sin --ledger "$2" >/dev/null 2>&1
   run log-gate --repo t82sin --iteration 1 --kind simplicity --verdict pass --ledger "$2" >/dev/null 2>&1
 }
-printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md" },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven"} ], "integration": {"enabled": false} }\n' > t82-base.json
-printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "readiness_weights": {"coverage": 0} },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven"} ], "integration": {"enabled": false} }\n' > t82-decl.json
+# ADR-073: the fixture repo declares an analyzer (a clean SpotBugs report) and t82_setup runs it: static is a witnessed measurement
+printf '%s\n' 'import os' "os.makedirs('target', exist_ok=True)" "open('target/spotbugsXml.xml', 'w').write('<BugCollection></BugCollection>')" > t82-an.py
+printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md" },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > t82-base.json
+printf '{ "defaults": { "acceptance_file": "ACCEPTANCE.md", "readiness_weights": {"coverage": 0} },\n  "repos": [ {"name":"t82sin","path":"t82-sin","type":"maven","static_commands":[["%s","../t82-an.py"]]} ], "integration": {"enabled": false} }\n' "$PY" > t82-decl.json
 t82_setup t82-base.json L-t82b.json
 t82_setup t82-decl.json L-t82d.json
 T82_BASE=$(run readiness --ledger L-t82b.json --json 2>/dev/null | "$PY" -c "import json,sys; print(json.load(sys.stdin)['by_repo']['t82sin']['score'])")
@@ -2850,12 +2897,13 @@ sys.exit(0 if ('golden_missing' not in d['by_repo']['solo']['facts']
 echo "== T87 (1.45.0): golden_required caps readiness to 49 when the approved golden is ABSENT =="
 # pesos aislados en static+convergence (=1.0) -> base agregada 100, para ver morder el cap
 t87() { # $1 = extra defaults ; $2 = 'golden' para loguear golden aprobado ; imprime score|source
-  printf '{ "defaults": { "acceptance_file": "t86-acc.md", "readiness_weights": {"acceptance":0,"adr":0,"coverage":0,"static_gate":50,"convergence":50}, "qa_tools_external": ["judgment-day","improve"] %s },\n  "repos": [ {"name":"solo","path":"repo-g","type":"python"} ], "integration": {"enabled": false} }\n' "$1" > t87.json
+  printf '{ "defaults": { "acceptance_file": "t86-acc.md", "readiness_weights": {"acceptance":0,"adr":0,"coverage":0,"static_gate":0,"convergence":100}, "qa_tools_external": ["judgment-day","improve"] %s },\n  "repos": [ {"name":"solo","path":"repo-g","type":"python"} ], "integration": {"enabled": false} }\n' "$1" > t87.json
   run init --config t87.json --out L-t87.json >/dev/null 2>&1
   for tl in code-review judgment-day improve; do rstep --repo solo --tool "$tl" --iteration 1 --tests-passed true --ledger L-t87.json >/dev/null 2>&1; done
   run ingest-gate --repo solo --tool code-review --iteration 1 --json-report /dev/null --ledger L-t87.json >/dev/null 2>&1
   run log-gate --repo solo --iteration 1 --kind simplicity --verdict pass --ledger L-t87.json >/dev/null 2>&1
   wrun L-t87.json solo >/dev/null 2>&1     # 2.25.0 (ADR-070): the completion floor needs a witnessed green run too
+  wstatic L-t87.json solo                   # ADR-073 D: and a witnessed static run, so the cap under test is the one observed
   [ "${2:-}" = golden ] && run log-gate --repo solo --iteration 1 --kind golden-diff --verdict pass --ledger L-t87.json >/dev/null 2>&1
   run readiness --ledger L-t87.json --json 2>/dev/null | "$PY" -c "import json,sys;d=json.load(sys.stdin);print('%s|%s'%(d['score'], d.get('cap_source')))"
 }
@@ -3847,7 +3895,7 @@ echo "== T151 (ADR-041): the release ritual is a script that refuses, not prose 
 T151=$(pyin "$KIT" < "$KIT/tests/blocks/t151_1.py"
 )
 case "$T151" in
-  OK*) PASS=$((PASS+1)); echo "  ok   release ritual (AC-RL-01..07): $T151";;
+  OK*) PASS=$((PASS+1)); echo "  ok   release ritual (AC-RL-01..08): $T151";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T151";;
 esac
 }
@@ -5418,6 +5466,16 @@ T228=$("$PY" - "$KIT" < "$KIT/tests/blocks/t228_1.py")
 case "$T228" in
   OK*) PASS=$((PASS+1)); echo "  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented (AC-EX-01..07): $T228";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T228";;
+esac
+
+# T229 (2.28.0): static-run, static evidence is WITNESSED (ADR-073). AC-SR-01..63. Own sidecar (.static-run-cases.json); real throw-away
+# git repos with a commit, a config and an initialised ledger; stand-in analyzers (Python scripts that write a known report), so neither
+# SpotBugs nor ruff is needed. A plain block like T228, before T217.
+echo "== T229 (2.28.0): static-run runs the declared analyzers and the gate honors only the reports that run wrote =="
+T229=$("$PY" - "$KIT" < "$KIT/tests/blocks/t229_1.py")
+case "$T229" in
+  OK*) PASS=$((PASS+1)); echo "  ok   static-run: every command runs, a report is born or it is not, the status comes from the born reports, the gate honors only a run at the current tree, ingest-gate no longer gates, doctor names the gap, the README documents it (AC-SR-01..63): $T229";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T229";;
 esac
 
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the

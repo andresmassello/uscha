@@ -120,8 +120,10 @@ def rv_pass(d, tool, body=None, reported=0, gated=0, pre=None, rel=None, **kw):
 
 
 def passes(d):
+    from _witness import static_complete
     for t in FLOOR:
         rv_pass(d, t)
+    static_complete(ENG, d, "QA-LEDGER.json", "api")  # ADR-073 amendment D: a finished fixture has its witnessed static run (one shared helper)
 
 
 def readiness(d, env=None, cwd=None, ledger=None):

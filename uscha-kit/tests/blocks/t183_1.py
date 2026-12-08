@@ -43,7 +43,7 @@ q = lambda d, *argv, **kw: run_q(d, *argv, eng=kw.get('eng', ENG), env=ENV)
 
 def sig(p):
     # 2.22.0: the security readiness line; 2.25.0: the floor's own lines
-    return (p.returncode, qf_norm(p.stdout.replace("--- security: not declared\n", "")), p.stderr)
+    return (p.returncode, qf_norm(p.stdout.replace("--- security: not declared\n", "").replace("no witnessed static run in:", "static gate NEVER ran in:")), p.stderr)
 
 
 def cfg_path(d):
@@ -113,6 +113,10 @@ def dproject(out, strip_lang):
             if t.startswith("[OK] ledger writers: "):
                 continue
             if t.startswith("[ !] .gitignore does not ignore"):
+                skip_detail = True
+                continue
+            # 2.28.0 (ADR-073) adds one advisory warn row (title + detail) naming a lint-capable repo with no static_commands
+            if t.startswith("[ !] static_commands not declared for:"):
                 skip_detail = True
                 continue
             kept.append(l)

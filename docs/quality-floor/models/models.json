@@ -1,14 +1,17 @@
 {
   "schema": "uscha/models@1",
-  "adr": "ADR-070",
-  "note": "ADR-070 (a quality floor at completion), decisions 1-3 and 7, written before the code (repo rule 12): the three-tool floor over the final code, the human-only per-tool exception invalidated by a code commit like a pass, the tests verdict from the witnessed run and the completion (READY, seal, pr-ready). One shipped ci bound, one wider deep bound measured by hand, eight teeth that each switch off ONE rule and are replayed by an AC-QF case of the shipped suite (T212) against the real engine, an agent allowed to confirm its own exception (replayed by AC-QF-02), and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-QF replays are the only link to the engine.",
+  "adr": [
+    "ADR-070",
+    "ADR-073"
+  ],
+  "note": "ADR-070 (a quality floor at completion), decisions 1-3 and 7, written before the code (repo rule 12): the three-tool floor over the final code, the human-only per-tool exception invalidated by a code commit like a pass, the tests verdict from the witnessed run and the completion (READY, seal, pr-ready). One shipped ci bound, one wider deep bound measured by hand, eight teeth that each switch off ONE rule and are replayed by an AC-QF case of the shipped suite (T212) against the real engine, an agent allowed to confirm its own exception (replayed by AC-QF-02), and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-QF replays are the only link to the engine. ADR-073 amendment D (owner decision 2026-12-08, rule 12) extends the same module with the per-repo `static` condition read next to the three tools: a witnessed run current at the final code with no gated finding open, or a human-confirmed exception granted on the final code and invalidated by a later code commit (property StaticHolds); three teeth (a stale run counts, a red run counts, a static exception survives a commit), one vacuity (the condition removed from the floor) and one reachability control; the replays are AC-SR-23, AC-SR-27 and AC-SR-28 of T229.",
   "module": "QualityFloor.tla",
   "configs": [
     {
       "cfg": "ci-shipped.cfg",
       "tier": "ci",
       "expect": "no-error",
-      "note": "MaxCode = 2 (one code commit after the first review); about 7 s locally"
+      "note": "MaxCode = 2 (one code commit after the first review), with the static condition of ADR-073 amendment D; see the measured size in the run summary"
     },
     {
       "cfg": "ci-vacuity-agent-confirms.cfg",
@@ -107,15 +110,59 @@
       "note": "a completion through a human-confirmed exception is reachable, so P2 is not green by emptiness"
     },
     {
+      "cfg": "ci-vacuity-static-not-in-floor.cfg",
+      "tier": "ci",
+      "expect": "violated: StaticHolds",
+      "vacuity": true,
+      "replays": [
+        "AC-SR-23"
+      ],
+      "note": "the static condition removed from the floor: a completion with no static run is reachable, so StaticHolds is not green by emptiness; replayed by AC-SR-23 (green tests and three passes, no static run: not pr-ready, not sealed)"
+    },
+    {
+      "cfg": "tooth-static-stale-counts.cfg",
+      "tier": "ci",
+      "expect": "violated: StaticHolds",
+      "replays": [
+        "AC-SR-27"
+      ],
+      "note": "a static run about older code still counts; replayed by AC-SR-27 (a source edit after the run invalidates it)"
+    },
+    {
+      "cfg": "tooth-static-red-counts.cfg",
+      "tier": "ci",
+      "expect": "violated: StaticHolds",
+      "replays": [
+        "AC-SR-27"
+      ],
+      "note": "a static run with a gated finding open still counts; replayed by AC-SR-27 (a run whose findings are gated does not satisfy the floor)"
+    },
+    {
+      "cfg": "tooth-static-exception-survives-commit.cfg",
+      "tier": "ci",
+      "expect": "violated: StaticHolds",
+      "replays": [
+        "AC-SR-28"
+      ],
+      "note": "a code commit no longer invalidates a static exception; replayed by AC-SR-28 (the exception sealed the repo, a later code commit killed it, the repo no longer seals)"
+    },
+    {
+      "cfg": "ci-reachable-static-exception.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverCompletesViaStaticException",
+      "vacuity": true,
+      "note": "a completion through a human-confirmed static exception is reachable, so the static clauses of ExceptionNeedsHuman and StaticHolds are not green by emptiness"
+    },
+    {
       "cfg": "deep-shipped-wide.cfg",
       "tier": "deep",
       "expect": "no-error",
-      "note": "MaxCode = 3; about 21-25 s locally with 4 workers, kept out of the 60 s ci budget",
+      "note": "MaxCode = 3; with the ADR-073 static variables about 4-9 min locally with 4 workers (254 s in the deep tier run), kept out of the 60 s ci budget",
       "measured": {
-        "date": "2026-12-01",
-        "distinct_states": 1370952,
+        "date": "2026-12-08",
+        "distinct_states": 26376888,
         "tlc": "1.7.4",
-        "inputs_sha256": "509f7bacb3a55675561e5d6c682ae03d36385c40120abbe68c0dfc9987d8b684"
+        "inputs_sha256": "7b863f8ae0d010c6f8aaf4c206b1ebbad7e5cd3e77d4b9e8f3ecefa70735f91a"
       }
     }
   ]

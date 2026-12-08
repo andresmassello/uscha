@@ -102,7 +102,10 @@ def rv_pass(d, tool, tests="true"):
 
 
 def floor_passes(d):
-    return [rv_pass(d, t) for t in FLOOR]
+    from _witness import static_complete
+    out = [rv_pass(d, t) for t in FLOOR]
+    static_complete(ENG, d, "QA-LEDGER.json", "api")  # ADR-073 amendment D: a finished fixture has its witnessed static run (one shared helper)
+    return out
 
 
 def rjson(d):

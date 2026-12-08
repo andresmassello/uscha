@@ -172,7 +172,16 @@ def measure():
     adr(d, 60, REQ)
     good = mc("check", "--root", d)
     GOOD_ROOT = d
-    res["AC-MC-03"] = bool(nomani.returncode == 1 and "does not exist" in nomani.stdout
+    # a manifest may name a LIST of ADRs (a later ADR extends the same model, ADR-073 over ADR-070): both pass, a stranger is named
+    d = repo("two-adrs", man(GOOD, ["ADR-060", "ADR-061"]), GOOD_CFGS)
+    adr(d, 60, REQ)
+    adr(d, 61, REQ)
+    both = mc("check", "--root", d)
+    d = repo("stranger", man(GOOD, ["ADR-061", "ADR-062"]), GOOD_CFGS)
+    adr(d, 60, REQ)
+    stranger = mc("check", "--root", d)
+    res["AC-MC-03"] = bool(both.returncode == 0 and stranger.returncode == 1 and "ADR-060" in stranger.stdout
+                           and nomani.returncode == 1 and "does not exist" in nomani.stdout
                            and noci.returncode == 1 and "no `ci` config" in noci.stdout
                            and novac.returncode == 1 and "vacuity" in novac.stdout
                            and onlyvac.returncode == 1 and "safety invariant" in onlyvac.stdout

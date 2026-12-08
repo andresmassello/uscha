@@ -161,6 +161,8 @@ def clean_steps(d, repo="backend-api", iteration=1, tools=TOOLS):
         q(d, "log-step", "--repo", repo, "--tool", t, "--iteration", str(iteration),
           "--reported", "0", "--gated-reported", "0", "--files-changed", "0", "--tests-passed", "true",
           "--review", rv, "--findings", findings_file(d, t, rv))
+    from _witness import static_complete
+    static_complete(ENG, d, "QA-LEDGER.json", repo)       # ADR-073 amendment D: a finished fixture has its witnessed static run
 
 
 ledger = read_ledger

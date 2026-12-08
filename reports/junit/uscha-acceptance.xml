@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="842" failures="0" errors="0" skipped="2" timestamp="2026-12-05T23:15:53.922350Z">
+<testsuite name="uscha-acceptance" tests="906" failures="2" errors="0" skipped="1" timestamp="2026-12-08T18:38:11.744659Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -11,6 +11,7 @@
   <testcase classname="uscha.acceptance" name="AC-05_doc_es_en_twins">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-06_smoke_suite_green">
+    <failure message="3 smoke check(s) failed"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FP-01_fastpath">
   </testcase>
@@ -447,6 +448,8 @@
   <testcase classname="uscha.acceptance" name="AC-RL-06_release-ritual">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-RL-07_release-ritual">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RL-08_release-ritual">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DC-01_docs-generated">
   </testcase>
@@ -1671,6 +1674,133 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-EX-07_exec-view">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-01_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-02_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-03_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-04_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-05_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-06_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-07_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-08_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-09_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-10_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-11_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-12_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-13_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-14_static-run">
+    <failure message="T229 case failed or missing"/>
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-15_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-16_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-17_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-18_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-19_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-20_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-21_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-22_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-23_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-24_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-25_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-26_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-27_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-28_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-29_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-30_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-31_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-32_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-33_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-34_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-35_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-36_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-37_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-38_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-39_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-40_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-41_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-42_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-43_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-44_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-45_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-46_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-47_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-48_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-49_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-50_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-51_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-52_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-53_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-54_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-55_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-56_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-57_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-58_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-59_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-60_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-61_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-62_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SR-63_static-run">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-10_site-docs-not-committed">
@@ -1682,7 +1812,6 @@
   <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
-    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-AR-01_acceptance-report-names-match">
   </testcase>

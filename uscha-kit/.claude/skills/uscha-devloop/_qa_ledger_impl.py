@@ -37,6 +37,7 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py summary     [--json]
   qa_ledger.py readiness   [--acceptance ACCEPTANCE.md] [--json]
   qa_ledger.py execution-policy [--phase qa] [--json]
+  qa_ledger.py static-run  --repo backend-api [--timeout S] [--json]   (ADR-073: runs repos[].static_commands)
   qa_ledger.py ingest-gate --repo backend-api --iteration 1 [--combined]
   qa_ledger.py ingest-gate --repo data-lib --iteration 1 \
                            [--ruff reports/ruff.json --mypy reports/mypy.txt]
@@ -280,7 +281,7 @@ _SHORT_WRITERS = frozenset((
     "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
     "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
     "method-exit", "method-resume", "drift-record", "floor-exception", "release-bump"))
-_LONG_WRITERS = frozenset(("test-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
+_LONG_WRITERS = frozenset(("test-run", "static-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
                            "security-scan"))
 
 
@@ -2043,8 +2044,9 @@ def parse_ruff(path, granularity):
     return out
 
 
+# `file:L: error:`, `file:L:C: error:`, the `--show-error-end` form `file:L:C:L:C: error:` and a module-level `file: error:` (no line)
 _MYPY_LINE = re.compile(
-    r"^(?P<file>(?:[A-Za-z]:)?[^:\n]+\.pyi?):(?P<line>\d+)(?::\d+)?:\s*"
+    r"^(?P<file>(?:[A-Za-z]:)?[^:\n]+\.pyi?)(?::(?P<line>\d+)(?::\d+){0,3})?:\s*"
     r"(?P<kind>error|warning|note):\s*.*?(?:\s+\[(?P<code>[\w-]+)\])?\s*$")
 
 
@@ -2054,13 +2056,13 @@ def parse_mypy(path, granularity):
     sev_map = {"error": "HIGH", "warning": "MEDIUM", "note": "INFO"}
     out = []
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
             for raw in fh:
                 m = _MYPY_LINE.match(raw.strip())
                 if not m:
                     continue
                 code = m.group("code") or "misc"
-                out.append((_mk_id("mypy", code, m.group("file"), m.group("line"),
+                out.append((_mk_id("mypy", code, m.group("file"), m.group("line") or "0",
                                    granularity),
                             sev_map.get(m.group("kind"), "MEDIUM"), "mypy"))
     except OSError:
@@ -2740,6 +2742,7 @@ def _validate_init_config(cfg):
             supported = ", ".join(sorted(SUPPORTED_REPO_TYPES))
             raise SystemExit(
                 f"[qa_ledger] invalid config: repo '{name}' type must be one of {supported}")
+        _check_static_decl(repo, f"repos[{index}]", repo_type)       # ADR-073
 
     if "qa_tools_order" in defaults:
         order = defaults["qa_tools_order"]
@@ -4826,17 +4829,7 @@ def cmd_test_run(args):
     started = _now()
     code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
     after = _witness_inventory(path, rtype, fresh=True)
-    born, unchanged = [], []
-    for rel, (kind, sha, ino, mtime_ns) in sorted(after.items()):
-        if sha is None:
-            continue
-        was = before.get(rel)
-        if (was is None or was[1] != sha                           # absent before, or its bytes changed
-                or (was[2] and ino and was[2] != ino)              # its file id changed (both nonzero)
-                or was[3] != mtime_ns):                            # or its mtime_ns changed
-            born.append({"path": rel, "kind": kind, "sha256": sha, "sha256_eol": "lf"})
-        else:
-            unchanged.append(rel)
+    born, unchanged = _born_reports(before, after)       # ADR-066, one definition (`static-run` reads it too)
     born_junit = [b for b in born if b["kind"] == "junit"]
     no_junit_type = rtype == "flutter"
     if timed_out:
@@ -5575,6 +5568,780 @@ def cmd_log_step(args):
         sys.stderr.write("[qa_ledger] step #%s is UNWITNESSED: %s\n" % (record["n"], rv_problem))
 
 
+# --------------------------------------------------------------------------- #
+# ADR-073 (2.28.0): static evidence is WITNESSED
+# --------------------------------------------------------------------------- #
+# `ingest-gate` read whatever its globs found: no commit, no tree, no run, no hash. `static-run` is the witness, the
+# same mechanism ADR-055 gave the tests: it runs the project's DECLARED analyzers, inventories the report set between
+# every command (the ADR-066 born rule), ingests only what the run wrote, and links every step it writes to an `SR-n`
+# record that carries the tree it measured. The gates then honor a linter step only while its run still describes the
+# code. What stays trusted is the declared command (a config diff a reviewer reads), never that it analyzes anything.
+STATIC_RUNS_KEY = "static_runs"
+# the repo types whose linters the parsers read: a repo of one of these with no witnessed record reads UNMEASURED
+STATIC_LINT_TYPES = ("maven", "python", "node", "go", "rust", "dotnet", "cpp", "gradle", "swift", "ant")
+
+
+def _rp(name):
+    return os.path.join("reports", name)
+
+
+# (tool, report globs, the `ingest-gate` argument that names the report, parse(path, granularity, base), tools it feeds).
+# ONE table: `ingest-gate` and `static-run` read the same globs with the same parsers, so they cannot drift.
+_STATIC_SPECS = {
+    "python": [
+        ("ruff", [_rp("ruff.json"), "ruff.json"], "ruff", lambda p, g, b: parse_ruff(p, g), ("ruff",)),
+        ("mypy", [_rp("mypy.txt"), "mypy.txt"], "mypy", lambda p, g, b: parse_mypy(p, g), ("mypy",)),
+    ],
+    "node": [
+        ("eslint", [_rp("eslint.json"), "eslint.json"], "eslint", lambda p, g, b: parse_eslint(p, g, b), ("eslint",)),
+        ("tsc", [_rp("tsc.txt"), "tsc.txt"], "tsc", lambda p, g, b: parse_tsc(p, g, b), ("tsc",)),
+    ],
+    "go": [
+        ("golangci", [_rp("golangci.xml"), "golangci.xml"], "golangci",
+         lambda p, g, b: parse_checkstyle(p, g, tool="golangci", base=b), ("golangci",)),
+    ],
+    "rust": [
+        ("clippy", [_rp("clippy.json"), "clippy.json"], "clippy", lambda p, g, b: parse_clippy(p, g), ("clippy",)),
+    ],
+    "dotnet": [
+        ("roslyn", [_rp("analysis.sarif"), "analysis.sarif"], "sarif",
+         lambda p, g, b: parse_sarif(p, g, tool="roslyn", base=b), ("roslyn",)),
+    ],
+    "cpp": [
+        ("clang-tidy", [_rp("clang-tidy.txt"), "clang-tidy.txt"], "clang_tidy",
+         lambda p, g, b: parse_clang_tidy(p, g, base=b), ("clang-tidy",)),
+    ],
+    "gradle": [
+        ("detekt", ["**/build/reports/detekt/detekt.xml", _rp("detekt.xml"), "detekt.xml"], "detekt",
+         lambda p, g, b: parse_checkstyle(p, g, tool="detekt", base=b), ("detekt",)),
+    ],
+    "swift": [
+        ("swiftlint", [_rp("swiftlint.xml"), "swiftlint.xml"], "swiftlint",
+         lambda p, g, b: parse_checkstyle(p, g, tool="swiftlint", base=b), ("swiftlint",)),
+    ],
+    # every other type (maven, ant) and the types outside STATIC_LINT_TYPES (flutter, generic) fall back to the Java linters here:
+    # `flutter` and `generic` are NOT lint-capable (no floor condition, no doctor row, no UNMEASURED reading), so a static-run of
+    # one of them is a diagnostic only -- the table is shared with `ingest-gate`, which has always read the Java reports for them
+    "java": [
+        ("checkstyle", ["**/target/checkstyle-result.xml", "**/checkstyle-result.xml"], "checkstyle",
+         lambda p, g, b: parse_checkstyle(p, g), ("checkstyle",)),
+        ("pmd", ["**/target/pmd.xml", "**/pmd.xml"], "pmd", lambda p, g, b: parse_pmd(p, g), ("pmd",)),
+        ("spotbugs", ["**/target/spotbugsXml.xml", "**/spotbugsXml.xml"], "spotbugs",
+         lambda p, g, b: parse_spotbugs(p, g), ("spotbugs", "findsecbugs")),
+    ],
+}
+
+
+def _static_specs(rtype):
+    return _STATIC_SPECS.get(rtype) or _STATIC_SPECS["java"]
+
+
+def _static_collect(rtype, base, granularity, files_of, per_file=None):
+    """([(finding id, severity, tool)], the tools whose report was there): every parser of the type run over
+    `files_of(spec)`. `ingest-gate` gives it the files its globs find; `static-run`, only the files the run wrote.
+    `per_file`, when given, receives {file: (spec, its findings)}: the per-report results the open red is keyed by."""
+    collected, present = [], set()
+    for spec in _static_specs(rtype):
+        files = files_of(spec)
+        for path in files:
+            got = spec[3](path, granularity, base)
+            collected += got
+            if per_file is not None:
+                per_file[path] = (spec, got)
+        if files:
+            present.update(spec[4])
+    return collected, present
+
+
+def _static_rel(f, base):
+    """the report path as the run records it: relative to the repo path, forward slashes"""
+    try:
+        return os.path.relpath(f, base).replace("\\", "/")
+    except ValueError:                       # another drive on Windows
+        return str(f).replace("\\", "/")
+
+
+def _static_report_gated(per_file, base, gate):
+    """{tool: {report path: gated findings of that tool in it}} for every report parsed -- a report with no finding is a 0 entry, so a
+    clean report is told apart from a report that was not read (ADR-073 amendment F: the open red is keyed by (tool, path))."""
+    out = {}
+    for f, (spec, items) in per_file.items():
+        rel = _static_rel(f, base)
+        for tool in spec[4]:
+            out.setdefault(tool, {})[rel] = sum(1 for _fid, sev, t in items if t == tool and _at_or_above(sev, gate))
+    return out
+
+
+def _static_decl_error(label, key, shape):
+    return SystemExit("[qa_ledger] invalid config: %s.%s must be %s" % (label, key, shape))
+
+
+def _static_path_escapes(v):
+    """True for a `static_reports` path that is not relative to the repo in ANY form: an absolute path, a rooted one on Windows
+    (a leading slash or backslash), a drive-relative one (`C:q.json`) or one with `..` (the test `release-bump` applies to a path)."""
+    return (os.path.isabs(v) or v.startswith("/") or v.startswith("\\") or bool(re.match(r"^[A-Za-z]:", v))
+            or ".." in v.replace("\\", "/").split("/"))
+
+
+def _check_static_decl(entry, label, rtype):
+    """The shape of `static_commands` and `static_reports` on one repo entry; a malformed value is refused naming its key,
+    never read as 'nothing declared' (a declaration that is silently inert is the defect ADR-001 was amended for)."""
+    if "static_commands" in entry:
+        cmds = entry["static_commands"]
+        if (not isinstance(cmds, list) or not cmds
+                or any(not (_has_text(c) or _test_command_ok(c) and isinstance(c, list)) for c in cmds)):
+            raise _static_decl_error(label, "static_commands",
+                                     "a nonempty list of commands, each a nonempty string (run through the shell) "
+                                     "or a nonempty list of strings (run as argv)")
+        for c in cmds:
+            # mypy always prints a summary line; a run with none is not evidence (ADR-073 JD2-05), and this flag removes it
+            if "--no-error-summary" in _command_text(c) and "mypy" in _command_text(c):
+                raise SystemExit("[qa_ledger] invalid config: %s.static_commands runs mypy with --no-error-summary: the summary line "
+                                 "is what shows mypy ran (a mypy report with no finding and no summary is not evidence); drop the flag"
+                                 % label)
+    if "static_reports" in entry:
+        rep = entry["static_reports"]
+        known = [s[0] for s in _static_specs(rtype)]
+        ok = isinstance(rep, dict) and all(k in known and _has_text(v) and not _static_path_escapes(v) for k, v in rep.items())
+        if not ok:
+            raise _static_decl_error(label, "static_reports",
+                                     "an object mapping a tool of this repo type (%s) to a nonempty path relative "
+                                     "to the repo, with no `..`, no drive and no leading slash" % ", ".join(known))
+        seen = {}
+        for k, v in sorted(rep.items()):
+            key = os.path.normcase(os.path.normpath(v.replace("\\", "/")))      # `reports\\x.json` is `reports/x.json` on every platform (CR4-01)
+            if key in seen:
+                raise SystemExit("[qa_ledger] invalid config: %s.static_reports maps %s and %s to the same path %r: the first would "
+                                 "win and the second tool would never get a step" % (label, seen[key], k, v))
+            seen[key] = k
+            # a report override that is SOURCE for this repo type would make that file "evidence" the completion floor exempts
+            # from its code-moved test (ADR-073 amendment A): the glob's own extension decides, `_src_relevant` is the judge
+            if _src_relevant([v.replace("\\", "/")], rtype):
+                raise SystemExit("[qa_ledger] invalid config: %s.static_reports.%s names %r, which counts as source code for a %s "
+                                 "repo: an override must name the file the analyzer WRITES (a report), never code the floor "
+                                 "must keep watching" % (label, k, v, rtype))
+
+
+def _resolve_static(ledger, name, ledger_path=None):
+    """(commands, reports, origin) -- the ONE derivation of what a repo declares for `static-run` (ADR-073). Same
+    precedence as `_resolve_test_command`: the LIVE uscha.config.json beside the ledger first (only when it lists THIS
+    repo), then the frozen copy; commands and report overrides come from the same source. Nothing declared ->
+    (None, None, None): the kit never falls back to a command the project did not write. A malformed declaration
+    is refused with its key."""
+    entry = _scope_entry(ledger, name)
+    rtype = entry.get("type") or (ledger.get("repos", {}).get(name) or {}).get("type") or "maven"
+
+    def pick(cfg):
+        repos = [r for r in (cfg.get("repos") or []) if isinstance(r, dict)]
+        own = next((r for r in repos if r.get("name") == name), None) if name != "integration" else None
+        if own is None or "static_commands" not in own:
+            return None
+        _check_static_decl(own, "repos[%s]" % name, rtype)
+        return own["static_commands"], dict(own.get("static_reports") or {})
+
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path) if ledger_path else None
+    if live is not None:
+        found = pick(_live_doc_refusing(live))
+        if found is not None:
+            return found[0], found[1], "live-config"
+    found = pick(ledger.get("config") or {})
+    return (found[0], found[1], "frozen") if found is not None else (None, None, None)
+
+
+def _static_inventory(path, rtype, overrides):
+    """{relpath: (tool, sha256, st_ino, mtime_ns)} of the report set a static run can produce: the type's globs, or the
+    path `static_reports` names for a tool. Paths are relative to the repo path, forward slashes (as the snapshots
+    record them). The stat is read BEFORE the bytes, so a write between the two reads as a change, never a match.
+    One walk of the tree per call serves every `**/` pattern (it used to be one recursive glob per pattern, N+1 times a
+    run): a `**/X` pattern matches `X` under the root and under every non-hidden directory, as `glob` does -- hidden
+    directories are not entered and links are not followed (a link cycle must not loop; a report is written by the analyzer,
+    never reached only through a link)."""
+    inv = {}
+    specs = _static_specs(rtype)
+    pats = [(spec, [overrides[spec[0]]] if spec[0] in overrides else spec[1]) for spec in specs]
+    def literal_deep(pat):                  # `**/<literal path>`: the one shape one walk can serve exactly
+        return pat.startswith("**/") and not any(ch in pat[3:] for ch in "*?[")
+    deep = any(literal_deep(pat) for _spec, ps in pats for pat in ps)
+    dirs = []
+    if deep:
+        for dirpath, dirnames, _files in os.walk(path, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            dirs.append(dirpath)
+
+    def add(spec, f):
+        rel = os.path.relpath(f, path).replace("\\", "/")
+        if rel in inv or not os.path.isfile(f):
+            return
+        ino, mt = _file_stat(f)
+        inv[rel] = (spec[0], _sha256_evidence(f), ino, mt)
+
+    for spec, ps in pats:
+        for pat in ps:
+            if literal_deep(pat):
+                tail = pat[3:]
+                for d in dirs:
+                    f = os.path.join(d, *tail.split("/"))
+                    if os.path.isfile(f):
+                        add(spec, f)
+            else:
+                for f in sorted(glob.glob(os.path.join(glob.escape(path), pat), recursive=True)):
+                    add(spec, f)
+    return inv
+
+
+def _born_reports(before, after):
+    """(born, unchanged): the reports of `after` that the command wrote, by the ADR-066 rule -- absent before, or its
+    bytes, its file id (both nonzero) or its mtime_ns changed between the file's own two observations. `test-run` and
+    `static-run` read it here, so there is one definition of 'born'."""
+    born, unchanged = [], []
+    for rel, (kind, sha, ino, mtime_ns) in sorted(after.items()):
+        if sha is None:
+            continue
+        was = before.get(rel)
+        if (was is None or was[1] != sha                           # absent before, or its bytes changed
+                or (was[2] and ino and was[2] != ino)              # its file id changed (both nonzero)
+                or was[3] != mtime_ns):                            # or its mtime_ns changed
+            born.append({"path": rel, "kind": kind, "sha256": sha, "sha256_eol": "lf"})
+        else:
+            unchanged.append(rel)
+    return born, unchanged
+
+
+def _lint_record(rec):
+    """A record a parser wrote (ruff, spotbugs, ...) as against a FACT-gate record (`gate:*`, `blocker:*`, `rubric:*`),
+    which names its tool with a colon and is not static evidence from an analyzer."""
+    return ":" not in str(rec.get("tool") or "")
+
+
+def _static_decl_digest(commands, overrides):
+    """sha256 of the RESOLVED static declaration (commands + `static_reports` overrides, canonical JSON): what a run records
+    and what `_static_current` / the completion floor compare with the declaration resolved NOW (the static twin of the
+    `_Witness.declared()` check: a command swapped in the live config for one run and reverted is not the declared one)."""
+    doc = {"commands": commands, "static_reports": dict(overrides or {})}
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")).hexdigest()
+
+
+def _static_declared_digest(ledger, name):
+    """The digest of the declaration `name` resolves NOW, or None (nothing declared, or a declaration the engine refuses:
+    nothing is then current -- fail closed)."""
+    def compute():
+        try:
+            cmds, overrides, _origin = _resolve_static(ledger, name, _LAST_LEDGER_PATH)
+        except SystemExit:
+            return None
+        return _static_decl_digest(cmds, overrides) if cmds else None
+    return _scope_memo(("static-declared", name), compute, lambda v: v)
+
+
+class _StaticCurrent(set):
+    """The ids of the static runs that still describe the code (a set, as before) plus `.complete`: the subset that also ran
+    every declared command (no `missing`). A complete run defines what the declaration produces; a partial one does not."""
+    excepted = None          # the id of the in-force human `floor-exception --tool static` (amendment G), or None
+    ever = None              # the ids of the runs that were COMPLETE at some tree/declaration (a lift can only go stale for these), or None = unknown
+    changed = ()             # the ids of those whose declaration is not the one resolved now (the analyzer may have been dropped)
+
+    def __init__(self, ids=(), complete=()):
+        set.__init__(self, ids)
+        self.complete = set(complete)
+
+
+def _static_exception(ledger, name):
+    """The id of the human-confirmed `floor-exception --tool static` of `name` that is still in force, or None. The ONE predicate is the
+    completion floor's own (`_qf_exc_view`: confirmed by a human, granted on the current code, invalidated by a later code commit)."""
+    excs = [r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict) and r.get("repo") == name and r.get("tool") == "static"]
+    if not excs:
+        return None
+
+    def compute():
+        memo, lp = {}, _LAST_LEDGER_PATH or DEFAULT_LEDGER
+        live = [v for v in (_qf_exc_view(r, ledger, lp, name, memo) for r in excs) if v["state"] == "in-force"]
+        return live[-1]["id"] if live else None
+    return _scope_memo(("static-exception", name, tuple(json.dumps(r, sort_keys=True, default=str) for r in excs)), compute, lambda v: v)
+
+
+def _static_current(ledger, name, wit=None):
+    """`_static_current_runs` plus `.excepted` (amendment G): what every consumer of the open red reads, so they cannot disagree."""
+    cur = _static_current_runs(ledger, name, wit)
+    cur.excepted = _static_exception(ledger, name)
+    runs = [r for r in (ledger.get(STATIC_RUNS_KEY) or []) if isinstance(r, dict) and r.get("repo") == name]
+    if runs:
+        digest = _static_declared_digest(ledger, name)
+        done = [r for r in runs if r.get("status") == "COMPLETED" and not r.get("missing") and isinstance(r.get("report_results"), list)]
+        cur.ever = set(r.get("id") for r in done)
+        cur.changed = set(r.get("id") for r in done if r.get("declaration_sha256") != digest)
+    else:
+        cur.ever = set()
+    return cur
+
+
+def _static_current_runs(ledger, name, wit=None):
+    """The ids of the static runs of `name` that still describe the code: a COMPLETED run whose tree holds the same
+    source as the tree now (`_src_moved` finds no path that differs: committing exactly the measured tree is not a
+    change). A run recorded with no comparable tree is not current (fail closed), as `_Witness.check` reads a test run;
+    only a work tree git itself cannot read NOW (no git at all) leaves nothing to compare, and the run stands -- the same
+    "current" as ADR-055. Costs no git read when the repo has no static run.
+
+    A run also has to have run the declaration resolved NOW (`declaration_sha256`, ADR-073 amendment fix JD-01): a run recorded
+    without the digest, or of a declaration since swapped or reverted, is not current. Fail closed. The result is a set of ids
+    carrying `.complete` (the current runs that left no declared command missing)."""
+    runs = [r for r in (ledger.get(STATIC_RUNS_KEY) or []) if isinstance(r, dict) and r.get("repo") == name]
+    if not runs:
+        return _StaticCurrent()
+    digest = _static_declared_digest(ledger, name)
+
+    def compute():
+        if digest is None:
+            return _StaticCurrent()
+        w = wit or _Witness(ledger, name)
+        ids = [r for r in runs if r.get("status") == "COMPLETED" and r.get("declaration_sha256") == digest
+               and (w.current(r) is True or (w.current(r) is None and w.now() is None))]
+        # complete = ran every declared command AND carries its per-report results: a run without them cannot say which path it
+        # rewrote, so it lifts nothing (fail closed, amendment F)
+        return _StaticCurrent([r.get("id") for r in ids],
+                              [r.get("id") for r in ids if not r.get("missing") and isinstance(r.get("report_results"), list)])
+    # read once per command while a read-only command's scope is open (the tree and the ledger do not move under it; `_save`
+    # empties the scope), keyed by the runs themselves so a ledger edited in place can never read an older answer
+    return _scope_memo(("static-current", name, digest, tuple((r.get("id"), r.get("status"), r.get("declaration_sha256"), bool(r.get("missing")))
+                                                              for r in runs)),
+                       compute, lambda v: _StaticCurrent(v, v.complete))
+
+
+def _static_rn(rid):
+    tail = str(rid).split("-")[-1]
+    return int(tail) if tail.isdigit() else -1
+
+
+def _static_newest(current):
+    """The id of the newest run in `current` ("SR-n" with the largest n), or None."""
+    return max(current, key=_static_rn) if current else None
+
+
+def _static_gating(node, current):
+    """`_latest_static_by_tool` over the records that COUNT as evidence (ADR-073 decision 7 + amendment C): a fact-gate
+    record as ever; a linter record only when it is linked to the NEWEST static run that still describes the code
+    (a tool the newest run did not write -- dropped from `static_commands`, or its report unchanged -- is not witnessed
+    by it). An `ingest-gate` record (no link) or one of a stale run is skipped here: it never reads as a clean gate.
+    While a human static exception is in force (amendment G) the linter records read with no gated finding."""
+    newest = _static_newest(current)
+    exc = getattr(current, "excepted", None)
+    latest = {}
+    for s in node["iterations"]:
+        if s.get("category") == "static-gate" and (not _lint_record(s) or (newest is not None and s.get("run_id") == newest)):
+            if exc and _lint_record(s) and (s.get("gated_reported") or 0):
+                s = dict(s, gated_reported=0, severity_counts={}, excepted=exc)
+            latest[s["tool"]] = s            # iteration order preserved -> last wins
+    return latest
+
+
+def _static_open_paths(node, current):
+    """({tool: newest linter record}, {tool: {report path: (record, gated)}}) -- the open gated reds KEYED BY (tool, report path), ADR-073
+    amendment F. A record with gated findings in a path opens (or keeps) that path's red. The ONLY red -> clear transition for a path is a
+    record of a `static-run` that is current AND complete and that freshly parsed THAT EXACT path this run with zero gated findings
+    (`report_gated` lists every path the step parsed). An unchanged report, a vanished one, a tool dropped from the declaration, a
+    re-pointed override, an `ingest-gate` record, a partial, stale or digest-changed run clear nothing. A record that carries no per-path
+    results (older than this rule) keeps its red under the path key None and NO run lifts it: it names no report path a run could be
+    shown to have rewritten, so its only exit is the human exception (JD4-01, fail closed). A clean record of a run that is not current
+    leaves the red open and is reported in the third value ({tool: {path: that run}}): the lift went stale and the red may be fixed."""
+    done = getattr(current, "complete", ())
+    last, open_, stale = {}, {}, {}
+    for s in node["iterations"]:
+        if s.get("category") != "static-gate" or not _lint_record(s):
+            continue
+        t = s["tool"]
+        last[t] = s
+        paths = open_.setdefault(t, {})
+        rg = s.get("report_gated") if isinstance(s.get("report_gated"), dict) else None
+        total = s.get("gated_reported") or 0
+        if rg is None:
+            if total > 0:
+                paths[None] = (s, total)
+            elif not s.get("run_id") and None in paths and not isinstance(paths[None][0].get("report_gated"), dict):
+                paths.pop(None)              # row 20 (CR6-01): a LEGACY clean record supersedes a LEGACY red of the tool, as 2.27 read it
+            continue
+        lifting = bool(s.get("run_id")) and s.get("run_id") in done
+        for pth, g in rg.items():
+            if (g or 0) > 0:
+                paths[pth] = (s, g)
+                stale.get(t, {}).pop(pth, None)
+            elif lifting:
+                paths.pop(pth, None)
+                stale.get(t, {}).pop(pth, None)
+            elif (pth in paths and s.get("run_id") and s.get("run_id") not in current
+                  and (getattr(current, "ever", None) is None or s.get("run_id") in current.ever)):
+                stale.setdefault(t, {})[pth] = s["run_id"]          # a run cleaned it, but it is no longer current (JD4-03)
+        counted = sum((g or 0) for g in rg.values())
+        if total > counted:                  # a total the per-path counts do not explain: fail closed
+            paths[None] = (s, total - counted)
+    return last, dict((t, p) for t, p in open_.items() if p), stale
+
+
+def _static_last_and_open(node, current):
+    """({tool: newest linter record}, {tool: the OPEN gated red}) -- the ONE predicate of ADR-073 amendments F and G, read by the gate, the
+    blocking set and the readiness text alike so they cannot disagree. The red of a tool is the sum of its open report paths
+    (`_static_open_paths`); the record returned carries `_open_paths`, `_stale_lift` (the runs that cleaned an open path but are no longer current) and, when the open paths come from more than one record or part of
+    its own were lifted, `_composed`. While a confirmed human `floor-exception --tool static` is in force (`current.excepted`) no red is
+    open: the exception covers the static condition only."""
+    last, open_, stale = _static_open_paths(node, current)
+    if getattr(current, "excepted", None):
+        return last, {}
+    red = {}
+    for t, paths in open_.items():
+        newest = max((r for r, _g in paths.values()), key=lambda r: r.get("n") or 0)
+        total = sum(g for _r, g in paths.values())
+        own = len(set(id(r) for r, _g in paths.values())) == 1 and total == (newest.get("gated_reported") or 0)
+        red[t] = dict(newest, gated_reported=total, _composed=not own,
+                      _stale_lift=sorted(set(stale.get(t, {})[p] for p in paths if p in stale.get(t, {}))),
+                      _open_paths=sorted(p if p is not None else "(a report the record does not name)" for p in paths))
+    return last, red
+
+
+def _static_blocking(node, current):
+    """{tool: record}: the open gated red of each tool that does NOT come from the newest current run alone (an `ingest-gate` record, a
+    stale run, an older run no newer run lifted, or a red some of whose paths are older than the newest run). ADR-073 amendments C and F:
+    a red blocks, a green never counts -- it keeps blocking convergence, `pr-ready` and the readiness cap until a COMPLETE `static-run` at
+    the current tree rewrites each red report path clean. The newest run's own red is `_static_gating`'s (it counts there)."""
+    newest = _static_newest(current)
+    return {t: s for t, s in _static_last_and_open(node, current)[1].items()
+            if not (newest is not None and s.get("run_id") == newest and not s.get("_composed"))}
+
+
+def _static_clear_how(tool, rec=None, repo=None, current=None, base=None):
+    """What actually clears an open red of `tool` (CR4-03, IM3-04, CR5-02, JD4-02): the wording names the exit that exists for THIS red,
+    never "run static-run" where a static-run cannot clear it. `current` (the current runs) tells a red whose run is no longer current
+    (the analyzer may have been dropped) from one whose run is; `base` (the repo path) tells a report path absent from disk."""
+    who = " --repo %s" % repo if repo else ""
+    exc = "a human `floor-exception%s --tool static`" % who
+    if str(tool).endswith("-qa-gate"):
+        return "no static-run lifts a combined ingest-gate record (it names no analyzer): its exit is %s" % exc
+    if "(a report the record does not name)" in ((rec or {}).get("_open_paths") or []):
+        return ("recorded without per-path results: no static-run lifts it, its exit is %s (it suspends EVERY static red of the repo)" % exc)
+    paths = [p for p in ((rec or {}).get("_open_paths") or []) if not p.startswith("(")]
+    where = ", ".join(paths) if paths else "the report"
+    gone = [p for p in paths if base is not None and not os.path.exists(os.path.join(base, p))]
+    if gone:
+        others = [p for p in paths if p not in gone]
+        return ("the report %s is absent: static-run clears it only if a declared command writes it again, otherwise only %s does (it suspends "
+                "EVERY static red of the repo)%s" % (", ".join(gone), exc, ("; still open: %s" % ", ".join(others)) if others else ""))
+    if (rec or {}).get("_stale_lift"):
+        redecl = [x for x in rec["_stale_lift"] if x in (getattr(current, "changed", None) or ())]
+        if redecl:
+            return ("%s lifted it, but the declaration changed since (the analyzer may have been dropped): re-declare it in static_commands and "
+                    "run static-run, or %s" % (", ".join(redecl), exc))
+        return ("run static-run (%s lifted it but is no longer current, so the red may already be fixed), or %s"
+                % (", ".join(rec["_stale_lift"]), exc))
+    rid = (rec or {}).get("run_id")
+    if current is not None and rid and rid not in current:
+        return ("if the analyzer is still declared, run static-run so that %s is rewritten clean; if it was dropped from static_commands, "
+                "re-declare it there first (nothing else rewrites that report); or %s" % (where, exc))
+    return ("run static-run so that %s is rewritten clean (an unchanged, vanished or rejected report, or an analyzer dropped from "
+            "static_commands, clears nothing), or %s" % (where, exc))
+
+
+def _static_merged(node, current):
+    """{tool: record}: what the gate counts for each tool -- the newest run's record, replaced by the blocking one when the tool has
+    both (a tool counts ONCE: a static-run record and a later ingest-gate record of the same tool are one open red, CR3-02)."""
+    merged = dict(_static_gating(node, current))
+    merged.update(_static_blocking(node, current))
+    return merged
+
+
+def _static_unwitnessed(node, current, repo=None, base=None):
+    """[{tool, step, why}]: the newest linter record of each tool that does NOT count as evidence, and why -- no
+    static-run link, or a run made at another tree (`stale`). `blocks` says whether its gated findings still block, by the same
+    predicate `_static_blocking` uses (JD2-06): a tool whose newest record is not the newest current run's, or whose open red hides
+    behind a newer record that does not lift it, is shown with the red that blocks."""
+    newest = _static_newest(current)
+    last, red = _static_last_and_open(node, current)
+    blocking = _static_blocking(node, current)
+    out = []
+    for tool, s in sorted(last.items()):
+        shown = blocking.get(tool) or s
+        rid = shown.get("run_id")
+        if tool not in blocking and (s.get("run_id") in current):
+            continue               # a witnessed record of a current run: it counts as evidence, nothing to say
+        stale = bool(rid) and rid not in current
+        lifted = shown.get("_stale_lift")
+        out.append({"tool": tool, "step": shown.get("n"), "run": rid, "stale": stale, "blocks": tool in blocking,
+                    "gated": shown.get("gated_reported") or 0, "how": _static_clear_how(tool, shown, repo, current, base),
+                    "why": ("its red was lifted by %s, which is no longer current (the red may already be fixed)" % ", ".join(lifted))
+                    if lifted else ("its run %s was made at another tree or another declaration" % rid) if stale
+                    else ("no newer complete run wrote this analyzer's report clean (run %s)" % newest if rid
+                          else "no static-run wrote it (ingest-gate)")})
+    return out
+
+
+# the report kinds whose parser SKIPS the lines it does not recognize (the others read JSON/XML/SARIF and refuse a malformed file)
+_STATIC_TEXT_KINDS = ("mypy", "tsc", "clang-tidy")
+
+
+def _mypy_summary(path):
+    """The error count mypy's own summary line claims, or None when the report has no summary. mypy ALWAYS prints one ("Success: no
+    issues found in N source files" -> 0, or "Found N errors in M files" -> N), so a report with none was not written by a mypy that
+    ran (JD2-05); one that claims N errors while fewer parse is not evidence either (JD3-02). tsc and clang-tidy print nothing when
+    clean, so this proof exists for mypy only: a masked exit 0 (`| tee`) of those two stays a known residual."""
+    try:
+        with io.open(path, encoding="utf-8-sig", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:                       # stripped: an indented summary (a wrapper's output) is still mypy's own line
+        m = re.match(r"(?:Success: no issues found|Found (\d+) errors? in )", line.strip())
+        if m:
+            return int(m.group(1)) if m.group(1) else 0
+    return None
+
+
+def _file_size(path):
+    """The size of a file, or None when it is gone (a report a build step cleaned between two reads)."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return None
+
+
+def _start_failed(c):
+    """A command `_run_declared` itself could not START (an argv entry whose program does not exist): it returns 127 with the
+    tail "cannot start the command: ...". A shell entry's 127 or 9009 is the shell's own exit code for a missing tool, a
+    platform-dependent number: it is treated like any other non-zero exit (CR-02)."""
+    return (c["shell"] == "argv" and c["exit_code"] == 127
+            and str(c.get("_tail") or "").startswith("cannot start the command"))
+
+
+def cmd_static_run(args):
+    """Run the project's DECLARED analyzers (`repos[].static_commands`), inventory the report set between every
+    command, record the run and ingest what it wrote -- one atomic command (ADR-073). There is no `--run`: a command the
+    agent chooses per call is exactly the hole this closes. Exit 0 COMPLETED (at least one report born, findings or not:
+    this verb produces evidence, it does not judge it), 1 TIMEOUT / FAILED, 2 NO_REPORT or nothing declared.
+
+    Two phases, as `test-run` (ADR-065): phase A takes no lock -- it loads, validates, runs the commands (minutes), measures
+    and parses what they wrote; phase B takes the ledger lock, reloads the ledger FRESH, allocates `SR-n` and the step
+    numbers from that copy and saves run, steps and snapshot together."""
+    # ADR: ADR-073
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
+    ledger = _load(args.ledger)
+    name = args.repo
+    _repo_node(ledger, name)
+    entry = _scope_entry(ledger, name)
+    cmds, overrides, origin = _resolve_static(ledger, name, args.ledger)
+    if not cmds:
+        print("[qa_ledger] %s: static-run UNMEASURED -- no static_commands declared for %s. Declare "
+              "repos[].static_commands (a list of analyzer commands) in uscha.config.json: the kit never "
+              "guesses the analyzers a project runs." % (name, name))
+        sys.exit(2)
+    path, rtype = entry.get("path", "."), entry.get("type", "maven")
+    if not os.path.isdir(path):
+        print("[qa_ledger] %s: static-run UNMEASURED -- repo path %r is not a directory" % (name, path))
+        sys.exit(2)
+    print("[qa_ledger] static-run %s: running %d command(s) (%s)  [cwd %s]" % (name, len(cmds), origin, path))
+    sys.stdout.flush()
+    # the stamp the run measured is taken BEFORE the commands, as `test-run` does: a report is not source (`_src_relevant`),
+    # so what the analyzers write under target/ or reports/ never moves it (decision 8)
+    tree = _tree_stamp(path, rtype)
+    floor_tree = _qf_stamp(ledger, args.ledger, name)        # ADR-073 amendment D: what the completion floor compares the run with
+    org = _evidence_origin(path, args.ledger)
+    started = _now()
+    inv = _static_inventory(path, rtype, overrides)
+    per, born_all, wall_total = [], {}, 0
+    defaults = (ledger.get("config") or {}).get("defaults") or {}
+    gate = defaults.get("severity_gate", ["BLOCKER", "CRITICAL", "HIGH"])
+    gran = defaults.get("id_granularity", "line")
+    specs = dict((spec[0], spec) for spec in _static_specs(rtype))
+    for cmd in cmds:
+        print("[qa_ledger] static-run %s: $ %s" % (name, _command_text(cmd)))
+        sys.stdout.flush()
+        code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, args.timeout)
+        after = _static_inventory(path, rtype, overrides)
+        born, _unchanged = _born_reports(inv, after)
+        # a report that vanished between the inventory and now is not born (a race with a cleaning build, never an abort)
+        sizes = dict((b["path"], _file_size(os.path.join(path, b["path"]))) for b in born)
+        born = [b for b in born if sizes[b["path"]] is not None]
+        # ADR-073 amendment B: an EMPTY report counts only when the command that wrote it exited 0 (a clean `tsc --noEmit`
+        # writes nothing and succeeds; a tool that never started leaves an empty redirect target and fails). The inventory
+        # is taken between commands, so the attribution is per command.
+        rejected = [b["path"] for b in born if code != 0 and sizes[b["path"]] == 0]
+        # amendment E: the same for a TEXT report (mypy, tsc, clang-tidy: their parsers skip every line they do not know, so a
+        # shell's "not recognized" line or a crash traceback parses to zero findings): zero findings count only after exit 0
+        # a mypy report needs its summary line whatever the exit code (JD2-05: `mypy . | tee reports/mypy.txt` with mypy missing exits 0
+        # and leaves an empty or "command not found" file that parses to zero findings)
+        rejected_zero, refused_why = [], dict((rel, "empty report from a failed command (exit %s)" % code) for rel in rejected)
+        for b in born:
+            if b["path"] in rejected or b["kind"] not in _STATIC_TEXT_KINDS:
+                continue
+            full = os.path.join(path, b["path"])
+            found = specs[b["kind"]][3](full, gran, path)
+            reason = None
+            if b["kind"] == "mypy":
+                claimed = _mypy_summary(full)
+                errors = sum(1 for _f, sev, _t in found if sev == "HIGH")
+                if claimed is None:          # every mypy report carries it: one cut off by `| head` or a killed mypy does not
+                    reason = ("no mypy summary line (Success: no issues found / Found N errors): mypy did not run to the end -- "
+                              "check error_summary / --no-error-summary")
+                elif claimed and errors < claimed:
+                    reason = "the mypy summary claims %d error(s) but %d parsed (a line this parser does not read)" % (claimed, errors)
+            if reason is None and code != 0 and not found:
+                reason = "zero findings from a failed command (exit %s)" % code
+            if reason:
+                rejected_zero.append(b["path"])
+                refused_why[b["path"]] = reason
+        born = [b for b in born if b["path"] not in rejected and b["path"] not in rejected_zero]
+        for rel in rejected + rejected_zero:
+            born_all.pop(rel, None)               # an earlier command's report this one emptied is not a report any more
+        for b in born:
+            born_all[b["path"]] = b
+        per.append({"command": cmd, "shell": shell, "exit_code": code, "timed_out": bool(timed_out), "wall_ms": wall_ms,
+                    "born": [b["path"] for b in born], "rejected_empty": rejected, "rejected_zero_findings": rejected_zero,
+                    "refused": [{"path": rel, "reason": refused_why[rel]} for rel in rejected + rejected_zero],
+                    "_tail": tail})
+        inv = after
+        wall_total += wall_ms
+    # what the run wrote and is still there, with the bytes it left (a later command may have rewritten it)
+    final_born = [dict(b, sha256=inv[rel][1]) for rel, b in sorted(born_all.items())
+                  if rel in inv and inv[rel][1] is not None]
+    final_paths = {b["path"] for b in final_born}
+    if any(c["timed_out"] for c in per):
+        status = "TIMEOUT"
+    elif any(_start_failed(c) for c in per):
+        status = "FAILED"
+    elif final_born:
+        status = "COMPLETED"
+    else:
+        status = "NO_REPORT"
+    # a command is MISSING when the engine REFUSED a report it wrote (whatever its exit code and whatever the other commands wrote: it has
+    # positive evidence the analyzer did not run to the end, IM3-01), or when it wrote no report and either failed or nothing was written by
+    # anyone: a clean build step before the analyzer is not missing (the project's command list is not parsed)
+    missing = [{"index": i, "command": c["command"], "exit_code": c["exit_code"], "timed_out": c["timed_out"],
+                "output_tail": c["_tail"], "refused": c["refused"]}
+               for i, c in enumerate(per)
+               if c["refused"] or (not (set(c["born"]) & final_paths) and (c["exit_code"] != 0 or not final_born))]
+    unchanged = sorted(rel for rel in inv if rel not in final_paths)
+    # the bytes of the reports the run left alone: they stay footprint while the bytes hold, but they were NOT written by this run
+    # (amendment F: only a report the run wrote can lift a red)
+    unchanged_sha = {rel: inv[rel][1] for rel in unchanged if inv[rel][1]}
+    commands_rec = [{k: v for k, v in c.items() if k != "_tail"} for c in per]
+    by_tool, rep_gated, report_results = {}, {}, []
+    if status == "COMPLETED":
+        per_file = {}
+        try:
+            collected, present = _static_collect(
+                rtype, path, gran,
+                lambda spec: [os.path.join(path, rel) for rel, b in sorted(born_all.items())
+                              if rel in final_paths and b["kind"] == spec[0]], per_file)
+        except SystemExit:
+            # a born report the parser refuses: never a clean step for its tool, and nothing half-written. The parser
+            # already named the file on stderr; the run is not recorded (as `ingest-gate` records nothing from it).
+            print("[qa_ledger] static-run %s: a report the run wrote is invalid -- nothing was recorded" % name,
+                  file=sys.stderr)
+            sys.exit(2)
+        for fid, sev, tool in collected:
+            by_tool.setdefault(tool, []).append((fid, sev))
+        for tool in present:                  # a report that EXISTS and is clean still gets a zero step: the fix is credited
+            by_tool.setdefault(tool, [])
+        rep_gated = _static_report_gated(per_file, path, gate)
+        for b in final_born:                  # the per-report results the open red is keyed by (amendment F)
+            items = per_file.get(os.path.join(path, b["path"]), (None, []))[1]
+            report_results.append({"path": b["path"], "kind": b["kind"], "sha256": b["sha256"], "reported": len(items),
+                                   "gated": sum(1 for _fid, sev, _t in items if _at_or_above(sev, gate))})
+    rec_body = {
+        "repo": name, "started_at": started, "ended_at": _now(), "wall_ms": wall_total,
+        "commands": commands_rec, "command_origin": origin,
+        "shell": per[0]["shell"] if len({c["shell"] for c in per}) == 1 else "mixed",
+        "platform": sys.platform, "commit": org.get("commit"), "dirty": org.get("dirty"), "tree": tree,
+        "floor_tree": floor_tree, "static_reports": overrides or None, "declaration_sha256": _static_decl_digest(cmds, overrides),
+        "status": status,
+        "reports": final_born, "report_results": report_results, "unchanged": unchanged, "unchanged_sha256": unchanged_sha,
+        "unchanged_kinds": dict((rel, inv[rel][0]) for rel in unchanged), "missing": missing,
+        "env_jobs": os.environ.get("USCHA_JOBS") or "default", "cores": os.cpu_count(),
+    }
+    if status in ("FAILED", "TIMEOUT"):
+        bad = next((c for c in per if c["timed_out"] or _start_failed(c)), per[-1])
+        if bad["_tail"]:
+            rec_body["output_tail"] = bad["_tail"]
+
+    def land(fresh):
+        fnode = _repo_node(fresh, name)                      # the fresh copy must still know the repo
+        now_entry = _scope_entry(fresh, name)
+        if (now_entry.get("path", "."), now_entry.get("type", "maven")) != (path, rtype):
+            raise SystemExit("[qa_ledger] %s: its path or type changed in the ledger while the commands ran "
+                             "-- the run measured %s (%s), the ledger now says %s (%s)"
+                             % (name, path, rtype, now_entry.get("path", "."), now_entry.get("type", "maven")))
+        sid = "SR-%d" % (1 + max([0] + [int(str(r.get("id", "SR-0")).split("-")[-1] or 0)
+                                         for r in (fresh.get(STATIC_RUNS_KEY) or [])
+                                         if str(r.get("id", "")).split("-")[-1].isdigit()]))
+        landed = dict([("id", sid)] + list(rec_body.items()))
+        # the red this ledger holds BEFORE this run: a tool with an open red path the run did not rewrite gets no `fixed` credit for it
+        prior_cur = _static_current(fresh, name)
+        prior_cur.excepted = None
+        prior_open = _static_open_paths(fnode, prior_cur)[1]
+        fresh.setdefault(STATIC_RUNS_KEY, []).append(landed)
+        results = []
+        # the steps join the iteration the repo is in: the newest any record of it carries (1 on a fresh repo)
+        iteration = max([1] + [r.get("iteration", 0) or 0 for r in fnode["iterations"]])
+        for tool in by_tool:
+            _validate_iteration(fnode, tool, iteration)
+        for tool, items in sorted(by_tool.items()):
+            ids = sorted(set(fid for fid, _ in items))
+            gated = sum(1 for _, sev in items if _at_or_above(sev, gate))
+            below = len(items) - gated
+            prev = _prev_finding_ids(fnode, tool)
+            resolved = len(prev - set(ids)) if prev is not None else 0
+            new = len(set(ids) - prev) if prev is not None else 0
+            rg = dict(rep_gated.get(tool, {}))
+            left = sorted(rel for rel in unchanged if tool in specs[rec_body["unchanged_kinds"][rel]][4])
+            for pth in prior_open.get(tool, {}):          # no `fixed` credit while a red path of this tool was not rewritten
+                if pth is None or pth not in rg:
+                    resolved = 0
+            sev_counts = {}
+            for _fid, sev in items:
+                sev_counts[sev] = sev_counts.get(sev, 0) + 1
+            fresh["step_counter"] += 1
+            fp = hashlib.sha1(("|".join(ids)).encode()).hexdigest()[:12] if ids else None
+            srec = {
+                "n": fresh["step_counter"], "at": _now(), "iteration": iteration,
+                "tool": tool, "category": "static-gate", "run_id": sid,
+                "reported": len(items), "gated_reported": gated,
+                "fixed": resolved, "deferred": below, "suppressed": 0,
+                "new_regressions": new, "severity_counts": sev_counts,
+                "tests_passed": None, "files_changed": 0,
+                "fingerprint": fp, "finding_ids": ids, "note": None,
+                "report_gated": rg, "report_unchanged": left,
+            }
+            fnode["iterations"].append(srec)
+            fresh["steps"].append({"n": srec["n"], "at": srec["at"], "kind": "static-gate", "repo": name,
+                                   "tool": tool, "iteration": iteration, "run_id": sid})
+            results.append((tool, len(items), gated, resolved, new, below))
+        # ONE save: the record, its steps and its snapshot land together or not at all
+        snapshot = _snapshot(fresh, name, args.ledger)
+        fresh["step_counter"] += 1
+        fresh["steps"].append({"n": fresh["step_counter"], "at": _now(), "kind": "snapshot",
+                               "repo": name, "phase": "post", "via": "static-run", "run": sid})
+        _save(args.ledger, fresh)
+        return landed, results, snapshot
+    rec, results, _snap = _land(args.ledger, "static-run", rec_body, land)
+    if args.json:
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+    else:
+        print("[qa_ledger] static-run %s: %s %s commands=%d wall=%.1fs reports born=%d unchanged=%d missing=%d"
+              % (name, rec["id"], status, len(per), wall_total / 1000.0, len(final_born), len(unchanged), len(missing)))
+        for tool, total, gated, resolved, new, below in results:
+            print("[qa_ledger] %s/%s: reported=%d gated=%d fixed_since_prev=%d new=%d below_gate=%d"
+                  % (name, tool, total, gated, resolved, new, below))
+        for m in missing:
+            print("  missing: command %d exit=%s %s: %s%s"
+                  % (m["index"] + 1, m["exit_code"],
+                     ("wrote " + "; ".join("%s, refused: %s" % (x["path"], x["reason"]) for x in m["refused"])) if m.get("refused")
+                     else "wrote no report", _command_text(m["command"]),
+                     ("%s    %s" % (chr(10), m["output_tail"].strip().replace(chr(10), chr(10) + "    "))
+                      if m.get("output_tail") else "")))
+        if status == "NO_REPORT":
+            print("  no report was born of this run: the commands wrote no linter report and changed none "
+                  "(bytes, file id or mtime)%s -- static evidence stays UNMEASURED. Declare the analyzer in "
+                  "static_commands, or name where it writes in static_reports."
+                  % (" (unchanged: %s)" % ", ".join(unchanged[:3]) if unchanged else ""))
+        if status in ("TIMEOUT", "FAILED"):
+            print("  the run did not complete: no step was written and static evidence stays UNMEASURED.")
+    sys.exit({"COMPLETED": 0, "NO_REPORT": 2}.get(status, 1))
+
+
 def cmd_ingest_gate(args):
     """Parse Checkstyle/PMD/SpotBugs/FindSecBugs reports and log one static-gate
     step per linter. `fixed` is computed by diffing finding-IDs against the most
@@ -5589,95 +6356,11 @@ def cmd_ingest_gate(args):
     gran = args.id_granularity or defaults.get("id_granularity", "line")
 
     rtype = cfg.get("type", "maven")
-    collected = []
-    present = set()  # tools whose report file actually existed this run
-    if rtype == "python":
-        ruff_files = _find_all(base, [os.path.join("reports", "ruff.json"),
-                                      "ruff.json"], args.ruff)
-        for path in ruff_files:
-            collected += parse_ruff(path, gran)
-        if ruff_files:
-            present.add("ruff")
-        mypy_files = _find_all(base, [os.path.join("reports", "mypy.txt"),
-                                      "mypy.txt"], args.mypy)
-        for path in mypy_files:
-            collected += parse_mypy(path, gran)
-        if mypy_files:
-            present.add("mypy")
-    elif rtype == "node":
-        es_files = _find_all(base, [os.path.join("reports", "eslint.json"),
-                                    "eslint.json"], args.eslint)
-        for path in es_files:
-            collected += parse_eslint(path, gran, base)
-        if es_files:
-            present.add("eslint")
-        tsc_files = _find_all(base, [os.path.join("reports", "tsc.txt"),
-                                     "tsc.txt"], args.tsc)
-        for path in tsc_files:
-            collected += parse_tsc(path, gran, base)
-        if tsc_files:
-            present.add("tsc")
-    elif rtype == "go":
-        gl_files = _find_all(base, [os.path.join("reports", "golangci.xml"),
-                                    "golangci.xml"], args.golangci)
-        for path in gl_files:
-            collected += parse_checkstyle(path, gran, tool="golangci", base=base)
-        if gl_files:
-            present.add("golangci")
-    elif rtype == "rust":
-        cl_files = _find_all(base, [os.path.join("reports", "clippy.json"),
-                                    "clippy.json"], args.clippy)
-        for path in cl_files:
-            collected += parse_clippy(path, gran)
-        if cl_files:
-            present.add("clippy")
-    elif rtype == "dotnet":
-        sa_files = _find_all(base, [os.path.join("reports", "analysis.sarif"),
-                                    "analysis.sarif"], args.sarif)
-        for path in sa_files:
-            collected += parse_sarif(path, gran, tool="roslyn", base=base)
-        if sa_files:
-            present.add("roslyn")
-    elif rtype == "cpp":
-        ct_files = _find_all(base, [os.path.join("reports", "clang-tidy.txt"),
-                                    "clang-tidy.txt"], args.clang_tidy)
-        for path in ct_files:
-            collected += parse_clang_tidy(path, gran, base=base)
-        if ct_files:
-            present.add("clang-tidy")
-    elif rtype == "gradle":
-        dk_files = _find_all(base, ["**/build/reports/detekt/detekt.xml",
-                                    os.path.join("reports", "detekt.xml"),
-                                    "detekt.xml"], args.detekt)
-        for path in dk_files:
-            collected += parse_checkstyle(path, gran, tool="detekt", base=base)
-        if dk_files:
-            present.add("detekt")
-    elif rtype == "swift":
-        sl_files = _find_all(base, [os.path.join("reports", "swiftlint.xml"),
-                                    "swiftlint.xml"], args.swiftlint)
-        for path in sl_files:
-            collected += parse_checkstyle(path, gran, tool="swiftlint", base=base)
-        if sl_files:
-            present.add("swiftlint")
-    else:
-        cs_files = _find_all(base, ["**/target/checkstyle-result.xml",
-                                    "**/checkstyle-result.xml"], args.checkstyle)
-        for path in cs_files:
-            collected += parse_checkstyle(path, gran)
-        if cs_files:
-            present.add("checkstyle")
-        pmd_files = _find_all(base, ["**/target/pmd.xml", "**/pmd.xml"], args.pmd)
-        for path in pmd_files:
-            collected += parse_pmd(path, gran)
-        if pmd_files:
-            present.add("pmd")
-        sb_files = _find_all(base, ["**/target/spotbugsXml.xml",
-                                    "**/spotbugsXml.xml"], args.spotbugs)
-        for path in sb_files:
-            collected += parse_spotbugs(path, gran)
-        if sb_files:
-            present.update({"spotbugs", "findsecbugs"})
+    # the report globs, the parsers and the tool names are ONE table (`_STATIC_SPECS`), shared with `static-run` (ADR-073)
+    per_file = {}
+    collected, present = _static_collect(
+        rtype, base, gran, lambda spec: _find_all(base, spec[1], getattr(args, spec[2])), per_file)
+    rep_gated = _static_report_gated(per_file, base, gate)
 
     combined_name = {"python": "python-qa-gate",
                      "node": "node-qa-gate",
@@ -5694,6 +6377,11 @@ def cmd_ingest_gate(args):
         merged = [item for items in by_tool.values() for item in items]
         by_tool = {combined_name: merged} if (merged or present) else {}
         seed = {combined_name} if present else set()
+        both = {}
+        for per_tool in rep_gated.values():
+            for rel, g in per_tool.items():
+                both[rel] = both.get(rel, 0) + g
+        rep_gated = {combined_name: both}
     else:
         seed = present
 
@@ -5730,6 +6418,7 @@ def cmd_ingest_gate(args):
             "new_regressions": new, "severity_counts": sev_counts,
             "tests_passed": None, "files_changed": 0,
             "fingerprint": fp, "finding_ids": ids, "note": args.note,
+            "report_gated": dict(rep_gated.get(tool, {})),
         }
         node["iterations"].append(rec)
         ledger["steps"].append({"n": rec["n"], "at": rec["at"], "kind": "static-gate",
@@ -5768,7 +6457,9 @@ def _gate_rollup(ledger):
     KPI stays exactly what it was before the rollup existed."""
     gates = []
     for rname, rnode in ledger["repos"].items():
-        for tool, rec in _latest_static_by_tool(rnode).items():
+        # ADR-073: a linter record counts when its static run still describes the code; a red one that does not count still blocks
+        _rcur = _static_current(ledger, rname)
+        for tool, rec in _static_merged(rnode, _rcur).items():
             gates.append({"repo": rname, "tool": tool,
                           "blocking": rec.get("gated_reported", 0) > 0,
                           # ADR-043: an advisory record is non-blocking BY CONSTRUCTION, which
@@ -6855,12 +7546,29 @@ def _converged(node, k, qa_order=None, live=None, ledger=None, name=None, ledger
         reasons.append(f"files_changed={changed}")
     if not tests_ok and "snapshot shows failing tests (measured, overrides agent report)" not in reasons:
         reasons.append("tests not green")
-    latest = _latest_static_by_tool(node)
+    # ADR-073: a linter record gates only while its static run describes the code; the witness is the caller's
+    # (`live["wit"]`), else the ledger and repo it names -- with neither, no linter record counts (fail closed)
+    _wit = (live or {}).get("wit")
+    _led = ledger if ledger is not None else (_wit.ledger if _wit is not None else None)
+    _nm = name if name is not None else (_wit.name if _wit is not None else None)
+    current = _static_current(_led, _nm, _wit) if _led is not None and _nm is not None else set()
+    blocking = _static_blocking(node, current)
+    latest = {t: s for t, s in _static_gating(node, current).items() if t not in blocking}     # a tool counts once (CR3-02)
     static_gated = sum((s.get("gated_reported") or 0) for s in latest.values())
     if static_gated:
         offenders = ",".join(f"{t}:{s.get('gated_reported')}"
                              for t, s in latest.items() if s.get("gated_reported"))
         reasons.append(f"static-gate gated={static_gated} ({offenders})")
+    # ADR-073 amendment C: a red record that does not count as evidence (unwitnessed, or of a stale run) still blocks
+    for t, s in blocking.items():
+        reasons.append("static-gate %s: %d gated finding(s) in a record %s -- %s"
+                       % (t, s.get("gated_reported"), "no static-run wrote (ingest-gate)" if not s.get("run_id")
+                          else ("of %s, lifted by %s, which is no longer current" % (s.get("run_id"), ", ".join(s["_stale_lift"]))
+                                if s.get("_stale_lift")
+                                else "of %s, which no newer complete run lifted (none rewrote its report path clean)" % s.get("run_id")
+                                if s.get("run_id") in current
+                                else "of %s, made at another tree or another declaration" % s.get("run_id")),
+                          _static_clear_how(t, s, _nm, current, _scope_entry(_led, _nm).get("path", ".") if _led is not None and _nm else None)))
     return (not reasons), reasons
 
 
@@ -6929,7 +7637,8 @@ def _derive_phase(ledger, name, node, k, qa_order):
         reasons.extend(live["reasons"])
     if live.get("contradiction"):
         reasons.append("advisory: " + live["contradiction"])
-    _go, sev = _gate_open_and_sev(node)
+    _cur = _static_current(ledger, name, live.get("wit"))
+    _go, sev = _gate_open_and_sev(node, _cur)
     blk = sev.get("BLOCKER", 0) + sev.get("CRITICAL", 0)
     # clean-room gate (ADR-008). OPT-IN: no clean_room block, or mode "off", and this does not
     # exist -- behavior identical to earlier releases. Declared "final": pr-ready additionally
@@ -7040,7 +7749,7 @@ def _derive_phase(ledger, name, node, k, qa_order):
                     "0 open BLOCKER/CRITICAL"]
         if live.get("contradiction"):
             evidence.append("advisory: " + live["contradiction"])
-        if _latest_static_by_tool(node):
+        if _static_gating(node, _cur):
             evidence.insert(1, "static gates recorded with no gated findings")
         return "pr-ready", evidence
     if node["iterations"]:
@@ -7631,9 +8340,11 @@ def _mk_scan(root, from_n, suite=None, acceptance_file="ACCEPTANCE.md", strict_n
                                 % (_mk_rel(root, path), mpath))
                 continue
             man = checked.get(full)
-            if man is not None and man.get("adr") != adr:
+            # a manifest names ONE ADR, or a list when a later ADR extends the same model (ADR-073 extends ADR-070's floor)
+            named = man.get("adr") if man is not None else None
+            if man is not None and adr not in (named if isinstance(named, list) else [named]):
                 findings.append("%s: its manifest names %r, not %s"
-                                % (_mk_rel(root, path), man.get("adr"), adr))
+                                % (_mk_rel(root, path), named, adr))
             required.append((adr, full))
         elif word == "not-needed":
             reason = re.sub(r"\(origin:[^)]*\)", "", value[len("not-needed"):])
@@ -14972,12 +15683,15 @@ def _parse_acceptance(path, section=None):
     return sum(1 for i in items if i["checked"]), len(items), found
 
 
-def _gate_open_and_sev(node):
-    """From the latest static-gate run per linter: (gated_open, {sev: count})."""
-    latest = _latest_static_by_tool(node)
-    gated_open = sum((s.get("gated_reported") or 0) for s in latest.values())
+def _gate_open_and_sev(node, current=frozenset()):
+    """From the latest static-gate run per linter: (gated_open, {sev: count}). `current` is the set of static runs that
+    still describe the code (`_static_current`, ADR-073): a linter record counts as evidence only when linked to one of them. An open
+    gated red counts whatever the set holds (amendments C and F), so a caller that forgets it reads the red findings, never a clean
+    gate-by-omission; a confirmed static exception in force (`current.excepted`, amendment G) is the only thing that zeroes them."""
+    latest = list(_static_merged(node, current).values())
+    gated_open = sum((s.get("gated_reported") or 0) for s in latest)
     sev = {}
-    for s in latest.values():
+    for s in latest:
         for k, v in (s.get("severity_counts") or {}).items():
             sev[k] = sev.get(k, 0) + v
     return gated_open, sev
@@ -15104,18 +15818,27 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
     # human requirement, and carries provenance).
     coverage_unmeasured = not cov.get("report_found", False)
     dropped_reports = _dropped_reports(node)
-    gated_open, sev = _gate_open_and_sev(node)
+    live = _evidence_live(ledger, name)
+    # ADR-073: a linter record counts only while the static run it is linked to describes the code now
+    cur = _static_current(ledger, name, live.get("wit"))
+    gated_open, sev = _gate_open_and_sev(node, cur)
+    static_exc = None
+    if cur.excepted:                  # ADR-073 amendment G: name the exception that suspends the red, and how much it suspends
+        raw = _static_current(ledger, name, live.get("wit"))
+        raw.excepted = None
+        static_exc = {"id": cur.excepted, "suspended_gated": _gate_open_and_sev(node, raw)[0]}
     # silence is not success: for a lint-capable repo (every type the ingest
     # parsers support) with NO static-gate record ever logged, the dimension is
     # UNMEASURED (0.0), not a perfect 1.0. A tool that didn't run is never green.
-    static_unmeasured = (rtype in ("maven", "python", "node", "go", "rust",
-                                   "dotnet", "cpp", "gradle", "swift", "ant")
-                         and not _latest_static_by_tool(node))
+    # ADR-073: and so is a repo whose linter records are all UNWITNESSED (no static-run wrote them) or STALE.
+    static_unwitnessed = _static_unwitnessed(node, cur, name, _scope_entry(ledger, name).get("path", "."))
+    # CR-03: only a LINTER record is static evidence; a fact gate (gate:qa-tools, ...) says nothing about an analyzer
+    static_unmeasured = (rtype in STATIC_LINT_TYPES
+                         and not any(_lint_record(s) for s in _static_gating(node, cur).values()))
     if static_unmeasured:
         static_dim = 0.0
     else:
         static_dim = 1.0 if gated_open == 0 else max(0.0, 1 - min(gated_open, zero_at) / zero_at)
-    live = _evidence_live(ledger, name)
     sup_memo = {}
     converged, creasons = _converged(node, k, qa_order, live, ledger, name, None, sup_memo)
     conv_dim = 1.0 if converged else 0.0
@@ -15157,6 +15880,11 @@ def _repo_readiness(ledger, name, node, weights, caps, zero_at, k):
                   "static_unmeasured": static_unmeasured,
                   "coverage_unmeasured": coverage_unmeasured,
                   "dropped_reports": dropped_reports,
+                  # ADR-073: the linter records that do NOT gate, and why (surfaced only when present)
+                  **({"static_unwitnessed": static_unwitnessed} if static_unwitnessed else {}),
+                  **({"static_exception": static_exc} if static_exc else {}),
+                  **({"static_stale": sorted({u["run"] for u in static_unwitnessed if u["stale"]})}
+                     if any(u["stale"] for u in static_unwitnessed) else {}),
                   # 2.10.0 (ADR-055): surfaced only when present, so a repo without them has
                   # byte-identical facts to before. The contradiction is ADVISORY; the
                   # unattested coverage reading is why the coverage dimension reads UNMEASURED.
@@ -16574,8 +17302,10 @@ def _seal_repo(ledger, ledger_path, rcfg, extra_exempt):
     reports = [r for r in ((snap.get("tests") or {}).get("reports") or [])
                if isinstance(r, dict) and r.get("path")]
     exempt = set()
+    # ADR-073 amendment A: the reports this repo's latest static-run wrote (bytes still as recorded) are its footprint, like the JUnit
+    static_files = [os.path.join(path, rel) for rname, rel in _static_footprint(ledger, only=rcfg.get("name"))]
     for candidate in ([ledger_path] + [os.path.join(path, r["path"]) for r in reports]
-                      + list(extra_exempt)):
+                      + static_files + list(extra_exempt)):
         rel = _seal_rel(work_tree, candidate)
         if rel:
             exempt.add(rel)
@@ -17037,8 +17767,8 @@ def cmd_readiness(args):
 
     total_open = 0
     agg_sev = {}
-    for node in ledger["repos"].values():
-        go, sev = _gate_open_and_sev(node)
+    for _rn, node in ledger["repos"].items():
+        go, sev = _gate_open_and_sev(node, _static_current(ledger, _rn))
         total_open += go
         for kk, vv in sev.items():
             agg_sev[kk] = agg_sev.get(kk, 0) + vv
@@ -17049,6 +17779,7 @@ def cmd_readiness(args):
     static_dim = (sum(static_dims) / len(static_dims)) if static_dims else 0.0
     unmeasured_repos = sorted(n for n, r in repos.items()
                               if r["facts"].get("static_unmeasured"))
+    unwitnessed_repos = sorted(n for n, r in repos.items() if r["facts"].get("static_unwitnessed"))
     cov_unmeasured_repos = sorted(n for n, r in repos.items()
                                   if r["facts"].get("coverage_unmeasured"))
     dropped_report_repos = sorted(n for n, r in repos.items()
@@ -17271,6 +18002,7 @@ def cmd_readiness(args):
                   "gated_open": total_open, "severity": agg_sev,
                   "repos_converged": f"{sum(conv_flags)}/{len(conv_flags)}",
                   "static_unmeasured_repos": unmeasured_repos,
+                  **({"static_unwitnessed_repos": unwitnessed_repos} if unwitnessed_repos else {}),
                   "coverage_unmeasured_repos": cov_unmeasured_repos,
                   "dropped_report_repos": dropped_report_repos,
                   **({"golden_missing_repos": golden_missing_repos}
@@ -17419,8 +18151,19 @@ def cmd_readiness(args):
     if acc_traceable and ac_untagged:
         print(f"  · {ac_untagged} criterion(s) without an AC-ID — cannot close "
               f"MEASURED (they count as open in the acceptance dimension)")
+    for _un in unwitnessed_repos:
+        # ADR-073: a linter record no static-run wrote (or one made at another tree) is shown, never counted
+        for _u in repos[_un]["facts"]["static_unwitnessed"]:
+            print(f"  ! static gate record unwitnessed in {_un}: {_u['tool']} (step #{_u['step']}) — {_u['why']}; "
+                  + (f"its {_u['gated']} gated finding(s) still block: {_u['how']}" if _u.get("blocks")
+                     else "it never counts as clean: run static-run"))
+    for _n, _r in sorted(repos.items()):
+        _se = _r["facts"].get("static_exception")
+        if _se and _se.get("suspended_gated"):
+            print(f"  · static red SUSPENDED in {_n} by the human exception {_se['id']}: {_se['suspended_gated']} gated "
+                  f"finding(s) do not count while it is in force (a code commit invalidates it)")
     if unmeasured_repos:
-        print(f"  ! static gate NEVER ran in: {', '.join(unmeasured_repos)} — "
+        print(f"  ! no witnessed static run in: {', '.join(unmeasured_repos)} — "
               f"dimension scored UNMEASURED (0.0), silence is not success")
     if dropped_report_repos:
         n_dropped = sum(len(repos[r]["facts"]["dropped_reports"]) for r in dropped_report_repos)
@@ -20856,6 +21599,15 @@ def cmd_doctor(args):
                     warn(f"toolchain {r['name']} ({r.get('type')}): {tool} NOT on PATH",
                          f"install: {DOCTOR_FIX.get(tool, 'see the toolchain docs')} "
                          f"(or it may live only in CI)")
+            # ADR-073 (advisory, the exit code is unchanged): a repo of a lint-capable type that declares no analyzer to run.
+            # Reads only this config -- never a build file -- and names every such repo in ONE row.
+            _no_static = [r.get("name") for r in repos if isinstance(r, dict) and r.get("type") in STATIC_LINT_TYPES
+                          and not (isinstance(r.get("static_commands"), list) and r["static_commands"])]
+            if _no_static:
+                warn("static_commands not declared for: %s" % ", ".join(str(n) for n in _no_static),
+                     "no analyzer to run, so `static-run` reads these repos UNMEASURED and the static gate counts "
+                     "nothing for them (ADR-073). Declare repos[].static_commands in uscha.config.json "
+                     "(see the README), then run `static-run --repo NAME`")
             rub_cfg = defaults.get("rubric", {}) if isinstance(defaults.get("rubric"), dict) else {}
             if rub_cfg.get("file"):
                 if os.path.isfile(rub_cfg["file"]):
@@ -21845,6 +22597,16 @@ def build_parser():
     ptr.add_argument("--json", action="store_true")
     ptr.set_defaults(func=cmd_test_run)
 
+    psr = sub.add_parser("static-run", help="run the repo's DECLARED analyzers (static_commands), witness the "
+                         "reports they write and ingest them (ADR-073; exit 0 COMPLETED, 1 TIMEOUT/FAILED, "
+                         "2 NO_REPORT or nothing declared; findings never move the exit code)")
+    add_ledger(psr)
+    psr.add_argument("--repo", required=True)
+    psr.add_argument("--timeout", type=float, default=None,
+                     help="kill a command after this many seconds (recorded as TIMEOUT)")
+    psr.add_argument("--json", action="store_true")
+    psr.set_defaults(func=cmd_static_run)
+
     pss = sub.add_parser("security-scan", help="run the DECLARED security scanners (secrets, dependencies), "
                          "witness their reports and record the verdict (ADR-068; exit 0 clear or advisory, "
                          "1 blocking, 2 UNMEASURED)")
@@ -22041,7 +22803,8 @@ def build_parser():
 
     pg = sub.add_parser("ingest-gate",
                         help="parse Checkstyle/PMD/SpotBugs/FindSecBugs reports and "
-                             "log static-gate steps automatically")
+                             "log static-gate steps (manual/diagnostic since ADR-073: these records do "
+                             "not gate; `static-run` writes the ones that do)")
     add_ledger(pg)
     pg.add_argument("--repo", required=True)
     pg.add_argument("--iteration", type=int, required=True)
@@ -23971,6 +24734,8 @@ def _mg_repo_drift(ledger, ledger_path, name, cfg, sealed):
         mb, _ref = base()
         stamp, since, own = ({"commit": mb or head, "src_dirty": {}, "skip_absent": "any"},
                              "any witnessed test-run (none is recorded)", set())
+    # ADR-073 amendment A: what the latest static-run of this repo wrote (bytes still as recorded) is footprint, not code
+    own |= set((prefix + "/" if prefix else "") + rel for rname, rel in _static_footprint(ledger, only=name))
     cm = _mg_code_moved(path, rtype, work, stamp, ledger_path, cfg, ledger, own)
     moved, problem = cm["moved"], cm["problem"]
     if problem:
@@ -24622,7 +25387,48 @@ def _qf_own(ledger, name, path, ledger_path=None, work=None):
             rp = _repo_prefix(_scope_entry(ledger, r["repo"]).get("path", ".")) if r["repo"] != name else prefix
             for x in (r.get("reports") or []) + (r.get("unchanged") or []):
                 own.add((rp + "/" if rp else "") + (x.get("path") if isinstance(x, dict) else str(x)))
+    # ADR-073 amendment A: the reports the LATEST static-run of each repo wrote are footprint too, exactly like the reports a
+    # test-run wrote -- but bound to the recorded bytes: a path counts only while the file still holds the sha256 the run
+    # recorded, so a later hand edit of it is code again
+    for rname, rel in _static_footprint(ledger):
+        rp = _repo_prefix(_scope_entry(ledger, rname).get("path", ".")) if rname != name else prefix
+        own.add((rp + "/" if rp else "") + rel)
     return own
+
+
+def _static_footprint(ledger, only=None):
+    """[(repo, report path relative to the repo)]: the reports the LATEST COMPLETED static-run of each repo wrote -- and the ones it
+    left UNCHANGED, by the sha256 it recorded for them (JD2-07) -- that still hold those bytes (ADR-073 amendment A). One definition
+    for the completion floor and for method-guard signal 1: what the analyzer wrote is the run's footprint, never code; a later hand
+    edit of the file is code again. `only` names one repo (the seal and the drift read filter by repo: they must not hash the others).
+    Each report is hashed once per command while a read scope is open (IM2-01)."""
+    last = {}
+    for r in ledger.get(STATIC_RUNS_KEY) or []:
+        if isinstance(r, dict) and isinstance(r.get("repo"), str) and r.get("status") == "COMPLETED":
+            last[r["repo"]] = r
+    out = []
+    for rname, r in sorted(last.items()):
+        if only is not None and rname != only:
+            continue
+        entry = _scope_entry(ledger, rname)
+        rpath, rtype = entry.get("path", "."), entry.get("type", "maven")
+        recorded = [(x["path"], x["sha256"]) for x in r.get("reports") or []
+                    if isinstance(x, dict) and isinstance(x.get("path"), str) and x.get("sha256")]
+        recorded += [(rel, sha) for rel, sha in sorted((r.get("unchanged_sha256") or {}).items())
+                     if isinstance(rel, str) and isinstance(sha, str) and sha]
+
+        def compute(recorded=recorded, rpath=rpath, rtype=rtype):
+            found = []
+            for rel, sha in recorded:
+                # never a path that is SOURCE for the repo type, whatever a record says (defense in depth: the config refuses an
+                # override that names code, but the floor must not trust the record to have come from a refused config)
+                if not _src_relevant([rel.replace("\\", "/")], rtype):
+                    f = os.path.join(rpath, rel)
+                    if os.path.isfile(f) and _sha256_evidence(f) == sha:
+                        found.append(rel)
+            return found
+        out += [(rname, rel) for rel in _scope_memo(("static-footprint", rname, rpath, r.get("id"), tuple(recorded)), compute, list)]
+    return out
 
 
 def _qf_artifacts(ledger, work):
@@ -24923,6 +25729,73 @@ def _qf_git_why(path):
     return "a .git exists here but git does not answer" if _qf_dot_git(path) else "the .git the stamp was taken in is gone"
 
 
+def _qf_static(ledger, ledger_path, name, node, path, memo, has_git):
+    """The static condition of the completion floor for ONE lint-capable repo (ADR-073 amendment D): the newest COMPLETED
+    `static-run` still describes the final code (the floor's own `_qf_moved`, as a review pass or a test-run) and no gated
+    finding is open -- an unwitnessed or stale red still blocks (amendment C). Not declaring `static_commands` fails it.
+    The state vocabulary is the floor's: pass, missing, invalidated; `red` is a run whose findings are gated."""
+    rec = {"state": "missing", "kind": None, "step": None, "review": None, "exception": None, "reason": None}
+    try:
+        cmds, overrides, _origin = _resolve_static(ledger, name, ledger_path)
+    except SystemExit as exc:
+        # a declaration the engine refuses: the floor does not die with it (readiness, check-terminado and converged still answer)
+        why = str(exc.code if exc.code is not None else exc).replace("[qa_ledger] ", "")
+        rec.update(state="invalidated", reason="static: the declared analyzers are refused (%s): fix uscha.config.json, then run "
+                   "`qa_ledger.py static-run --repo %s`" % (why, name))
+        return rec
+    runs = [r for r in (ledger.get(STATIC_RUNS_KEY) or []) if isinstance(r, dict) and r.get("repo") == name
+            and r.get("status") == "COMPLETED"]
+    if not cmds:
+        rec["reason"] = ("static: no analyzer declared (static_commands) in %s -- declare it in uscha.config.json, then run "
+                         "`qa_ledger.py static-run --repo %s`" % (name, name))
+        return rec
+    if not runs:
+        rec["reason"] = "static: no witnessed static-run on the final tree: run `qa_ledger.py static-run --repo %s`" % name
+        return rec
+    # only a run of the declaration resolved NOW counts (JD-01); the newest such run rules, so a newer partial run is not
+    # papered over by an older complete one (JD-02)
+    digest = _static_decl_digest(cmds, overrides)
+    mine = [r for r in runs if r.get("declaration_sha256") == digest]
+    if not mine:
+        rec["step"] = runs[-1].get("id")
+        rec.update(state="invalidated", reason="static: %s ran another declaration than the one declared now (or recorded none): run "
+                   "`qa_ledger.py static-run --repo %s` again" % (runs[-1].get("id"), name))
+        return rec
+    last = mine[-1]
+    rec["step"] = last.get("id")
+    stamp = last.get("floor_tree") if isinstance(last.get("floor_tree"), dict) else last.get("tree")
+    if not has_git() and isinstance(stamp, dict) and stamp.get("commit"):
+        rec.update(state="invalidated", reason="static: git cannot be read now (%s), so whether code changed after %s cannot be told"
+                   % (_qf_git_why(path), last.get("id")))
+    elif not has_git():
+        rec.update(state="pass", reason=None)
+    elif not isinstance(stamp, dict):
+        rec.update(state="invalidated", reason="static: %s recorded no tree, so the final code cannot be compared with it" % last.get("id"))
+    else:
+        moved, problem = _qf_moved(ledger, ledger_path, name, stamp, memo)
+        if problem or moved is None:
+            rec.update(state="invalidated", reason="static: cannot tell whether code changed after %s: %s" % (last.get("id"), problem))
+        elif moved:
+            rec.update(state="invalidated", reason="static: %s predates a code change (%s): run `qa_ledger.py static-run --repo %s` again"
+                       % (last.get("id"), _qf_shown(moved), name))
+        else:
+            rec.update(state="pass", reason=None)
+    if rec["state"] == "pass" and last.get("missing"):
+        m = last["missing"][0]
+        rec.update(state="missing", reason="static: %s did not run every declared command: command %d (%s) wrote no report (exit %s): "
+                   "fix it and run `qa_ledger.py static-run --repo %s` again"
+                   % (last.get("id"), (m.get("index") or 0) + 1, _command_text(m.get("command")), m.get("exit_code"), name))
+    if rec["state"] == "pass":
+        cur = _static_current(ledger, name)
+        cur.excepted = None            # the floor reads the raw red: `_qf_except` turns it into `exception FE-n` itself
+        # the LINTER records only: a fact gate (corpus, smoke, ...) has its own cap and is not the static condition
+        open_n = sum((x.get("gated_reported") or 0) for x in _static_merged(node, cur).values() if _lint_record(x))
+        if open_n:
+            rec.update(state="red", reason="static: %d gated finding(s) open (%s): fix them and run `qa_ledger.py static-run --repo %s`"
+                       % (open_n, last.get("id"), name))
+    return rec
+
+
 def _qf_repo(ledger, ledger_path, name, memo):
     """The floor and the green-tests rule for ONE repo: {floor: {tool: {...}}, tests: {...}, reasons, notes}."""
     node = ledger["repos"][name]
@@ -24938,6 +25811,19 @@ def _qf_repo(ledger, ledger_path, name, memo):
     revs = dict((r.get("id"), r) for r in ledger.get(REVIEWS_KEY) or [] if isinstance(r, dict))
     agent = [s for s in node.get("iterations") or [] if s.get("category", "agent") == "agent"]
     excs = [r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
+
+    def _qf_except(rec, tool):
+        """a condition that is not met may be excused by a human-confirmed floor exception still in force (ADR-070)"""
+        if rec["state"] == "pass":
+            return
+        views = [_qf_exc_view(r, ledger, ledger_path, name, memo) for r in excs if r.get("tool") == tool]
+        live = [v for v in views if v["state"] == "in-force"]
+        if live:
+            rec.update(state="exception", exception=live[-1]["id"], reason=None, confirmed_by=live[-1]["confirmed_by"])
+        else:
+            pend = [v for v in views if v["state"] == "pending"]
+            if pend:
+                rec["reason"] += "; exception %s is pending: no human confirmed it" % pend[-1]["id"]
     for tool in _qf_tools(ledger):
         steps = [s for s in agent if s.get("tool") == tool]
         real = [s for s in steps if _qf_real(s)]
@@ -24971,18 +25857,21 @@ def _qf_repo(ledger, ledger_path, name, memo):
         elif steps:
             why = steps[-1].get("findings_problem") or "no step carries a witnessed pass with a --findings report"
             rec.update(state="unreal", reason="%s has no real pass over the final tree (step #%s: %s)" % (tool, steps[-1].get("n"), why))
-        if rec["state"] != "pass":
-            views = [_qf_exc_view(r, ledger, ledger_path, name, memo) for r in excs if r.get("tool") == tool]
-            live = [v for v in views if v["state"] == "in-force"]
-            if live:
-                rec.update(state="exception", exception=live[-1]["id"], reason=None, confirmed_by=live[-1]["confirmed_by"])
-            else:
-                pend = [v for v in views if v["state"] == "pending"]
-                if pend:
-                    rec["reason"] += "; exception %s is pending: no human confirmed it" % pend[-1]["id"]
+        _qf_except(rec, tool)
         if rec["reason"]:
             out["reasons"].append(rec["reason"])
         out["floor"][tool] = rec
+    if name != "integration" and entry and entry.get("type", "maven") in STATIC_LINT_TYPES:
+        # ADR-073 amendment D: static analysis is a condition of the completion floor of every lint-capable repo
+        rec = _qf_static(ledger, ledger_path, name, node, path, memo, has_git)
+        if rec["state"] == "pass" and not has_git():
+            note = "%s: no git work tree with a commit, so whether code changed after a pass cannot be measured" % name
+            if note not in out["notes"]:
+                out["notes"].append(note)
+        _qf_except(rec, "static")
+        if rec["reason"]:
+            out["reasons"].append(rec["reason"])
+        out["floor"]["static"] = rec
     runs = [r for r in ledger.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("repo") == name]
     t = {"state": "none", "run": None, "reason": None}
     if not runs:
@@ -25371,9 +26260,12 @@ def cmd_floor_exception(args):
                           "qa_ledger.py floor-exception --repo %s --tool %s --reason \"...\" --requested-by %s"
                           % (args.repo, args.tool, args.requested_by))
     _repo_node(ledger, args.repo)
-    if args.tool not in _qf_tools(ledger):
-        print("[qa_ledger] floor-exception REFUSED: %s is not a tool of the completion floor (%s)"
-              % (args.tool, ", ".join(_qf_tools(ledger))), file=sys.stderr)
+    _static_ok = args.tool == "static" and _scope_entry(ledger, args.repo).get("type", "maven") in STATIC_LINT_TYPES \
+        and args.repo != "integration"
+    if args.tool not in _qf_tools(ledger) and not _static_ok:
+        print("[qa_ledger] floor-exception REFUSED: %s is not a condition of the completion floor of %s (%s%s)"
+              % (args.tool, args.repo, ", ".join(_qf_tools(ledger)),
+                 ", static" if _scope_entry(ledger, args.repo).get("type", "maven") in STATIC_LINT_TYPES else ""), file=sys.stderr)
         sys.exit(2)
     os.chdir(os.path.dirname(args.ledger))
     rid = "FE-%d" % (1 + len([r for r in ledger.get(QF_EXC_KEY) or [] if isinstance(r, dict)]))

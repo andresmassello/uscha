@@ -225,7 +225,7 @@ python "$QL" readiness
 ```text
 READINESS: 0.0/100 — NOT READY
   acceptance measured: 0.0% (0/1 criteria closed by a green test — measured, does not gate)
-  ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
+  ! no witnessed static run in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
   ! NO coverage report found in: backend-api — coverage scored UNMEASURED (0.0); that is NOT the
     same fact as a measured 0%. Instrument it, or DECLARE the exemption with
@@ -283,7 +283,7 @@ READINESS: 45.0/100 — NOT READY
   acceptance measured: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
   · measured but unticked: AC-1 — there is a green testcase; tick the checkbox if the criterion
     is done
-  ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
+  ! no witnessed static run in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
 ```
 
@@ -308,7 +308,7 @@ Tilde la casilla, porque la evidencia lo habilita:
 ```text
 READINESS: 60.0/100 — IN PROGRESS
   acceptance measured: 100.0% (1/1 criteria closed by a green test — measured, does not gate)
-  ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
+  ! no witnessed static run in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
 ```
 
@@ -336,7 +336,7 @@ READINESS: 45.0/100 — NOT READY
   ! narrated-only: AC-2 — checkbox ticked WITHOUT a green 'AC-n' testcase in the reports,
     without a green corpus run carrying it and without a green 'AC-n' smoke check (measured
     beats narrated: does NOT close)
-  ! static gate NEVER ran in: backend-api — dimension scored UNMEASURED (0.0), silence is not
+  ! no witnessed static run in: backend-api — dimension scored UNMEASURED (0.0), silence is not
     success
 ```
 

@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.27.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.28.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -95,7 +95,7 @@ and see which file, which test, and when.
 | `/uscha-mirador` | Bird's-eye HTML dashboard: readiness, trail, acceptance, loops |
 | `/uscha-status` | One-line progress readout, in chat |
 
-**A measurement engine** (`qa_ledger.py`, 77 subcommands, Python stdlib) that ingests
+**A measurement engine** (`qa_ledger.py`, 78 subcommands, Python stdlib) that ingests
 evidence from **11 language stacks** — maven, gradle, ant, python, node, go, rust, dotnet,
 cpp, swift, flutter — and computes a readiness score with hard caps and visible provenance.
 
@@ -148,6 +148,63 @@ else `doctor` reports `advisory` rather than implying a guard it cannot see.
    and so is lifting an escalation: since 2.12.0 those commands need `--human`/`--note` and
    refuse inside Claude Code's shell, and a hook keeps a PR a draft while the gate is red
    (ADR-058).
+
+## Static analysis, witnessed (`static-run`, 2.28.0)
+
+Linter evidence is held to the same rule as test evidence (ADR-073). Declare the analyzers your
+project runs, per repo, in `uscha.config.json`, and run one verb:
+
+```
+python qa_ledger.py static-run --repo backend-api
+```
+
+`static-run` runs every entry of `static_commands`, in order, whatever the earlier ones exit
+(analyzers exit non-zero when they find something, so a list, not `&&`). A string runs through the
+shell, a list runs as argv. It ingests only the reports **those commands wrote** and records the
+run (`SR-n`) with the tree it measured; findings never move its exit code, they go through the
+severity gate. `readiness` counts a linter step only while its run is still at the current tree and of the declaration resolved now,
+and a report put there by hand (`ingest-gate`) is shown as `unwitnessed`: it never counts as clean, and its gated findings keep blocking until a `static-run` **rewrites each of its report paths clean** and lifts it (except a red recorded by 2.27 or earlier without per-path results: its only exits are a later legacy clean record or the human exception) (an analyzer that exits 0 and writes nothing, a report left unchanged, a rejected report, or a tool dropped from `static_commands`, never clears a red; a human `floor-exception --tool static` in force suspends it). The kit
+installs no analyzer and has no default command: nothing declared reads UNMEASURED, and `doctor`
+names the repos that declare none. **Static analysis is also part of the completion floor** (ADR-073 amendment D): a project cannot reach READY, `check-terminado` or `pr-ready` unless every lint-capable repo has a COMPLETED `static-run` at the final tree or a human `floor-exception --repo R --tool static`. A project finished before 2.28.0 that declares no `static_commands` therefore reads not-READY until it declares them and runs `static-run` (or a human records the exception).
+
+**Maven (SpotBugs + FindSecBugs).** Add the plugin to the POM with XML output on, then declare the goal:
+
+```xml
+<plugin>
+  <groupId>com.github.spotbugs</groupId>
+  <artifactId>spotbugs-maven-plugin</artifactId>
+  <configuration>
+    <xmlOutput>true</xmlOutput>
+    <plugins>
+      <plugin>
+        <groupId>com.h3xstream.findsecbugs</groupId>
+        <artifactId>findsecbugs-plugin</artifactId>
+        <!-- pin a current version -->
+      </plugin>
+    </plugins>
+  </configuration>
+</plugin>
+```
+
+```json
+{"name": "backend-api", "path": "backend-api", "type": "maven",
+ "static_commands": ["mvn -B -q compile spotbugs:spotbugs"]}
+```
+
+The report the engine reads is `target/spotbugsXml.xml` (FindSecBugs findings are split out under
+their own tool name). If your build writes it elsewhere, add `"static_reports": {"spotbugs": "path/to/spotbugsXml.xml"}` (a path that is source code, such as `src/App.java`, is refused).
+
+**Python (ruff + mypy).** Both write where the engine looks (`reports/ruff.json`, `reports/mypy.txt`);
+make sure `reports/` exists:
+
+```json
+{"name": "tooling", "path": ".", "type": "python",
+ "static_commands": ["ruff check --output-format json . > reports/ruff.json",
+                     "mypy src > reports/mypy.txt"]}
+```
+
+The same two entries chained with `&&` would skip `mypy` the moment `ruff` finds something; the list
+runs both. A report of 0 bytes counts only when the command that wrote it exited 0: a tool that never starts leaves an empty redirect target and a non-zero exit, so it is named in `missing` instead of reading as a clean `mypy`; a `mypy` report also needs mypy's own summary line (`Success: no issues found ...`), so do not pass `--no-error-summary`. Other stacks use their own globs (see `uscha-kit/REFERENCE.md`).
 
 ## What makes it different
 
@@ -212,7 +269,7 @@ automatic tool can perform: a human verdict.
    from the compiled code: 0.815 measured (12 archetypes) — names AND behaviour
 ```
 
-**What each arrow is, in the engine (77 subcommands, all measured):**
+**What each arrow is, in the engine (78 subcommands, all measured):**
 
 | Leg | Subcommands | What it establishes |
 |---|---|---|
