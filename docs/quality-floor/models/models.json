@@ -4,14 +4,26 @@
     "ADR-070",
     "ADR-073"
   ],
-  "note": "ADR-070 (a quality floor at completion), decisions 1-3 and 7, written before the code (repo rule 12): the three-tool floor over the final code, the human-only per-tool exception invalidated by a code commit like a pass, the tests verdict from the witnessed run and the completion (READY, seal, pr-ready). One shipped ci bound, one wider deep bound measured by hand, eight teeth that each switch off ONE rule and are replayed by an AC-QF case of the shipped suite (T212) against the real engine, an agent allowed to confirm its own exception (replayed by AC-QF-02), and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-QF replays are the only link to the engine. ADR-073 amendment D (owner decision 2026-12-08, rule 12) extends the same module with the per-repo `static` condition read next to the three tools: a witnessed run current at the final code with no gated finding open, or a human-confirmed exception granted on the final code and invalidated by a later code commit (property StaticHolds); three teeth (a stale run counts, a red run counts, a static exception survives a commit), one vacuity (the condition removed from the floor) and one reachability control; the replays are AC-SR-23, AC-SR-27 and AC-SR-28 of T229.",
+  "note": "ADR-070 (a quality floor at completion), decisions 1-3 and 7, written before the code (repo rule 12): the three-tool floor over the final code, the human-only per-tool exception invalidated by a code commit like a pass, the tests verdict from the witnessed run and the completion (READY, seal, pr-ready). One shipped ci bound, one wider deep bound measured by hand (since 2.28.1 the ci bound is MaxCode = 1 and two deep bounds, MaxCode = 2 and 3, are measured by hand), eight teeth that each switch off ONE rule and are replayed by an AC-QF case of the shipped suite (T212) against the real engine, an agent allowed to confirm its own exception (replayed by AC-QF-02), and two reachability controls that MUST break. A green model proves no violation OF THE MODEL at its bounds; the AC-QF replays are the only link to the engine. ADR-073 amendment D (owner decision 2026-12-08, rule 12) extends the same module with the per-repo `static` condition read next to the three tools: a witnessed run current at the final code with no gated finding open, or a human-confirmed exception granted on the final code and invalidated by a later code commit (property StaticHolds); three teeth (a stale run counts, a red run counts, a static exception survives a commit), one vacuity (the condition removed from the floor) and one reachability control; the replays are AC-SR-23, AC-SR-27 and AC-SR-28 of T229.",
   "module": "QualityFloor.tla",
   "configs": [
     {
       "cfg": "ci-shipped.cfg",
       "tier": "ci",
       "expect": "no-error",
-      "note": "MaxCode = 2 (one code commit after the first review), with the static condition of ADR-073 amendment D; see the measured size in the run summary"
+      "note": "MaxCode = 1 (since 2.28.1): every invariant, the static condition included, over the tree as first reviewed; the code commit after a review is explored by deep-shipped (MaxCode = 2) and deep-shipped-wide (MaxCode = 3), and replayed against the engine by the teeth and T212 / T229"
+    },
+    {
+      "cfg": "deep-shipped.cfg",
+      "tier": "deep",
+      "expect": "no-error",
+      "note": "MaxCode = 2 (one code commit after the first review), with the static condition of ADR-073 amendment D. The ci bound until 2.28.0, moved to the deep tier in 2.28.1: with the static variables it measured 61.8 s locally and 60.9 s on the CI runner, over the 60 s ci budget",
+      "measured": {
+        "date": "2026-12-08",
+        "distinct_states": 4437552,
+        "tlc": "1.7.4",
+        "inputs_sha256": "b2ae9ff3128a2cdcb4ddbb45fb35a6992305ade1dad780aaf239a4a94c7ee8b5"
+      }
     },
     {
       "cfg": "ci-vacuity-agent-confirms.cfg",

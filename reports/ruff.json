@@ -17828,18 +17828,18 @@
     "cell": null,
     "code": "B023",
     "end_location": {
-      "column": 41,
-      "row": 805
+      "column": 15,
+      "row": 810
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t229_1.py",
     "fix": null,
     "location": {
-      "column": 36,
-      "row": 805
+      "column": 13,
+      "row": 810
     },
-    "message": "Function definition does not bind loop variable `walks`",
+    "message": "Function definition does not bind loop variable `kw`",
     "name": "function-uses-loop-variable",
-    "noqa_row": 805,
+    "noqa_row": 810,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/function-uses-loop-variable"
   },
@@ -17847,18 +17847,56 @@
     "cell": null,
     "code": "B023",
     "end_location": {
-      "column": 57,
-      "row": 805
+      "column": 87,
+      "row": 813
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t229_1.py",
     "fix": null,
     "location": {
-      "column": 53,
-      "row": 805
+      "column": 82,
+      "row": 813
+    },
+    "message": "Function definition does not bind loop variable `roots`",
+    "name": "function-uses-loop-variable",
+    "noqa_row": 813,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/function-uses-loop-variable"
+  },
+  {
+    "cell": null,
+    "code": "B023",
+    "end_location": {
+      "column": 22,
+      "row": 815
+    },
+    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t229_1.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 815
+    },
+    "message": "Function definition does not bind loop variable `roots`",
+    "name": "function-uses-loop-variable",
+    "noqa_row": 815,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/function-uses-loop-variable"
+  },
+  {
+    "cell": null,
+    "code": "B023",
+    "end_location": {
+      "column": 24,
+      "row": 816
+    },
+    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t229_1.py",
+    "fix": null,
+    "location": {
+      "column": 20,
+      "row": 816
     },
     "message": "Function definition does not bind loop variable `real`",
     "name": "function-uses-loop-variable",
-    "noqa_row": 805,
+    "noqa_row": 816,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/function-uses-loop-variable"
   },
@@ -17867,17 +17905,17 @@
     "code": "F402",
     "end_location": {
       "column": 11,
-      "row": 1793
+      "row": 1799
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t229_1.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 1793
+      "row": 1799
     },
     "message": "Import `st` from line 6 shadowed by loop variable",
     "name": "import-shadowed-by-loop-var",
-    "noqa_row": 1793,
+    "noqa_row": 1799,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/import-shadowed-by-loop-var"
   },

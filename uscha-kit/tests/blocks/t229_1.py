@@ -800,21 +800,27 @@ def case22():
                         want.add(os.path.relpath(f, d).replace(chr(92), "/"))
         if got != want:
             p.append("%s: new %r, globs %r" % (rtype, sorted(got ^ want), sorted(want)))
-        walks = []
+        # Before Python 3.12 os.walk recurses through the module-level name, `walk(new_path, topdown, onerror, followlinks)`: a call on a
+        # directory INSIDE a root already being walked is that same walk, and its followlinks arrives positionally
+        roots, kw = [], []
         real = os.walk
-        os.walk = lambda *a, **k: (walks.append(1), real(*a, **k))[1]
+
+        def recording(*a, **k):
+            top = os.path.realpath(str(a[0] if a else k.get("top")))
+            kw.append(k["followlinks"] if "followlinks" in k else (a[3] if len(a) > 3 else None))
+            # 3.12+ walks without recursing through the name: there every call is a walk, whatever its signature
+            nested = (sys.version_info < (3, 12) and len(a) > 3
+                      and any(top.startswith(r.rstrip(os.sep) + os.sep) for r in roots))
+            if not nested:              # a second walk of the same root, or the engine's own call, counts
+                roots.append(top)
+            return real(*a, **k)
+        os.walk = recording
         try:
             eng._static_inventory(d, rtype, {})
         finally:
             os.walk = real
-        if len(walks) > 1:
-            p.append("%s: %d tree walks per inventory" % (rtype, len(walks)))
-        kw = []
-        os.walk = lambda *a, _kw=kw, _real=real, **k: (_kw.append(k.get("followlinks")), _real(*a, **k))[1]
-        try:
-            eng._static_inventory(d, rtype, {})
-        finally:
-            os.walk = real
+        if len(roots) > 1:
+            p.append("%s: %d tree walks per inventory" % (rtype, len(roots)))
         if any(x is not False for x in kw):
             p.append("%s: the walk follows links (followlinks=%r): a link cycle would not end" % (rtype, kw))
     # CR4-05: a REAL link cycle (a directory link to its own ancestor) is not entered, where the platform can make one; where it cannot,

@@ -39,8 +39,9 @@ real engine.
   without a human was relied on; the last run was green on the final code; a cap was active). A completion is
   terminal: it changes nothing but `last`, so every completion is also the first completion of a shorter behaviour
   and stopping there loses no violation (it keeps the state space small).
-- Bounds: `ci` `MaxCode = 2` (316224 distinct states, about 7 s); `deep` `MaxCode = 3` (1370952, about 21-25 s
-  with 4 workers -- kept out of the 60 s ci budget a 2-core runner shares).
+- Bounds (since 2.28.1): `ci` `MaxCode = 1` (every invariant over the tree as first reviewed, about 5 s); `deep` `MaxCode = 2`
+  (4437552 distinct states with the static variables of ADR-073, over the 60 s ci budget on the runner) and `MaxCode = 3`.
+  Until 2.28.0 the ci bound was `MaxCode = 2` (316224 distinct states, about 7 s, before the static variables).
 
 ## Rules (the safety properties)
 
@@ -61,7 +62,7 @@ agent-confirms config is the replay of AC-QF-02):
 
 | Config | Tier | Expect | Removes | Replays |
 |---|---|---|---|---|
-| `ci-shipped.cfg` | ci | no-error | -- | -- |
+| `ci-shipped.cfg` (`MaxCode = 1` since 2.28.1) | ci | no-error | -- | -- |
 | `ci-vacuity-agent-confirms.cfg` | ci | violated: ExceptionNeedsHuman | the agent-shell confirmation guard | AC-QF-02 |
 | `tooth-without-invalidation.cfg` | ci | violated: FloorHolds | a code commit invalidating an earlier pass | AC-QF-01 |
 | `tooth-exception-survives-commit.cfg` | ci | violated: FloorHolds | a code commit invalidating an earlier exception | AC-QF-02 |
@@ -73,6 +74,7 @@ agent-confirms config is the replay of AC-QF-02):
 | `tooth-seal-ignores-caps.cfg` | ci | violated: NeverCompleteOverCap | the no-active-cap requirement at completion | AC-QF-07, AC-QF-08 |
 | `ci-reachable-sealed-by-passes.cfg` | ci | violated: NeverSealedByThreePasses | (reachability control) | -- |
 | `ci-reachable-exception.cfg` | ci | violated: NeverCompletesViaException | (reachability control) | -- |
+| `deep-shipped.cfg` | deep | no-error | -- | -- |
 | `deep-shipped-wide.cfg` | deep | no-error | -- | -- |
 
 Distinct states, measured by TLC 1.7.4 (the jar pinned by sha256 in `.github/workflows/smoke.yml`) on 2026-12-01, Java 25,
@@ -80,6 +82,8 @@ Distinct states, measured by TLC 1.7.4 (the jar pinned by sha256 in `.github/wor
 `ci-reachable-exception` 20079, `deep-shipped-wide` 1370952; the teeth 68977, 139398, 15499, 19652, 18046, 15765, 8726 and
 20087 in the order above. Each tooth broke as expected. The manifest's replays are the ONLY link to the engine: T212
 (AC-QF-01, 02, 03, 05, 07, 08) drives the real engine through the same moves and expects the refusal the tooth removes.
+
+Since 2.28.0 the module also carries the static condition of ADR-073 amendment D (its teeth, vacuity and reachability configs are listed in `models.json` and described in ADR-073). Since 2.28.1 `ci-shipped` is `MaxCode = 1` and the former `MaxCode = 2` ci bound is `deep-shipped` (deep tier): with the static variables it measured 61.8 s locally and 60.9 s on the CI runner, over the 60 s ci budget. The sizes above were measured on 2026-12-01, before both changes; the manifest's `measured` entries hold the current deep runs.
 
 ## Decided by the owner (2026-12-01), after the first draft of this model
 
