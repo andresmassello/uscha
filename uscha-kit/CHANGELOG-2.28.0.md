@@ -183,6 +183,9 @@ A new `lint` job in `.github/workflows/smoke.yml` (one ubuntu cell, part of the 
 - **The ritual's environment is not a CI cell:** no cell of the grid sets `PYTHON` to an absolute Windows path, so a fixture that
   splices `$PY` into JSON or another escaping context unescaped is caught by the ritual's own suite, not by CI (how T78 / T82 were
   found above).
+- **The release ritual has no static step:** `tools/release.py` runs `test-run` but not `static-run`, so a repo that declares
+  `static_commands` (this one declares `ruff`) is not sealed by the ritual alone under this release's floor. For 2.28.0 the
+  `static-run` was run by hand after X+1 (SR-1: 810 findings, 0 gated) and committed with the ledger before step 6.
 - Installing an analyzer, mutation testing, `--sarif` for every stack and a `pom.xml` inspection stay out (ADR-073, Out of scope).
 
 ## Model (ADR-073 amendment D, repo rule 12)

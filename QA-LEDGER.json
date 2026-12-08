@@ -2,7 +2,7 @@
   "schema": "dev-loop/qa-ledger@1",
   "run_id": "20260721-164219",
   "started_at": "2026-07-21T19:42:19+00:00",
-  "updated_at": "2026-12-08T21:11:54+00:00",
+  "updated_at": "2026-12-08T21:15:44+00:00",
   "config": {
     "version": "1.44.0",
     "project": "uscha (self-applied)",
@@ -32,7 +32,7 @@
       "enabled": false
     }
   },
-  "step_counter": 540,
+  "step_counter": 543,
   "repos": {
     "uscha": {
       "type": "python",
@@ -5778,6 +5778,66 @@
           },
           "origin": {
             "commit": "3e0a2ce923e6442bd4ba7451fb87623b1cb51d3e",
+            "dirty": true
+          }
+        },
+        {
+          "at": "2026-12-08T21:15:25+00:00",
+          "coverage": {
+            "covered": 9820,
+            "missed": 1366,
+            "pct": 87.79,
+            "report_found": true,
+            "reports": [
+              "./reports/coverage.xml"
+            ],
+            "run": null
+          },
+          "tests": {
+            "total": 906,
+            "executed": 904,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 2,
+            "passed": 904,
+            "report_found": true,
+            "reports": [
+              {
+                "path": "reports/junit/uscha-acceptance.xml",
+                "mtime_ns": 1796764297948017900,
+                "mtime": "2026-12-08T21:11:37.948018+00:00",
+                "sha256": "cfdca143bcdea48c201b691be7be29b6d3e2fe0efc8ff4ec2e4ead0a1769c17d",
+                "sha256_eol": "lf",
+                "fresh_by": "clock",
+                "run": "TR-55"
+              }
+            ],
+            "freshness": {
+              "status": "fresh",
+              "reason": "selected JUnit report(s) are current relative to source/test files",
+              "newest_source": {
+                "path": "uscha-kit/tests/blocks/t229_1.py",
+                "mtime_ns": 1796757468217328300,
+                "mtime": "2026-12-08T19:17:48.217328+00:00"
+              },
+              "tolerance_ns": 1000000000
+            },
+            "provenance": {
+              "status": "attested",
+              "runs": [
+                "TR-55"
+              ],
+              "unattested": []
+            }
+          },
+          "loc": {
+            "prod_loc": 245364,
+            "test_loc": 366119,
+            "prod_files": 179,
+            "test_files": 2466
+          },
+          "origin": {
+            "commit": "299659a092a615796049adf397e52da4e2e81ee1",
             "dirty": true
           }
         }
@@ -12556,6 +12616,824 @@
             "sha256": "1c5485cf138cb95d09153e079c978005a8d00a96b79d23472793910a5f7b2e1e",
             "bytes": 1030
           }
+        },
+        {
+          "n": 541,
+          "at": "2026-12-08T21:15:25+00:00",
+          "iteration": 36,
+          "tool": "ruff",
+          "category": "static-gate",
+          "run_id": "SR-1",
+          "reported": 810,
+          "gated_reported": 0,
+          "fixed": 19,
+          "deferred": 810,
+          "suppressed": 0,
+          "new_regressions": 740,
+          "severity_counts": {
+            "LOW": 769,
+            "MEDIUM": 41
+          },
+          "tests_passed": null,
+          "files_changed": 0,
+          "fingerprint": "573229a43d13",
+          "finding_ids": [
+            "ruff:B007:_qa_ledger_impl.py:17760",
+            "ruff:B007:_qa_ledger_impl.py:4762",
+            "ruff:B007:impl.py:60",
+            "ruff:B007:impl.py:86",
+            "ruff:B007:t136_1.py:28",
+            "ruff:B007:t174_1.py:65",
+            "ruff:B007:t224_1.py:175",
+            "ruff:B007:t227_1.py:101",
+            "ruff:B008:t176_1.py:62",
+            "ruff:B023:t108_1.py:15",
+            "ruff:B023:t198_1.py:296",
+            "ruff:B023:t198_1.py:314",
+            "ruff:B023:t198_1.py:324",
+            "ruff:B023:t219_1.py:502",
+            "ruff:B023:t220_1.py:595",
+            "ruff:B023:t229_1.py:805",
+            "ruff:B033:guard.py:66",
+            "ruff:B034:_qa_ledger_impl.py:16146",
+            "ruff:B904:_harness.py:174",
+            "ruff:B904:_qa_ledger_impl.py:183",
+            "ruff:B904:_qa_ledger_impl.py:20473",
+            "ruff:B904:_qa_ledger_impl.py:21952",
+            "ruff:B904:_qa_ledger_impl.py:22410",
+            "ruff:B904:_qa_ledger_impl.py:24008",
+            "ruff:B904:_qa_ledger_impl.py:26723",
+            "ruff:B904:_qa_ledger_impl.py:4061",
+            "ruff:B904:_qa_ledger_impl.py:4074",
+            "ruff:B904:_qa_ledger_impl.py:5317",
+            "ruff:B904:_qa_ledger_impl.py:5352",
+            "ruff:B904:_qa_ledger_impl.py:9675",
+            "ruff:B904:_qa_ledger_impl.py:9757",
+            "ruff:B904:_qa_ledger_impl.py:9766",
+            "ruff:B904:_suite_tmp.py:114",
+            "ruff:B904:impl.py:16",
+            "ruff:B904:impl.py:22",
+            "ruff:B904:impl.py:26",
+            "ruff:B904:t163_1.py:103",
+            "ruff:B904:t164_1.py:96",
+            "ruff:E401:acceptance__PYACC.py:1",
+            "ruff:E401:build-field-notes.py:8",
+            "ruff:E401:pre_2.py:1",
+            "ruff:E401:t100_1.py:1",
+            "ruff:E401:t101_1.py:1",
+            "ruff:E401:t103_1.py:1",
+            "ruff:E401:t104_1.py:1",
+            "ruff:E401:t105_1.py:1",
+            "ruff:E401:t107_1.py:1",
+            "ruff:E401:t108_1.py:1",
+            "ruff:E401:t109_1.py:1",
+            "ruff:E401:t110_1.py:1",
+            "ruff:E401:t111_1.py:1",
+            "ruff:E401:t112_1.py:1",
+            "ruff:E401:t113_1.py:1",
+            "ruff:E401:t114_1.py:1",
+            "ruff:E401:t115_1.py:1",
+            "ruff:E401:t116_1.py:1",
+            "ruff:E401:t117_1.py:1",
+            "ruff:E401:t118_1.py:1",
+            "ruff:E401:t119_1.py:1",
+            "ruff:E401:t120_1.py:1",
+            "ruff:E401:t121_1.py:1",
+            "ruff:E401:t122_1.py:1",
+            "ruff:E401:t123_1.py:1",
+            "ruff:E401:t124_1.py:1",
+            "ruff:E401:t125_1.py:1",
+            "ruff:E401:t126_1.py:1",
+            "ruff:E401:t127_1.py:1",
+            "ruff:E401:t128_1.py:1",
+            "ruff:E401:t129_1.py:1",
+            "ruff:E401:t130_1.py:1",
+            "ruff:E401:t131_1.py:1",
+            "ruff:E401:t132_1.py:1",
+            "ruff:E401:t133_1.py:1",
+            "ruff:E401:t134_1.py:1",
+            "ruff:E401:t135_1.py:1",
+            "ruff:E401:t136_1.py:1",
+            "ruff:E401:t137_1.py:1",
+            "ruff:E401:t138_1.py:1",
+            "ruff:E401:t139_1.py:1",
+            "ruff:E401:t140_1.py:1",
+            "ruff:E401:t141_1.py:1",
+            "ruff:E401:t142_1.py:1",
+            "ruff:E401:t142_2.py:1",
+            "ruff:E401:t143_1.py:1",
+            "ruff:E401:t144_1.py:1",
+            "ruff:E401:t145_1.py:1",
+            "ruff:E401:t146_1.py:1",
+            "ruff:E401:t147_1.py:1",
+            "ruff:E401:t148_1.py:1",
+            "ruff:E401:t149_1.py:1",
+            "ruff:E401:t14_1.py:1",
+            "ruff:E401:t150_1.py:1",
+            "ruff:E401:t151_1.py:1",
+            "ruff:E401:t152_1.py:1",
+            "ruff:E401:t153_1.py:1",
+            "ruff:E401:t154_1.py:1",
+            "ruff:E401:t155_1.py:1",
+            "ruff:E401:t157_1.py:1",
+            "ruff:E401:t158_1.py:1",
+            "ruff:E401:t159_1.py:1",
+            "ruff:E401:t160_1.py:1",
+            "ruff:E401:t161_1.py:1",
+            "ruff:E401:t162_1.py:1",
+            "ruff:E401:t163_1.py:1",
+            "ruff:E401:t164_1.py:1",
+            "ruff:E401:t165_1.py:1",
+            "ruff:E401:t166_1.py:1",
+            "ruff:E401:t167_1.py:1",
+            "ruff:E401:t168_1.py:1",
+            "ruff:E401:t169_1.py:1",
+            "ruff:E401:t170_1.py:1",
+            "ruff:E401:t171_1.py:1",
+            "ruff:E401:t172_1.py:1",
+            "ruff:E401:t173_1.py:1",
+            "ruff:E401:t174_1.py:1",
+            "ruff:E401:t175_1.py:1",
+            "ruff:E401:t176_1.py:1",
+            "ruff:E401:t177_1.py:1",
+            "ruff:E401:t178_1.py:1",
+            "ruff:E401:t179_1.py:1",
+            "ruff:E401:t180_1.py:1",
+            "ruff:E401:t181_1.py:1",
+            "ruff:E401:t182_1.py:1",
+            "ruff:E401:t183_1.py:1",
+            "ruff:E401:t184_1.py:1",
+            "ruff:E401:t185_1.py:1",
+            "ruff:E401:t186_1.py:1",
+            "ruff:E401:t187_1.py:1",
+            "ruff:E401:t188_1.py:1",
+            "ruff:E401:t189_1.py:1",
+            "ruff:E401:t190_1.py:1",
+            "ruff:E401:t191_1.py:1",
+            "ruff:E401:t192_1.py:1",
+            "ruff:E401:t193_1.py:1",
+            "ruff:E401:t194_1.py:1",
+            "ruff:E401:t195_1.py:1",
+            "ruff:E401:t196_1.py:1",
+            "ruff:E401:t197_1.py:1",
+            "ruff:E401:t198_1.py:1",
+            "ruff:E401:t199_1.py:1",
+            "ruff:E401:t200_1.py:1",
+            "ruff:E401:t201_1.py:1",
+            "ruff:E401:t202_1.py:1",
+            "ruff:E401:t203_1.py:1",
+            "ruff:E401:t204_1.py:1",
+            "ruff:E401:t205_1.py:1",
+            "ruff:E401:t206_1.py:1",
+            "ruff:E401:t207_1.py:1",
+            "ruff:E401:t208_1.py:1",
+            "ruff:E401:t209_1.py:1",
+            "ruff:E401:t210_1.py:1",
+            "ruff:E401:t211_1.py:1",
+            "ruff:E401:t212_1.py:1",
+            "ruff:E401:t213_1.py:1",
+            "ruff:E401:t214_1.py:1",
+            "ruff:E401:t215_1.py:1",
+            "ruff:E401:t216_1.py:1",
+            "ruff:E401:t217_1.py:1",
+            "ruff:E401:t218_1.py:1",
+            "ruff:E401:t219_1.py:1",
+            "ruff:E401:t220_1.py:1",
+            "ruff:E401:t221_1.py:1",
+            "ruff:E401:t222_1.py:1",
+            "ruff:E401:t223_1.py:1",
+            "ruff:E401:t224_1.py:1",
+            "ruff:E401:t225_1.py:1",
+            "ruff:E401:t226_1.py:1",
+            "ruff:E401:t227_1.py:1",
+            "ruff:E401:t228_1.py:1",
+            "ruff:E401:t229_1.py:1",
+            "ruff:E401:t77b_1.py:1",
+            "ruff:E401:t79_1.py:1",
+            "ruff:E401:t80_1__PYIN.py:1",
+            "ruff:E401:t83_1__PYIN.py:1",
+            "ruff:E401:t84_1__PYIN.py:1",
+            "ruff:E401:t85_4.py:1",
+            "ruff:E401:t92_1.py:1",
+            "ruff:E401:t99_1.py:1",
+            "ruff:E401:wrong.py:2",
+            "ruff:E401:wrong.py:3",
+            "ruff:E401:wrong2.py:3",
+            "ruff:E402:_qa_ledger_impl.py:8026",
+            "ruff:E402:_qa_ledger_impl.py:8027",
+            "ruff:E402:acceptance__PYACC.py:629",
+            "ruff:E402:qa_ledger.py:5",
+            "ruff:E402:qa_ledger.py:6",
+            "ruff:E402:t112_1.py:36",
+            "ruff:E402:t112_1.py:5",
+            "ruff:E402:t113_1.py:4",
+            "ruff:E402:t113_1.py:56",
+            "ruff:E402:t114_1.py:4",
+            "ruff:E402:t117_1.py:4",
+            "ruff:E402:t118_1.py:4",
+            "ruff:E402:t118_1.py:70",
+            "ruff:E402:t119_1.py:4",
+            "ruff:E402:t119_1.py:5",
+            "ruff:E402:t120_1.py:118",
+            "ruff:E402:t120_1.py:4",
+            "ruff:E402:t120_1.py:5",
+            "ruff:E402:t121_1.py:4",
+            "ruff:E402:t122_1.py:4",
+            "ruff:E402:t122_1.py:48",
+            "ruff:E402:t123_1.py:4",
+            "ruff:E402:t123_1.py:5",
+            "ruff:E402:t124_1.py:4",
+            "ruff:E402:t125_1.py:4",
+            "ruff:E402:t126_1.py:4",
+            "ruff:E402:t127_1.py:4",
+            "ruff:E402:t128_1.py:4",
+            "ruff:E402:t129_1.py:4",
+            "ruff:E402:t130_1.py:4",
+            "ruff:E402:t131_1.py:4",
+            "ruff:E402:t132_1.py:131",
+            "ruff:E402:t132_1.py:4",
+            "ruff:E402:t133_1.py:4",
+            "ruff:E402:t134_1.py:4",
+            "ruff:E402:t135_1.py:4",
+            "ruff:E402:t136_1.py:4",
+            "ruff:E402:t137_1.py:123",
+            "ruff:E402:t137_1.py:221",
+            "ruff:E402:t137_1.py:4",
+            "ruff:E402:t137_1.py:5",
+            "ruff:E402:t138_1.py:12",
+            "ruff:E402:t138_1.py:172",
+            "ruff:E402:t138_1.py:4",
+            "ruff:E402:t139_1.py:5",
+            "ruff:E402:t140_1.py:4",
+            "ruff:E402:t140_1.py:5",
+            "ruff:E402:t141_1.py:14",
+            "ruff:E402:t141_1.py:4",
+            "ruff:E402:t144_1.py:7",
+            "ruff:E402:t144_1.py:8",
+            "ruff:E402:t145_1.py:14",
+            "ruff:E402:t145_1.py:4",
+            "ruff:E402:t146_1.py:13",
+            "ruff:E402:t146_1.py:4",
+            "ruff:E402:t146_1.py:5",
+            "ruff:E402:t147_1.py:4",
+            "ruff:E402:t147_1.py:5",
+            "ruff:E402:t148_1.py:4",
+            "ruff:E402:t149_1.py:4",
+            "ruff:E402:t149_1.py:5",
+            "ruff:E402:t150_1.py:4",
+            "ruff:E402:t151_1.py:5",
+            "ruff:E402:t152_1.py:5",
+            "ruff:E402:t153_1.py:5",
+            "ruff:E402:t154_1.py:5",
+            "ruff:E402:t155_1.py:5",
+            "ruff:E402:t157_1.py:4",
+            "ruff:E402:t158_1.py:4",
+            "ruff:E402:t159_1.py:4",
+            "ruff:E402:t159_1.py:5",
+            "ruff:E402:t160_1.py:4",
+            "ruff:E402:t161_1.py:4",
+            "ruff:E402:t161_1.py:5",
+            "ruff:E402:t162_1.py:5",
+            "ruff:E402:t163_1.py:4",
+            "ruff:E402:t163_1.py:5",
+            "ruff:E402:t164_1.py:4",
+            "ruff:E402:t164_1.py:5",
+            "ruff:E402:t165_1.py:4",
+            "ruff:E402:t166_1.py:4",
+            "ruff:E402:t167_1.py:4",
+            "ruff:E402:t167_1.py:5",
+            "ruff:E402:t168_1.py:4",
+            "ruff:E402:t169_1.py:4",
+            "ruff:E402:t170_1.py:4",
+            "ruff:E402:t171_1.py:4",
+            "ruff:E402:t171_1.py:5",
+            "ruff:E402:t172_1.py:4",
+            "ruff:E402:t173_1.py:5",
+            "ruff:E402:t173_1.py:6",
+            "ruff:E402:t174_1.py:5",
+            "ruff:E402:t174_1.py:6",
+            "ruff:E402:t175_1.py:351",
+            "ruff:E402:t175_1.py:4",
+            "ruff:E402:t175_1.py:5",
+            "ruff:E402:t176_1.py:5",
+            "ruff:E402:t177_1.py:5",
+            "ruff:E402:t177_1.py:6",
+            "ruff:E402:t178_1.py:5",
+            "ruff:E402:t178_1.py:6",
+            "ruff:E402:t179_1.py:4",
+            "ruff:E402:t180_1.py:5",
+            "ruff:E402:t180_1.py:6",
+            "ruff:E402:t181_1.py:5",
+            "ruff:E402:t181_1.py:6",
+            "ruff:E402:t182_1.py:4",
+            "ruff:E402:t183_1.py:5",
+            "ruff:E402:t184_1.py:4",
+            "ruff:E402:t185_1.py:4",
+            "ruff:E402:t186_1.py:4",
+            "ruff:E402:t187_1.py:201",
+            "ruff:E402:t187_1.py:5",
+            "ruff:E402:t188_1.py:5",
+            "ruff:E402:t189_1.py:4",
+            "ruff:E402:t190_1.py:5",
+            "ruff:E402:t191_1.py:5",
+            "ruff:E402:t192_1.py:4",
+            "ruff:E402:t193_1.py:4",
+            "ruff:E402:t194_1.py:4",
+            "ruff:E402:t195_1.py:4",
+            "ruff:E402:t196_1.py:4",
+            "ruff:E402:t197_1.py:4",
+            "ruff:E402:t198_1.py:4",
+            "ruff:E402:t199_1.py:4",
+            "ruff:E402:t200_1.py:4",
+            "ruff:E402:t200_1.py:5",
+            "ruff:E402:t201_1.py:5",
+            "ruff:E402:t202_1.py:4",
+            "ruff:E402:t203_1.py:4",
+            "ruff:E402:t204_1.py:6",
+            "ruff:E402:t205_1.py:5",
+            "ruff:E402:t206_1.py:5",
+            "ruff:E402:t207_1.py:5",
+            "ruff:E402:t208_1.py:4",
+            "ruff:E402:t209_1.py:6",
+            "ruff:E402:t209_1.py:7",
+            "ruff:E402:t210_1.py:4",
+            "ruff:E402:t211_1.py:6",
+            "ruff:E402:t212_1.py:5",
+            "ruff:E402:t213_1.py:5",
+            "ruff:E402:t214_1.py:5",
+            "ruff:E402:t215_1.py:5",
+            "ruff:E402:t216_1.py:4",
+            "ruff:E402:t216_1.py:5",
+            "ruff:E402:t217_1.py:4",
+            "ruff:E402:t217_1.py:5",
+            "ruff:E402:t218_1.py:5",
+            "ruff:E402:t219_1.py:5",
+            "ruff:E402:t220_1.py:5",
+            "ruff:E402:t221_1.py:5",
+            "ruff:E402:t222_1.py:5",
+            "ruff:E402:t222_1.py:6",
+            "ruff:E402:t223_1.py:5",
+            "ruff:E402:t223_1.py:6",
+            "ruff:E402:t224_1.py:5",
+            "ruff:E402:t224_1.py:6",
+            "ruff:E402:t225_1.py:5",
+            "ruff:E402:t226_1.py:4",
+            "ruff:E402:t227_1.py:5",
+            "ruff:E402:t227_1.py:6",
+            "ruff:E402:t228_1.py:5",
+            "ruff:E402:t228_1.py:6",
+            "ruff:E402:t229_1.py:5",
+            "ruff:E402:t229_1.py:6",
+            "ruff:E402:t77b_1.py:5",
+            "ruff:E402:t79_1.py:5",
+            "ruff:E402:t85_2.py:21",
+            "ruff:E402:t85_2.py:22",
+            "ruff:E402:t85_2.py:23",
+            "ruff:E402:t99_1.py:26",
+            "ruff:E402:t99_1.py:5",
+            "ruff:E701:install-uscha.py:1690",
+            "ruff:E701:install-uscha.py:1691",
+            "ruff:E701:install-uscha.py:1755",
+            "ruff:E701:t107_1.py:14",
+            "ruff:E701:t107_1.py:19",
+            "ruff:E701:t107_1.py:25",
+            "ruff:E701:t107_1.py:29",
+            "ruff:E701:t107_1.py:30",
+            "ruff:E701:t107_1.py:8",
+            "ruff:E701:t107_1.py:9",
+            "ruff:E701:t111_1.py:20",
+            "ruff:E701:t111_1.py:25",
+            "ruff:E701:t111_1.py:29",
+            "ruff:E701:t111_1.py:30",
+            "ruff:E701:t111_1.py:31",
+            "ruff:E701:t111_1.py:32",
+            "ruff:E701:t111_1.py:38",
+            "ruff:E701:t111_1.py:44",
+            "ruff:E701:t111_1.py:46",
+            "ruff:E701:t112_1.py:10",
+            "ruff:E701:t112_1.py:4",
+            "ruff:E701:t112_1.py:9",
+            "ruff:E701:t115_1.py:16",
+            "ruff:E701:t115_1.py:17",
+            "ruff:E701:t115_1.py:18",
+            "ruff:E701:t115_1.py:4",
+            "ruff:E701:t115_1.py:5",
+            "ruff:E701:t115_1.py:6",
+            "ruff:E701:t115_1.py:7",
+            "ruff:E701:t116_1.py:24",
+            "ruff:E701:t116_1.py:25",
+            "ruff:E701:t116_1.py:27",
+            "ruff:E701:t116_1.py:28",
+            "ruff:E701:t116_1.py:31",
+            "ruff:E701:t116_1.py:33",
+            "ruff:E701:t116_1.py:36",
+            "ruff:E701:t116_1.py:37",
+            "ruff:E701:t116_1.py:38",
+            "ruff:E701:t139_1.py:4",
+            "ruff:E701:t77b_1.py:4",
+            "ruff:E701:t79_1.py:4",
+            "ruff:E701:t99_1.py:4",
+            "ruff:E702:_qa_ledger_impl.py:11367",
+            "ruff:E702:_qa_ledger_impl.py:11375",
+            "ruff:E702:_qa_ledger_impl.py:11396",
+            "ruff:E702:_qa_ledger_impl.py:11400",
+            "ruff:E702:_qa_ledger_impl.py:19563",
+            "ruff:E702:build-field-notes.py:43",
+            "ruff:E702:build-field-notes.py:45",
+            "ruff:E702:build-field-notes.py:49",
+            "ruff:E702:build-field-notes.py:50",
+            "ruff:E702:build-field-notes.py:52",
+            "ruff:E702:build-field-notes.py:56",
+            "ruff:E702:install-uscha.py:1094",
+            "ruff:E702:install-uscha.py:1566",
+            "ruff:E702:install-uscha.py:1569",
+            "ruff:E702:install-uscha.py:1578",
+            "ruff:E702:install-uscha.py:1635",
+            "ruff:E702:install-uscha.py:1733",
+            "ruff:E702:install-uscha.py:1763",
+            "ruff:E702:install-uscha.py:1765",
+            "ruff:E702:install-uscha.py:1767",
+            "ruff:E702:install-uscha.py:1769",
+            "ruff:E702:install-uscha.py:1776",
+            "ruff:E702:preempt-resets.py:71",
+            "ruff:E702:qa_ledger.py:4",
+            "ruff:E702:t101_1.py:16",
+            "ruff:E702:t101_1.py:19",
+            "ruff:E702:t101_1.py:29",
+            "ruff:E702:t103_1.py:3",
+            "ruff:E702:t104_1.py:26",
+            "ruff:E702:t105_1.py:12",
+            "ruff:E702:t105_1.py:18",
+            "ruff:E702:t107_1.py:4",
+            "ruff:E702:t108_1.py:11",
+            "ruff:E702:t108_1.py:18",
+            "ruff:E702:t108_1.py:23",
+            "ruff:E702:t108_1.py:9",
+            "ruff:E702:t109_1.py:17",
+            "ruff:E702:t111_1.py:41",
+            "ruff:E702:t112_1.py:36",
+            "ruff:E702:t112_1.py:5",
+            "ruff:E702:t112_1.py:7",
+            "ruff:E702:t113_1.py:10",
+            "ruff:E702:t113_1.py:12",
+            "ruff:E702:t113_1.py:21",
+            "ruff:E702:t113_1.py:28",
+            "ruff:E702:t113_1.py:31",
+            "ruff:E702:t113_1.py:42",
+            "ruff:E702:t113_1.py:44",
+            "ruff:E702:t113_1.py:46",
+            "ruff:E702:t113_1.py:53",
+            "ruff:E702:t113_1.py:56",
+            "ruff:E702:t113_1.py:61",
+            "ruff:E702:t113_1.py:66",
+            "ruff:E702:t113_1.py:7",
+            "ruff:E702:t114_1.py:13",
+            "ruff:E702:t114_1.py:16",
+            "ruff:E702:t114_1.py:23",
+            "ruff:E702:t114_1.py:25",
+            "ruff:E702:t114_1.py:34",
+            "ruff:E702:t114_1.py:38",
+            "ruff:E702:t114_1.py:58",
+            "ruff:E702:t114_1.py:59",
+            "ruff:E702:t114_1.py:65",
+            "ruff:E702:t114_1.py:69",
+            "ruff:E702:t114_1.py:7",
+            "ruff:E702:t114_1.py:71",
+            "ruff:E702:t114_1.py:8",
+            "ruff:E702:t117_1.py:12",
+            "ruff:E702:t117_1.py:28",
+            "ruff:E702:t117_1.py:7",
+            "ruff:E702:t118_1.py:13",
+            "ruff:E702:t118_1.py:75",
+            "ruff:E702:t118_1.py:87",
+            "ruff:E702:t119_1.py:25",
+            "ruff:E702:t119_1.py:30",
+            "ruff:E702:t119_1.py:73",
+            "ruff:E702:t119_1.py:8",
+            "ruff:E702:t120_1.py:103",
+            "ruff:E702:t120_1.py:115",
+            "ruff:E702:t120_1.py:119",
+            "ruff:E702:t120_1.py:15",
+            "ruff:E702:t120_1.py:18",
+            "ruff:E702:t120_1.py:48",
+            "ruff:E702:t120_1.py:63",
+            "ruff:E702:t120_1.py:66",
+            "ruff:E702:t120_1.py:74",
+            "ruff:E702:t120_1.py:8",
+            "ruff:E702:t120_1.py:9",
+            "ruff:E702:t120_1.py:93",
+            "ruff:E702:t121_1.py:17",
+            "ruff:E702:t121_1.py:18",
+            "ruff:E702:t121_1.py:21",
+            "ruff:E702:t121_1.py:25",
+            "ruff:E702:t121_1.py:37",
+            "ruff:E702:t121_1.py:43",
+            "ruff:E702:t121_1.py:59",
+            "ruff:E702:t121_1.py:61",
+            "ruff:E702:t121_1.py:7",
+            "ruff:E702:t121_1.py:74",
+            "ruff:E702:t122_1.py:30",
+            "ruff:E702:t123_1.py:15",
+            "ruff:E702:t123_1.py:25",
+            "ruff:E702:t123_1.py:8",
+            "ruff:E702:t123_1.py:9",
+            "ruff:E702:t124_1.py:14",
+            "ruff:E702:t124_1.py:25",
+            "ruff:E702:t124_1.py:7",
+            "ruff:E702:t125_1.py:14",
+            "ruff:E702:t125_1.py:30",
+            "ruff:E702:t125_1.py:7",
+            "ruff:E702:t125_1.py:79",
+            "ruff:E702:t125_1.py:8",
+            "ruff:E702:t125_1.py:86",
+            "ruff:E702:t139_1.py:5",
+            "ruff:E702:t140_1.py:8",
+            "ruff:E702:t150_1.py:47",
+            "ruff:E702:t150_1.py:49",
+            "ruff:E702:t150_1.py:50",
+            "ruff:E702:t150_1.py:51",
+            "ruff:E702:t150_1.py:61",
+            "ruff:E702:t150_1.py:62",
+            "ruff:E702:t150_1.py:63",
+            "ruff:E702:t150_1.py:74",
+            "ruff:E702:t150_1.py:76",
+            "ruff:E702:t150_1.py:79",
+            "ruff:E702:t150_1.py:83",
+            "ruff:E702:t150_1.py:94",
+            "ruff:E702:t150_1.py:95",
+            "ruff:E702:t150_1.py:96",
+            "ruff:E702:t151_1.py:203",
+            "ruff:E702:t151_1.py:206",
+            "ruff:E702:t174_1.py:137",
+            "ruff:E702:t174_1.py:138",
+            "ruff:E702:t174_1.py:139",
+            "ruff:E702:t174_1.py:149",
+            "ruff:E702:t174_1.py:150",
+            "ruff:E702:t174_1.py:160",
+            "ruff:E702:t174_1.py:161",
+            "ruff:E702:t174_1.py:172",
+            "ruff:E702:t174_1.py:173",
+            "ruff:E702:t174_1.py:174",
+            "ruff:E702:t174_1.py:182",
+            "ruff:E702:t174_1.py:191",
+            "ruff:E702:t174_1.py:192",
+            "ruff:E702:t174_1.py:200",
+            "ruff:E702:t174_1.py:202",
+            "ruff:E702:t174_1.py:244",
+            "ruff:E702:t174_1.py:260",
+            "ruff:E702:t174_1.py:262",
+            "ruff:E702:t174_1.py:272",
+            "ruff:E702:t174_1.py:282",
+            "ruff:E702:t174_1.py:284",
+            "ruff:E702:t174_1.py:302",
+            "ruff:E702:t174_1.py:323",
+            "ruff:E702:t174_1.py:333",
+            "ruff:E702:t174_1.py:335",
+            "ruff:E702:t174_1.py:337",
+            "ruff:E702:t175_1.py:74",
+            "ruff:E702:t177_1.py:115",
+            "ruff:E702:t177_1.py:120",
+            "ruff:E702:t177_1.py:158",
+            "ruff:E702:t177_1.py:160",
+            "ruff:E702:t177_1.py:164",
+            "ruff:E702:t177_1.py:188",
+            "ruff:E702:t177_1.py:196",
+            "ruff:E702:t177_1.py:198",
+            "ruff:E702:t177_1.py:213",
+            "ruff:E702:t177_1.py:215",
+            "ruff:E702:t177_1.py:227",
+            "ruff:E702:t177_1.py:239",
+            "ruff:E702:t177_1.py:242",
+            "ruff:E702:t177_1.py:243",
+            "ruff:E702:t177_1.py:246",
+            "ruff:E702:t177_1.py:265",
+            "ruff:E702:t177_1.py:271",
+            "ruff:E702:t177_1.py:283",
+            "ruff:E702:t177_1.py:286",
+            "ruff:E702:t177_1.py:61",
+            "ruff:E702:t178_1.py:83",
+            "ruff:E702:t77b_1.py:5",
+            "ruff:E702:t77b_1.py:7",
+            "ruff:E702:t79_1.py:21",
+            "ruff:E702:t79_1.py:22",
+            "ruff:E702:t79_1.py:23",
+            "ruff:E702:t79_1.py:24",
+            "ruff:E702:t79_1.py:28",
+            "ruff:E702:t79_1.py:30",
+            "ruff:E702:t79_1.py:32",
+            "ruff:E702:t79_1.py:5",
+            "ruff:E702:t79_1.py:8",
+            "ruff:E702:t83_1__PYIN.py:3",
+            "ruff:E702:t84_1__PYIN.py:3",
+            "ruff:E702:t99_1.py:26",
+            "ruff:E702:t99_1.py:5",
+            "ruff:E702:t99_1.py:7",
+            "ruff:E702:t99_1.py:8",
+            "ruff:E702:wrong.py:15",
+            "ruff:E702:wrong.py:18",
+            "ruff:E702:wrong.py:30",
+            "ruff:E702:wrong.py:36",
+            "ruff:E702:wrong2.py:31",
+            "ruff:E722:guard.py:13",
+            "ruff:E722:impl.py:130",
+            "ruff:E722:impl.py:14",
+            "ruff:E722:impl.py:150",
+            "ruff:E731:_qa_ledger_impl.py:10211",
+            "ruff:E731:_qa_ledger_impl.py:22221",
+            "ruff:E731:t113_1.py:18",
+            "ruff:E731:t114_1.py:30",
+            "ruff:E731:t117_1.py:38",
+            "ruff:E731:t119_1.py:13",
+            "ruff:E731:t120_1.py:11",
+            "ruff:E731:t120_1.py:13",
+            "ruff:E731:t121_1.py:60",
+            "ruff:E731:t122_1.py:9",
+            "ruff:E731:t123_1.py:11",
+            "ruff:E731:t123_1.py:13",
+            "ruff:E731:t124_1.py:10",
+            "ruff:E731:t124_1.py:12",
+            "ruff:E731:t125_1.py:10",
+            "ruff:E731:t125_1.py:12",
+            "ruff:E731:t126_1.py:24",
+            "ruff:E731:t127_1.py:13",
+            "ruff:E731:t130_1.py:11",
+            "ruff:E731:t131_1.py:13",
+            "ruff:E731:t132_1.py:13",
+            "ruff:E731:t133_1.py:12",
+            "ruff:E731:t135_1.py:14",
+            "ruff:E731:t145_1.py:287",
+            "ruff:E731:t146_1.py:30",
+            "ruff:E731:t148_1.py:21",
+            "ruff:E731:t149_1.py:21",
+            "ruff:E731:t157_1.py:15",
+            "ruff:E731:t168_1.py:59",
+            "ruff:E731:t172_1.py:601",
+            "ruff:E731:t173_1.py:39",
+            "ruff:E731:t174_1.py:42",
+            "ruff:E731:t174_1.py:45",
+            "ruff:E731:t175_1.py:43",
+            "ruff:E731:t177_1.py:42",
+            "ruff:E731:t177_1.py:45",
+            "ruff:E731:t178_1.py:56",
+            "ruff:E731:t178_1.py:59",
+            "ruff:E731:t180_1.py:60",
+            "ruff:E731:t181_1.py:397",
+            "ruff:E731:t181_1.py:59",
+            "ruff:E731:t181_1.py:631",
+            "ruff:E731:t183_1.py:41",
+            "ruff:E731:t184_1.py:37",
+            "ruff:E731:t185_1.py:41",
+            "ruff:E731:t187_1.py:96",
+            "ruff:E731:t188_1.py:87",
+            "ruff:E731:t189_1.py:47",
+            "ruff:E731:t190_1.py:44",
+            "ruff:E731:t190_1.py:47",
+            "ruff:E731:t191_1.py:353",
+            "ruff:E731:t191_1.py:44",
+            "ruff:E731:t191_1.py:47",
+            "ruff:E731:t192_1.py:42",
+            "ruff:E731:t207_1.py:259",
+            "ruff:E731:t218_1.py:275",
+            "ruff:E731:t218_1.py:425",
+            "ruff:E731:t219_1.py:361",
+            "ruff:E731:t219_1.py:418",
+            "ruff:E731:t220_1.py:487",
+            "ruff:E731:t220_1.py:531",
+            "ruff:E741:_qa_ledger_impl.py:11596",
+            "ruff:E741:_qa_ledger_impl.py:11757",
+            "ruff:E741:_qa_ledger_impl.py:16386",
+            "ruff:E741:_qa_ledger_impl.py:16389",
+            "ruff:E741:_qa_ledger_impl.py:16394",
+            "ruff:E741:_qa_ledger_impl.py:16497",
+            "ruff:E741:_qa_ledger_impl.py:19182",
+            "ruff:E741:_qa_ledger_impl.py:2973",
+            "ruff:E741:_qa_ledger_impl.py:2974",
+            "ruff:E741:_qa_ledger_impl.py:2975",
+            "ruff:E741:_qa_ledger_impl.py:9085",
+            "ruff:E741:_qa_ledger_impl.py:9140",
+            "ruff:E741:extract-heredocs.py:108",
+            "ruff:E741:gen-skill-blocks.py:132",
+            "ruff:E741:gen-skill-blocks.py:133",
+            "ruff:E741:mirador-render.py:43",
+            "ruff:E741:mirador-render.py:44",
+            "ruff:E741:mirador-render.py:45",
+            "ruff:E741:mirador-render.py:47",
+            "ruff:E741:mirador-render.py:54",
+            "ruff:E741:t109_1.py:25",
+            "ruff:E741:t110_1.py:55",
+            "ruff:E741:t166_1.py:139",
+            "ruff:E741:t183_1.py:102",
+            "ruff:E741:t183_1.py:107",
+            "ruff:E741:t183_1.py:124",
+            "ruff:E741:t183_1.py:127",
+            "ruff:E741:t183_1.py:92",
+            "ruff:E741:t186_1.py:369",
+            "ruff:E741:t199_1.py:102",
+            "ruff:E741:t199_1.py:111",
+            "ruff:E741:t199_1.py:121",
+            "ruff:E741:uscha_top.py:575",
+            "ruff:F401:build-field-notes.py:8",
+            "ruff:F401:cli.py:5",
+            "ruff:F401:guard.py:3",
+            "ruff:F401:stub.py:3",
+            "ruff:F401:t110_1.py:1",
+            "ruff:F401:t123_1.py:1",
+            "ruff:F401:t124_1.py:1",
+            "ruff:F401:t125_1.py:1",
+            "ruff:F401:t130_1.py:1",
+            "ruff:F401:t131_1.py:1",
+            "ruff:F401:t132_1.py:1",
+            "ruff:F401:t133_1.py:1",
+            "ruff:F401:t134_1.py:1",
+            "ruff:F401:t135_1.py:1",
+            "ruff:F401:t137_1.py:1",
+            "ruff:F401:t144_1.py:1",
+            "ruff:F401:t146_1.py:1",
+            "ruff:F401:t148_1.py:1",
+            "ruff:F401:t149_1.py:1",
+            "ruff:F401:t157_1.py:1",
+            "ruff:F401:t168_1.py:1",
+            "ruff:F401:t171_1.py:4",
+            "ruff:F401:t179_1.py:1",
+            "ruff:F401:t183_1.py:1",
+            "ruff:F401:t190_1.py:1",
+            "ruff:F401:t191_1.py:1",
+            "ruff:F401:t206_1.py:1",
+            "ruff:F401:t207_1.py:1",
+            "ruff:F401:t211_1.py:1",
+            "ruff:F401:t216_1.py:1",
+            "ruff:F401:t217_1.py:1",
+            "ruff:F401:t218_1.py:1",
+            "ruff:F401:t219_1.py:1",
+            "ruff:F401:t220_1.py:1",
+            "ruff:F401:t221_1.py:1",
+            "ruff:F401:t223_1.py:5",
+            "ruff:F401:t224_1.py:1",
+            "ruff:F401:t227_1.py:1",
+            "ruff:F402:t229_1.py:1793",
+            "ruff:F541:_qa_ledger_impl.py:21421",
+            "ruff:F541:guard.py:196",
+            "ruff:F541:guard.py:206",
+            "ruff:F811:_legacy_en.py:15",
+            "ruff:F841:_qa_ledger_impl.py:25477",
+            "ruff:F841:_qa_ledger_impl.py:4807",
+            "ruff:F841:t128_1.py:186",
+            "ruff:F841:t178_1.py:343",
+            "ruff:F841:t187_1.py:359",
+            "ruff:F841:t196_1.py:67",
+            "ruff:F841:t204_1.py:728",
+            "ruff:F841:t218_1.py:294"
+          ],
+          "note": null,
+          "report_gated": {
+            "reports/ruff.json": 0
+          },
+          "report_unchanged": []
+        },
+        {
+          "n": 543,
+          "at": "2026-12-08T21:15:44+00:00",
+          "iteration": 37,
+          "tool": "code-review",
+          "category": "agent",
+          "reported": 0,
+          "gated_reported": 0,
+          "fixed": 0,
+          "deferred": 0,
+          "suppressed": 0,
+          "tests_passed": true,
+          "files_changed": 0,
+          "fingerprint": null,
+          "finding_ids": null,
+          "gated_ids": [],
+          "note": null,
+          "source": "builtin-assumed",
+          "tests_source": "test-run TR-55",
+          "tests_commit": "3e0a2ce923e6442bd4ba7451fb87623b1cb51d3e",
+          "logged": {
+            "tree": {
+              "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+              "src_dirty": {},
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "review": "RV-102",
+          "reviewed": {
+            "tree": {
+              "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+              "src_dirty": {},
+              "scope": "review"
+            },
+            "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+            "defers": []
+          },
+          "findings": {
+            "path": ".uscha/reviews/code-review-2.28.0-r10.md",
+            "sha256": "19a450c3555e82392ce8bf8ef531d64914282fa4c5f0e60bdacbae24061c1872",
+            "bytes": 1744
+          }
         }
       ]
     }
@@ -16567,6 +17445,32 @@
       "phase": "post",
       "via": "test-run",
       "run": "TR-55"
+    },
+    {
+      "n": 541,
+      "at": "2026-12-08T21:15:25+00:00",
+      "kind": "static-gate",
+      "repo": "uscha",
+      "tool": "ruff",
+      "iteration": 36,
+      "run_id": "SR-1"
+    },
+    {
+      "n": 542,
+      "at": "2026-12-08T21:15:27+00:00",
+      "kind": "snapshot",
+      "repo": "uscha",
+      "phase": "post",
+      "via": "static-run",
+      "run": "SR-1"
+    },
+    {
+      "n": 543,
+      "at": "2026-12-08T21:15:44+00:00",
+      "kind": "qa-step",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 37
     }
   ],
   "escalations": [],
@@ -16574,7 +17478,7 @@
   "spec_doubts": [],
   "spec_change_requests": [],
   "integrity": {
-    "sha256": "a976e3f545eb021827bb52981d301c9b4543025ef9bc0ad67130198b5db9760b"
+    "sha256": "a72b80095267920e17282de85157642e39a1d71c42859da9cb6f82c2fe9ed113"
   },
   "readiness_history": [
     {
@@ -160017,6 +160921,513 @@
         },
         "scope": "floor"
       }
+    },
+    {
+      "id": "RV-102",
+      "repo": "uscha",
+      "tool": "code-review",
+      "iteration": 37,
+      "at": "2026-12-08T21:15:28+00:00",
+      "tree": {
+        "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+        "src_dirty": {},
+        "scope": "review"
+      },
+      "deferred_sha256": "35a739244d4365b9ebe5477c088ef67ef2d10b2ef1247873f880139988c442de",
+      "defers": [],
+      "closed_by": 543,
+      "findings_before": {
+        "code-review-2.25.0-r2.md": [
+          "e7d7e6350b3dc6e253ace0d840b0c7f17ccc01ee0b51b038819bb790d08e7f58",
+          9007199256567454,
+          1796173975511262900
+        ],
+        "code-review-2.25.0-r3.md": [
+          "d218447343234b1975adc1e11ae65571cad2bf91b5a189f7e64a952829f4bbdc",
+          95420017105056791,
+          1796179437673347500
+        ],
+        "code-review-2.25.0-r4.md": [
+          "69c1d9f9639c82e99056bd843ed77408a688975c4870a90d9e8e7706a586da7d",
+          4222124653017536,
+          1796184327143429400
+        ],
+        "code-review-2.25.0-r5.md": [
+          "6da24566b951535619955670447e07b6a874453f6bbe8b2abeac414807d115f6",
+          20829148276675919,
+          1796238460728572500
+        ],
+        "code-review-2.25.0.md": [
+          "e01a23b8100c258aeac9eec14fa5f3c8d8f78db4e31935dfbe37d7de3586adb1",
+          30117822508129365,
+          1796170908613359800
+        ],
+        "code-review-2.25.1-r1.md": [
+          "d1c3f75d5231894d0ee74c33e78c5bd749d179efa4268c77aef832dff1ca1e42",
+          2814749768014602,
+          1796243293921668300
+        ],
+        "code-review-2.25.1-r2.md": [
+          "0a64c1852082153ca078861ed82a7a8c4ae4d262e5981be00240474cc44fbcfb",
+          9007199255649059,
+          1796243518271133200
+        ],
+        "code-review-2.25.2-r1.md": [
+          "a556596829469c746abca550f62a25a2a0b44f45b112937100a8d5c47fd8e95d",
+          28428972649602200,
+          1796300227268310300
+        ],
+        "code-review-2.25.3-r1.md": [
+          "b0aa2187cc345d40451abddab4ed637500a76b049cc678950610289b6b393630",
+          4222124651561149,
+          1796307689137097100
+        ],
+        "code-review-2.25.3-r2.md": [
+          "56aa0051c7e42c5f8e764a6fde1fdbeb75c3288ca5bd9c2cdbc40fc73738bf37",
+          22517998137735712,
+          1796311341272348200
+        ],
+        "code-review-2.25.3-r3.md": [
+          "00e880c8e57be546a00ec690e010aef944c1e5433cafd6970838a77d2ca562cb",
+          10977524092623167,
+          1796314779790074000
+        ],
+        "code-review-2.25.3-r4.md": [
+          "67b924075e324d4e1822de19d817c0ba917360930a275e4fb76598aa1527c2c2",
+          34902897113030040,
+          1796316835160352800
+        ],
+        "code-review-2.25.3-r5.md": [
+          "0b9bdc7a61466d33b3e1b085b4fba4f41f807454cf392e16febf246b65673ae4",
+          16607023628527311,
+          1796326532434399800
+        ],
+        "code-review-2.25.3-r6.md": [
+          "1a1581101e88d8d150aa34a6104d1c882c72f0f090c896ab922e6a2f90e04d8e",
+          27303072741412849,
+          1796328182442004500
+        ],
+        "code-review-2.25.3-r7.md": [
+          "3764a621d9037b8a7d6d34af549acb8a645d6ee69496b9fd7b10bf9b36818c6f",
+          26740122789872215,
+          1796339993761760100
+        ],
+        "code-review-2.25.4-r1.md": [
+          "d4b953391f4794b43fe1a9099ff068bdd5d1b48d1e49af12d0614a4e1ef310de",
+          24769797951436290,
+          1796385474938863800
+        ],
+        "code-review-2.25.4-r2.md": [
+          "4682c0acf9ec51a669e5a4432038449a6a20ef686c1c384e2320fccd4fbf670e",
+          13510798883208423,
+          1796386824995544900
+        ],
+        "code-review-2.25.4-r3.md": [
+          "f86ee7c833a27a3f8c9471b82f84b3e26067f14da5983c5a2dfe75d8527a5c19",
+          48132221018399369,
+          1796388053034791600
+        ],
+        "code-review-2.26.0-r1.md": [
+          "f2eaca1c8b3d8ae5805cdf2ecc15fe0c01c096a2fde8f74ec7a13fdc3ad6fc22",
+          2251799816552278,
+          1796409597524957400
+        ],
+        "code-review-2.26.0-r2.md": [
+          "ec4a0e7bff162dcfeda913b989db76d9f1e7904e45b1953017252f28f0063ddd",
+          20266198323877566,
+          1796412404399302200
+        ],
+        "code-review-2.26.0-r3.md": [
+          "4bd50869088e15748db5ce6298e0186971a688f70d883d2558ce5311ec384bc5",
+          9007199257608271,
+          1796415166825259500
+        ],
+        "code-review-2.26.1-r1.md": [
+          "dca6a27fb67714b43b84709803a73a3ec08a9914ca4b93aa8ac4229a4dc4cc50",
+          8162774325516374,
+          1796419310550169400
+        ],
+        "code-review-2.27.0-r1.md": [
+          "8c75fe7018eb8ec61db1e2efd8ded0b8ef2bdbee7ee79145f35e2d81d330c565",
+          21955048185019899,
+          1796506143396576200
+        ],
+        "code-review-2.27.0-r2.md": [
+          "411ada5d49e258c49e0b0698d5817ae2eea4f4e2efffc1318dc066d5ef3a6332",
+          20547673301469080,
+          1796510162575489500
+        ],
+        "code-review-2.28.0-r1.md": [
+          "f34d143c1972e31c6e5d551c8200a33ef8f49ceb64068a9b47fc0b9e22861d0d",
+          39125021764449389,
+          1796689419213091000
+        ],
+        "code-review-2.28.0-r2.md": [
+          "6176edd4f495b554514227ff58186a81c96e2ded7c4abbea0f4f29760cfd011e",
+          19984723350806924,
+          1796706527586874200
+        ],
+        "code-review-2.28.0-r3.md": [
+          "003d0cf48db09ff67a54772aae67716ffc222ef796f9780634deb9b1079ab4ed",
+          15481123723452183,
+          1796724957612489800
+        ],
+        "code-review-2.28.0-r4.md": [
+          "f9b3d9573969b3295b03dee92a535ee9e98b814510c10c16a6c17349abfe02ff",
+          13792273863184983,
+          1796741048533817100
+        ],
+        "code-review-2.28.0-r5.md": [
+          "bc1f8e00f7a994f8df699334c12c2441a24459df0abb46bf7ddc6d72c9a66706",
+          9288674235816658,
+          1796746009978553700
+        ],
+        "code-review-2.28.0-r6.md": [
+          "14de1f47dff85d1e4f8c513c3ac2d5bcd6a784cfcb9fd2f21179c2a013e56c38",
+          7599824375713415,
+          1796751703234563800
+        ],
+        "code-review-2.28.0-r7.md": [
+          "00cb63e87929be0469ca97e849f80ed2656137beab124d53df9dff07d0e1d50c",
+          38562071809444391,
+          1796755560960841300
+        ],
+        "code-review-2.28.0-r8.md": [
+          "f0b49375bc74fff04a152f31e78d4931cfd22b0cae8decf5837b6ad60b36b758",
+          13229323908078237,
+          1796757757633569400
+        ],
+        "code-review-2.28.0-r9.md": [
+          "e83d9dd3be23db0050b5812f8b89f679b402858fc9908cbb93ca05c299eb74de",
+          11258999070243466,
+          1796762752422762900
+        ],
+        "improve-2.25.0-r2.md": [
+          "f2846567d6c85a7eedc7351c02f217f5720d236b1b3e25a9420f08e2197246d6",
+          12947848930512324,
+          1796173937433872100
+        ],
+        "improve-2.25.0-r3.md": [
+          "bfb2a122bf4f547e4f6f96b2afcb4b3cab8fe663187e18c9443b238223541bc4",
+          34058472182017137,
+          1796179350138503600
+        ],
+        "improve-2.25.0-r4.md": [
+          "96d89cd43fdf547d51d0fa55b5dbe618c83e0141f5d74a8e76313b9d43f33edd",
+          7881299350252891,
+          1796184314457332900
+        ],
+        "improve-2.25.0-r5.md": [
+          "2a21b2cf8e8de8be34856368d4f8e26bc965a2b75f1344398c488cca27681725",
+          56576470318929311,
+          1796238460912292900
+        ],
+        "improve-2.25.0.md": [
+          "913be17d1d52a6b87a327562b0411be3d8d7dece2f5fb32bd2a77db8f4e4ed2e",
+          162411061562101469,
+          1796170879446872000
+        ],
+        "improve-2.25.1-r1.md": [
+          "75a216ee1da30e475497e728ad2824ba5d907bb91073351b835f30a8d159f4d7",
+          3659174698146568,
+          1796243294310567800
+        ],
+        "improve-2.25.1-r2.md": [
+          "7687bbbde2c90067bf0a4225a38ab505c78a6b171c32b51e067f837e2c8529f8",
+          7036874418862303,
+          1796243518743371900
+        ],
+        "improve-2.25.2-r1.md": [
+          "195b23135b7a9eebc9f919563faf8d337665e659dc3b5f84f0762314840a9a0e",
+          31525197393419418,
+          1796300227547375000
+        ],
+        "improve-2.25.3-r1.md": [
+          "53d218e317278025c1ac74280923426713b3fb761766564e4f1fdb4452c3ca7c",
+          12666373952887131,
+          1796307541874873000
+        ],
+        "improve-2.25.3-r2.md": [
+          "8681bd11ccd932302301db44d0ba12cc89346927a19657967b42328dbb6472cf",
+          25051272928130226,
+          1796311192095122000
+        ],
+        "improve-2.25.3-r3.md": [
+          "f73ed0b99f5245a2adcb1a12d9b38bca00d88acb5732cee88dc6a5b5b9f63c30",
+          30962247439054301,
+          1796314683115848300
+        ],
+        "improve-2.25.3-r4.md": [
+          "f094a24f6ae20fe20e7e980ecab3005d355d3cf7fed49e06f4ccb1cba2bb45a9",
+          35184372089699274,
+          1796316829493918500
+        ],
+        "improve-2.25.3-r5.md": [
+          "4df615e5950df77172d45feabd80aa6c849af6862fbc43eb6974ab26f33b206f",
+          6473924465244304,
+          1796326477499164600
+        ],
+        "improve-2.25.3-r6.md": [
+          "f0a5f2d962e7a76874a532e40b3c59186a934c2ba404362c4307e56d116f0595",
+          14355223814999001,
+          1796328106349841200
+        ],
+        "improve-2.25.3-r7.md": [
+          "fb09383fb844bbd6e4ed276ad9a55686cd76061353721b6aa2cc86e218bb770d",
+          18014398511841933,
+          1796339989097563000
+        ],
+        "improve-2.25.4-r1.md": [
+          "71cb05c08234499800fae66f0303aa394d8c4a92c365272466088a0e1fe9844a",
+          23362423067882959,
+          1796385457954164400
+        ],
+        "improve-2.25.4-r2.md": [
+          "537ac622dcb06dd8279e97bebde9b74a8abdff3309b980df13d11d427cc96549",
+          18577348463799736,
+          1796386758618353200
+        ],
+        "improve-2.25.4-r3.md": [
+          "66a8fa7ac0415203c2c513e71296bc8b259c278fd615f630821cbcae9d13cc30",
+          18295873487089403,
+          1796388039798568700
+        ],
+        "improve-2.26.0-r1.md": [
+          "7ad02d0f3861e0a3207b9a157f8e414552d64a0efe1d1f132b4b8814622b9ca7",
+          17451448558661122,
+          1796409398462412100
+        ],
+        "improve-2.26.0-r2.md": [
+          "97072b2a8bac3be17908e0da5b63b3e65328558a14d7a049987b267ae6055b67",
+          7599824374053407,
+          1796411892319402800
+        ],
+        "improve-2.26.0-r3.md": [
+          "45817a8f7149b4d37b65dfe193b6dcc379c88cf793079271994d1c0b36a2c8c2",
+          5910974513789235,
+          1796414905431444800
+        ],
+        "improve-2.26.1-r1.md": [
+          "b4ebdf804595af3481b49455717f2a92a6836af2e0bcc82246edde697daf90a4",
+          7036874418671786,
+          1796419297298235800
+        ],
+        "improve-2.27.0-r1.md": [
+          "a9b5012391bfe6c61195094830080efebe3b9d8b9f099857d30fa47e309692f7",
+          23362423068571439,
+          1796506101188252400
+        ],
+        "improve-2.27.0-r2.md": [
+          "efceb468be46200cab9c3ef4bceaae974ee425a5235580cfdf5f4f1ae33d6a18",
+          36028797020557280,
+          1796510143983200300
+        ],
+        "improve-2.28.0-r1.md": [
+          "6dde96d1d623c752d3db921e6497946a310359173fc31888eea76a7ce04b29c5",
+          14636698793300276,
+          1796706061268373900
+        ],
+        "improve-2.28.0-r2.md": [
+          "8e0aefcb70a4c5dbe5d4ccd2467b13cc5857a55a748ad7f32c9936c8ee9f606e",
+          13510798886473523,
+          1796724864480960900
+        ],
+        "improve-2.28.0-r3.md": [
+          "3596a7f4fe5d83c650c6d5a769da6335b23ad99fee9eef9b720ac83f317d2172",
+          34339947163060428,
+          1796740990092575400
+        ],
+        "improve-2.28.0-r4.md": [
+          "8ee32e3e59e5aac8a053739e49215f7536e4bcb1c22840694d32d8cbe92e5a65",
+          9851624189316358,
+          1796745925530740400
+        ],
+        "improve-2.28.0-r5.md": [
+          "6c6663b4ca2b192ec1b1b2af46b5e4963ad410e48d0308c06c7a993575ad8050",
+          12384898979790958,
+          1796751471517045800
+        ],
+        "improve-2.28.0-r6.md": [
+          "218cc2f82be36b2dab929f892f0e45e62e67f79b0863a7dbb060603340f29f16",
+          8444249305845126,
+          1796755421352575000
+        ],
+        "improve-2.28.0-r7.md": [
+          "7f6319e0d1d1a30e8c10c5453d3e4516b1606ad0640b0c01a8bdf7c01a8d40ce",
+          8162774327286459,
+          1796757746203492400
+        ],
+        "improve-2.28.0-r8.md": [
+          "1c5485cf138cb95d09153e079c978005a8d00a96b79d23472793910a5f7b2e1e",
+          10133099163837934,
+          1796762752455760200
+        ],
+        "judgment-day-2.25.0-r2.md": [
+          "e2172ef46bedf85dc900fc3c54de8691975bb2044970eaa3823b5bd447648e02",
+          5348024559333226,
+          1796174197369044100
+        ],
+        "judgment-day-2.25.0-r3.md": [
+          "9f242b408828e915694326ea4fc018d4f1fad791ddcd3158efe4711236ddde91",
+          5348024560103075,
+          1796179631391398500
+        ],
+        "judgment-day-2.25.0-r4.md": [
+          "097cd8d6d14994ba2a17377677df39796d91bbb05c0164bd541495d83a4a86b8",
+          37999121856062414,
+          1796184681369817600
+        ],
+        "judgment-day-2.25.0-r5.md": [
+          "c8c89b996bf23364c1c192b2cb3dc33bdd6dc85308af4e8102ac69d01f9c2c8a",
+          39406496739575728,
+          1796238460505426000
+        ],
+        "judgment-day-2.25.0.md": [
+          "e257da532d3a82c80595bca23affd925c795ee5df961907bb431a5ba7bfda51d",
+          23080948090366680,
+          1796171015190565500
+        ],
+        "judgment-day-2.25.1-r1.md": [
+          "ee8caa81d9d84283aaeb434962fcfe97b0598fa036525f864a0199b780f36162",
+          7318349395373175,
+          1796243293434344000
+        ],
+        "judgment-day-2.25.1-r2.md": [
+          "5e350df593c0452284f6ed0a3854b4a7d89d4f17d35281266465f78d321358a0",
+          14355223813339358,
+          1796243518508716200
+        ],
+        "judgment-day-2.25.2-r1.md": [
+          "e2556e0583e08260b9dea22198568d877dc53efa7097772dfaccee8aeb08e5bd",
+          47287796089199744,
+          1796300227037952300
+        ],
+        "judgment-day-2.25.3-r1.md": [
+          "2ddb0722edfccf7ecfd459598a6be3c97c6f02eebaba9a9c7d3e83576cfe1a0f",
+          30962247439992130,
+          1796307613124160200
+        ],
+        "judgment-day-2.25.3-r2.md": [
+          "d0977dcee050546c0515b4426a73a0e308d0f305a762aac126633a5cb3c2086b",
+          19703248370629170,
+          1796311341900255500
+        ],
+        "judgment-day-2.25.3-r3.md": [
+          "73df4a3d1b490593cacbbc0cd26aaf853e3f8d21157df1b7f7028a3a7ff7fd86",
+          8444249302229250,
+          1796314822082068600
+        ],
+        "judgment-day-2.25.3-r4.md": [
+          "ee382e36db9a6b336f672a59cd15a4d76adead2b5026e5af79eef4c5b6219a67",
+          65865144552005295,
+          1796316863472912600
+        ],
+        "judgment-day-2.25.3-r5.md": [
+          "0bc28e1c6a81765505358ed58a7a3df73f35581f2b06573e6b1636914bc93373",
+          20266198324063266,
+          1796326539797537500
+        ],
+        "judgment-day-2.25.3-r6.md": [
+          "673d898854bbcdc8c9d42cc54e0fd813b58ea7e52cac30c48c588181b61a9554",
+          22517998137565747,
+          1796328182643795500
+        ],
+        "judgment-day-2.25.3-r7.md": [
+          "44f4b2d916bc223fe359cd1bce1b8b4c4f0d3d74b939b86843886f0800e7df85",
+          24488322976186859,
+          1796339980009526800
+        ],
+        "judgment-day-2.25.4-r1.md": [
+          "23683905928a660362c0d0d5964b3b9b2557f00f675ec4b0c178ad7c73646bf1",
+          21955048184329278,
+          1796385465570111700
+        ],
+        "judgment-day-2.25.4-r2.md": [
+          "1b89306433267319fef97c84294337d63c8761533ae3bc39f6b73922b43ba5c9",
+          16325548650117261,
+          1796386773458435900
+        ],
+        "judgment-day-2.25.4-r3.md": [
+          "0fc16cc0d05a6240d877a98ee0712ae8d881b04e1e33b7b01055dbd422bb16dd",
+          31806672368391739,
+          1796388072475175100
+        ],
+        "judgment-day-2.26.0-r1.md": [
+          "e93e8dacc4dd3df4955f48d19e0e90333ccfc64fe8a60eb744e71920e52557eb",
+          30680772463005510,
+          1796409559969290600
+        ],
+        "judgment-day-2.26.0-r2.md": [
+          "080d13c1ea9786d95fe03a00f93d240b59c3dcd0910fc18e787474ef87fb8a29",
+          12384898978135474,
+          1796411948273815700
+        ],
+        "judgment-day-2.26.0-r3.md": [
+          "6ef9bec58ff9bb9fbd7fb12bed8619f9f7d8af915a1373acf2eae3fcffca4740",
+          14918173768581739,
+          1796415063353245100
+        ],
+        "judgment-day-2.26.1-r1.md": [
+          "02603919db6875e8bacab52ef024c67361c9c762dbda94c41dcbce76a5ca76b9",
+          7036874418673751,
+          1796419310568992700
+        ],
+        "judgment-day-2.27.0-r1.md": [
+          "09a88f0f80ad58cf19ca9925d2637094058fc052b4efef1ac27a6616926f479f",
+          28147497672656385,
+          1796506148507884900
+        ],
+        "judgment-day-2.27.0-r2.md": [
+          "faa54751969fd9b0bd0b841285cedfe21a3c7e3d8c50340778873d7a281e4070",
+          19984723348006737,
+          1796510160103843400
+        ],
+        "judgment-day-2.28.0-r1.md": [
+          "eb49eaf7a89156ab770b5a412d20f8a1c2b6c44123480317911bbbea624a57d4",
+          33214047256203579,
+          1796706201857926800
+        ],
+        "judgment-day-2.28.0-r2.md": [
+          "d07386bab7e35ea53db2fb9a2db408f9196e3d11b1e9181720ae2bfae8b5acc4",
+          13510798886477805,
+          1796725137824622800
+        ],
+        "judgment-day-2.28.0-r3.md": [
+          "bbfb41daaf96ba68962ee9569ffb3258840ed3329ee21be86c8f8f75ce9f7032",
+          9570149212531108,
+          1796741736424227900
+        ],
+        "judgment-day-2.28.0-r4.md": [
+          "5521c9b43b2bfa9336d6b78817ef3760de78d48276d460ce473ae4cc70f78981",
+          25895697858475853,
+          1796746042409924900
+        ],
+        "judgment-day-2.28.0-r5.md": [
+          "5ac86ec31c477c18ad9656605c164eff212b0960f09516d5d9fa847a226b6945",
+          3377699725064060,
+          1796751680056536700
+        ],
+        "judgment-day-2.28.0-r6.md": [
+          "266e5c357a5a5b9f53c4b25234e5437b44e2ab185e03410fe8ac350c0242f5bf",
+          7881299350488071,
+          1796755586105283700
+        ],
+        "judgment-day-2.28.0-r7.md": [
+          "38c3d737bda70b2073f9fd535f38a353138bcca72437adbdce793da24cda6573",
+          13510798884788891,
+          1796757769348704200
+        ],
+        "judgment-day-2.28.0-r8.md": [
+          "ba159f55a0abdb49993d2470d8e24c97fa413476f6fd4e806c8196930f550272",
+          16325548651942472,
+          1796762764773965600
+        ]
+      },
+      "floor_tree": {
+        "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+        "src_dirty": {},
+        "scope": "floor"
+      }
     }
   ],
   "release_bumps": [
@@ -160667,6 +162078,86 @@
         "uscha-kit/VERSION": "e0e01f9e841657367138353bdf91e43c7c549ad3",
         "uscha-kit/uscha.config.json": "7d4937bdb0525044c7969ccb6d76def950e3d503"
       }
+    }
+  ],
+  "static_runs": [
+    {
+      "id": "SR-1",
+      "repo": "uscha",
+      "started_at": "2026-12-08T21:15:25+00:00",
+      "ended_at": "2026-12-08T21:15:25+00:00",
+      "wall_ms": 154,
+      "commands": [
+        {
+          "command": [
+            "ruff",
+            "check",
+            "--output-format",
+            "json",
+            "--output-file",
+            "reports/ruff.json",
+            "."
+          ],
+          "shell": "argv",
+          "exit_code": 1,
+          "timed_out": false,
+          "wall_ms": 154,
+          "born": [
+            "reports/ruff.json"
+          ],
+          "rejected_empty": [],
+          "rejected_zero_findings": [],
+          "refused": []
+        }
+      ],
+      "command_origin": "live-config",
+      "shell": "argv",
+      "platform": "win32",
+      "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+      "dirty": true,
+      "tree": {
+        "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+        "src_dirty": {}
+      },
+      "floor_tree": {
+        "commit": "299659a092a615796049adf397e52da4e2e81ee1",
+        "src_dirty": {
+          "reports/ruff.json": "edadfeb0148e10670bcd378272b33084e129f6c0"
+        },
+        "scope": "floor"
+      },
+      "static_reports": null,
+      "declaration_sha256": "4d6fe9510577851d47a994751ad4ab401186272ea3b1c1a94a5e388af6a94b12",
+      "status": "COMPLETED",
+      "reports": [
+        {
+          "path": "reports/ruff.json",
+          "kind": "ruff",
+          "sha256": "4171431c0b54cab444736971065e9f7556048bfffd520deca46453db46295d34",
+          "sha256_eol": "lf"
+        }
+      ],
+      "report_results": [
+        {
+          "path": "reports/ruff.json",
+          "kind": "ruff",
+          "sha256": "4171431c0b54cab444736971065e9f7556048bfffd520deca46453db46295d34",
+          "reported": 810,
+          "gated": 0
+        }
+      ],
+      "unchanged": [
+        "reports/mypy.txt"
+      ],
+      "unchanged_sha256": {
+        "reports/mypy.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "unchanged_kinds": {
+        "reports/mypy.txt": "mypy"
+      },
+      "missing": [],
+      "env_jobs": "default",
+      "cores": 16
     }
   ]
 }
