@@ -31,4 +31,4 @@ stay at `MaxCode = 2`. `deep-shipped` measured no error over 4,437,552 distinct 
 - The local suite runs Python 3.13 only; a Python < 3.12 difference in the standard library is measured by the py3.8 CI cells, after
   the tag.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 523 checks · 0 fail; acceptance 905/906.
