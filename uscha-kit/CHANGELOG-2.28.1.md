@@ -28,6 +28,9 @@ stay at `MaxCode = 2`. `deep-shipped` measured no error over 4,437,552 distinct 
 
 - The ci tier no longer explores a code commit after a review in the quality-floor model; that case is checked by hand in the deep
   tier and by the RED replays in the suite.
+- `deep-shipped-wide.cfg` (`MaxCode = 3`, unchanged since 2.28.0) explores the static variables but does not list `INVARIANT
+  StaticHolds`, so `StaticHolds` is checked up to `MaxCode = 2` (ci-shipped and deep-shipped); adding it means a re-measure of the wide
+  config (JD2-01, next release). README's size sentence keeps the 2026-12-01 figures, labelled by the dated note after it (JD2-02).
 - The local suite runs Python 3.13 only; a Python < 3.12 difference in the standard library is measured by the py3.8 CI cells, after
   the tag.
 
