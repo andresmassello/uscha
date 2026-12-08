@@ -74,7 +74,8 @@ jobs:
       fail-fast: false   # one OS red must not hide the others -- we want the whole grid
       matrix: ${{ fromJSON(needs.grid.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35   # the bench grew to 12 archetypes + r2 + roundtrip; Windows py3.8 crossed 20 (measured 2026-08-16)
+    timeout-minutes: 45   # the bench grew to 12 archetypes + r2 + roundtrip; Windows py3.8 crossed 20 (measured 2026-08-16); T229 (2.28.0)
+                          # took that cell from 19 to 29 min and past 35 on the v2.28.1 tag run (cancelled mid-T229, 2026-12-08)
     steps:
       # fetch-depth: 0 is REQUIRED, not tidiness. AC-DF-01 (dogfooding) asks whether the
       # root ledger was re-recorded in or after the last engine change -- on the default

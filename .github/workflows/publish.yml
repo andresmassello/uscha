@@ -26,10 +26,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Poll (up to 40 min for the matrix to finish) plus, in the worst case, the fallback
+    # Poll (up to 55 min for the matrix to finish: its slowest cell may run 45) plus, in the worst case, the fallback
     # suite (it runs the default, parallel; ~30 min was its serial time on one cell). 20
     # minutes could not fit either.
-    timeout-minutes: 80
+    timeout-minutes: 95
     steps:
       # fetch-depth: 0 is REQUIRED, not tidiness -- the same reason smoke.yml gives:
       # AC-DF-01 asks whether the root ledger was re-recorded in or after the last engine
@@ -105,7 +105,7 @@ jobs:
       # step read "still running" as "no run" and silently downgraded to the one-cell
       # fallback, and read "failed" the same way, which would have published over a RED
       # measurement):
-      #   still running -> WAIT, up to 40 minutes. The tag's matrix is triggered by the same
+      #   still running -> WAIT, up to 55 minutes. The tag's matrix is triggered by the same
       #                    push that started this job, so it is normally still in flight.
       #   completed, not success -> FAIL. These exact bytes are measured red; re-running
       #                    the suite here cannot make them green, it can only find a
@@ -124,7 +124,7 @@ jobs:
       #     and a busy queue takes minutes to list it. When the grace runs out, the runs that DO
       #     exist for the SHA are listed by branch before the downgrade: "two cells stood in
       #     for four" must be a line in the log, never something a reader has to infer.
-      #   * A fully queued 4-cell matrix can outlast the 40-minute window. That is ACCEPTED:
+      #   * A fully queued 4-cell matrix can outlast the 55-minute window. That is ACCEPTED:
       #     the job fails closed with the reason named, and the tag can be re-pushed or this
       #     workflow re-run once the matrix finishes. Waiting forever is not a safer default.
       - name: The smoke run for THIS SHA must be green (poll, then fail closed)
@@ -137,11 +137,11 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           SEL="[.workflow_runs[] | select(.name==\"smoke\" and .head_branch==\"${TAG}\")] | sort_by(.run_number) | last | [.status, (.conclusion // \"none\"), (.html_url // \"\"), (.event // \"\")] | @tsv"
           EMPTY=0
-          for i in $(seq 1 40); do
+          for i in $(seq 1 55); do
             RC=0
             LINE="$(gh api "${API}" --jq "${SEL}" 2>/dev/null)" || RC=$?
             if [ "${RC}" -ne 0 ]; then
-              echo "gh api failed (${i}/40) -- an API error is not an answer; retrying in 60s"
+              echo "gh api failed (${i}/55) -- an API error is not an answer; retrying in 60s"
               sleep 60
               continue
             fi
@@ -163,13 +163,13 @@ jobs:
                 echo "reuse=false" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              echo "no smoke run for ${GITHUB_SHA} on ref '${TAG}' yet (${i}/40, grace ${EMPTY}/5) -- confirming in 60s before falling back"
+              echo "no smoke run for ${GITHUB_SHA} on ref '${TAG}' yet (${i}/55, grace ${EMPTY}/5) -- confirming in 60s before falling back"
               sleep 60
               continue
             fi
             EMPTY=0
             if [ "${STATUS}" != "completed" ]; then
-              echo "smoke for ${GITHUB_SHA} is ${STATUS} (${i}/40) -- waiting 60s"
+              echo "smoke for ${GITHUB_SHA} is ${STATUS} (${i}/55) -- waiting 60s"
               sleep 60
               continue
             fi
@@ -187,7 +187,7 @@ jobs:
             echo "Fix the commit, then re-tag."
             exit 1
           done
-          echo "REFUSING TO PUBLISH: 40 minutes of polling and the smoke run for ${GITHUB_SHA} on ref '${TAG}' never reported a completed status."
+          echo "REFUSING TO PUBLISH: 55 minutes of polling and the smoke run for ${GITHUB_SHA} on ref '${TAG}' never reported a completed status."
           echo "Re-run this workflow once the matrix finishes; publishing on an unfinished measurement is a belief."
           exit 1
 
