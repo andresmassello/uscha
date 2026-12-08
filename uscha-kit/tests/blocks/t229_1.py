@@ -529,8 +529,9 @@ def case14():
     if not os.path.isfile(listed):
         return None, "tools/facts-gated-files.txt is not in this tree: UNMEASURED"
     files = [os.path.join(root, x.strip()) for x in read(listed).splitlines() if x.strip() and not x.lstrip().startswith("#")]
-    # the derived facts go to a temp file: the suite's own T0 writes SYSTEM-FACTS.json, this case must not write the repo
-    g = subprocess.run([sys.executable, ENG, "facts", "--check"] + files + ["--out", os.path.join(tmp(), "SYSTEM-FACTS.json")],
+    # `--check` is read-only: `--out` names the COMMITTED facts file it compares against a fresh derivation (an absent one is
+    # drift), so it must be the repo's own SYSTEM-FACTS.json, never an empty temp path -- the case never writes the repo
+    g = subprocess.run([sys.executable, ENG, "facts", "--check"] + files + ["--out", os.path.join(root, "SYSTEM-FACTS.json")],
                        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     if g.returncode != 0:
         p.append("facts --check exit %r: %s" % (g.returncode, g.stdout[-200:].replace(NL, " ")))
