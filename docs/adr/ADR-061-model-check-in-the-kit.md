@@ -125,3 +125,9 @@ declares it. Chosen: ii, the posture of ADR-043 (simplicity) and `golden_require
   evidence; a manifest-entry edit makes a run stale; an unconfirmed agent `not-needed` blocks a gate;
   an unreadable block fails closed (mode case-blind, no live downgrade of a frozen gate); the ADR
   template, a symlinked path and a `[]` manifest are handled; a re-run of `init` keeps the block.
+
+## Amendment (2026-12-09, owner decision, by ADR-075)
+
+`model-check --run` gains a default jar location, looked up after `--jar` and `model_check.jar`: `~/.uscha/tlc/1.7.4/tla2tools.jar`. A new flag,
+`model-check --fetch-tlc`, fetches the pinned jar into that location (the sha256 is verified before the file is placed). The pin itself -- TLC v1.7.4
+and its sha256 -- is unchanged, and the sha is verified whichever source the jar came from. Rationale, limits and dirty cases are in ADR-075; measured by `AC-TF-01..12` (not yet implemented).

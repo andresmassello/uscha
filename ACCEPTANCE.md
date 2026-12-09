@@ -3721,3 +3721,20 @@ decided by the owner on 2026-12-09; not yet implemented -- every line below is u
 - [ ] AC-ED-11 - the skill is registered: `skills.json`, the generated blocks, the dated version marker, and the published counts say ten skills.
 - [ ] AC-EX-08 - (ADR-072 amended by ADR-074, T228) `readinessReasons` equals the reasons `readiness` prints.
 - [ ] AC-EX-09 - (ADR-072 amended by ADR-074, T228) `evidenceCurrent` agrees with `readiness`'s freshness: true right after a `test-run`, false after a source edit, false with no run.
+
+## TLC reachable on a client install (ADR-075) - closes on green `AC-TF-nn` smoke assertions (T231)
+
+`model-check --fetch-tlc` downloads the pinned jar (TLC v1.7.4, ADR-061's pin, unchanged) into `~/.uscha/tlc/1.7.4/tla2tools.jar`, and `--run` finds it there; `doctor` shows an advisory row naming the fix. Every fetch case runs against a local source with the pin replaced by the `model_check.jar_sha256` override, so the suite never reaches the network. Narrative: ADR-075 (Accepted, decided by the owner on 2026-12-09; not yet implemented -- every line below is unchecked until its assertion runs green).
+
+- [ ] AC-TF-01 - the engine has a single place that opens a network connection, fed only by the pinned URL (a source scan).
+- [ ] AC-TF-02 - a source whose sha matches the pin ends at the default path, exit 0.
+- [ ] AC-TF-03 - a sha mismatch gives exit 1 and leaves zero files, neither at the destination nor as a temp file.
+- [ ] AC-TF-04 - a jar already present with a matching sha: no download, exit 0, "already present".
+- [ ] AC-TF-05 - a jar present with a mismatching sha: exit 1, the file byte-identical afterwards.
+- [ ] AC-TF-06 - a network failure or timeout gives exit 1 and zero files.
+- [ ] AC-TF-07 - a download over 64 MB is cut: exit 1, zero files.
+- [ ] AC-TF-08 - a redirect to a non-https target is refused.
+- [ ] AC-TF-09 - `--run` finds the jar at the default path without `--jar`, and the order `--jar` > config > default path holds.
+- [ ] AC-TF-10 - `doctor` shows the row with the states `ok` / `sha mismatch` / `missing`, the java version and the exact command, and its exit code is unchanged.
+- [ ] AC-TF-11 - no test in the suite reaches the network: every fetch case uses the local source.
+- [ ] AC-TF-12 - `REFERENCE.md` documents `--fetch-tlc` and the default path (truth-pass).
