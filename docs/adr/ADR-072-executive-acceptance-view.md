@@ -60,3 +60,12 @@ could not read.
   `.uscha/profile.jsonl` beside the ledger (ADR-067), creating `.uscha/` and its `.gitignore` when they are missing; it changes no other file of the repo, the
   ledger or the config.
 - Out of scope: rendering, a threshold on the numbers, applying `readiness`'s freshness rules, reading coverage.
+
+## Amendment (2026-12-09, owner decision, by ADR-074)
+
+`exec-status.json` gains three fields, so a deck can say what the process has not closed and whether the evidence is current, from this verb's datasets alone:
+
+- **`readinessReasons`**: the same reasons `readiness` prints, as plain text.
+- **`evidenceCurrent`** (bool) and **`evidenceReason`** (text): whether the evidence comes from the latest witnessed `test-run` over the current code, computed with the freshness rule `readiness` and the floor already use.
+
+Decision 5 ("it does not judge freshness") is narrowed, not reversed: the verb still decides no gate and still shows the report's own `timestamp`; it now also *reports* whether the evidence is current, as data, and blocks nothing. Decision 1 stands: rendering belongs to the consumer, and the renderer ADR-074 adds is a skill, not the engine. Measured by `AC-EX-08` and `AC-EX-09` (not yet implemented).

@@ -3700,3 +3700,24 @@ what T229 runs: static findings reach the seal through the readiness cap AND, si
 - [ ] AC-SR-61 - (transition row 19, JD4-03, JD5-03) a red lifted by a clean run reopens when that run goes stale (a code change or a declaration change): `gated_open` counts it again and the reason says the lifting run is no longer current and the red may already be fixed; a declaration change says to re-declare the analyzer; a PARTIAL run never lifted anything and is never credited with a lift.
 - [ ] AC-SR-62 - (transition row 20, CR6-01) a ledger written before 2.28.0 keeps its verdicts: a legacy red (no per-path results) followed by a LATER legacy clean record of the same tool LIFTS; the same red followed by a 2.28 clean `ingest-gate` record STAYS (a 2.28 record carries per-path data and a `static-run` never lifts a legacy red).
 - [ ] AC-SR-63 - (transition row 21, JD5-02) a red report path absent from disk is cleared by a declared command that writes it clean again; while it is absent the message says the report is absent and that only a declared command writing it again or the human exception clears it, and it still names the other open paths.
+
+## The executive acceptance deck (ADR-074) - closes on green `AC-ED-nn` smoke assertions (T230)
+
+A fixed-template skill, `uscha-exec-deck`, injects the four `exec-view` datasets into one self-contained HTML deck. The `AC-ED` cases run the
+renderer over fixture datasets with known values; `AC-EX-08` and `AC-EX-09` belong to the same decision (ADR-074 amends ADR-072: `exec-status.json`
+gains `readinessReasons`, `evidenceCurrent` and `evidenceReason`) and are measured in T228 over a throw-away repo. Narrative: ADR-074 (Accepted,
+decided by the owner on 2026-12-09; not yet implemented -- every line below is unchecked until its assertion runs green).
+
+- [ ] AC-ED-01 - deterministic: the same datasets give byte-identical HTML.
+- [ ] AC-ED-02 - zero external resources: no `http(s)://` in `src`, `href`, `url()` or `@import` of the output.
+- [ ] AC-ED-03 - every number in the deck comes from the datasets: a fixture with known values, each asserted present.
+- [ ] AC-ED-04 - a criterion text containing `<script>` comes out escaped.
+- [ ] AC-ED-05 - with `evidenceCurrent` false the draft band is on every slide with the reason; with true it is absent.
+- [ ] AC-ED-06 - the readiness slide is always present, with the reasons from `readinessReasons`.
+- [ ] AC-ED-07 - the open criteria are paginated 12 per slide; zero open gives the "none open" message.
+- [ ] AC-ED-08 - the language follows `language.artifacts` (en/es); the default is English; an unknown language falls back to English with a note.
+- [ ] AC-ED-09 - with no `ACCEPTANCE.md`: exit 2 and nothing written. With no ledger: "not measured", never an invented number.
+- [ ] AC-ED-10 - the renderer imports only the Python 3.8 standard library (an import scan).
+- [ ] AC-ED-11 - the skill is registered: `skills.json`, the generated blocks, the dated version marker, and the published counts say ten skills.
+- [ ] AC-EX-08 - (ADR-072 amended by ADR-074, T228) `readinessReasons` equals the reasons `readiness` prints.
+- [ ] AC-EX-09 - (ADR-072 amended by ADR-074, T228) `evidenceCurrent` agrees with `readiness`'s freshness: true right after a `test-run`, false after a source edit, false with no run.
