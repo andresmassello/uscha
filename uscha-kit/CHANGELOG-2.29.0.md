@@ -91,4 +91,4 @@ None is a false green of the shipped kit. The ids are those of the reports.
 - The ritual runs the suite twice, once under 3.8 (IM-06). Test and helper duplication: IM-02 to IM-05, IM2-05.
 - The `uscha-devloop` `SKILL.md` is long (about 12,000 words). Cutting it is the next release's work, measured with the baseline above.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 529 checks · 0 fail; acceptance 972/974.
