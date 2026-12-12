@@ -6,8 +6,10 @@ the 2.13.0 command line and passes the repo's own arrangement (ADR-061 decision 
 starts at ADR-059, every replayed AC id must appear quoted in the smoke suite, and a run is not
 recorded in the repo's ledger -- the CI `models` job is this repo's gate.
 
-  python tools/model-check.py check [--root DIR]
-  python tools/model-check.py run --tier ci|deep --jar tla2tools.jar [--root DIR]
+  python tools/model-check.py check [--root DIR] [--manifest PATH ...]
+  python tools/model-check.py run --tier ci|deep --jar tla2tools.jar [--root DIR] [--manifest PATH ...]
+
+`--manifest PATH` (repeatable, ADR-076) limits either command to the named declared manifests.
 """
 import argparse
 import os
@@ -28,8 +30,10 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     pc = sub.add_parser("check")
     pc.add_argument("--root", default=".")
+    pc.add_argument("--manifest", action="append", default=None)
     pr = sub.add_parser("run")
     pr.add_argument("--root", default=".")
+    pr.add_argument("--manifest", action="append", default=None)
     pr.add_argument("--tier", choices=("ci", "deep"), default="ci")
     pr.add_argument("--jar", default=None)
     pr.add_argument("--java", default="java")
@@ -49,6 +53,8 @@ def main(argv=None):
         suite = _harness.inflated_suite(kit)
     cmd = [sys.executable, ENGINE, "model-check", "--root", a.root, "--from-adr", FROM_ADR,
            "--suite", suite, "--strict-names", "--suite-pattern", SUITE_PATTERN]
+    for m in a.manifest or []:
+        cmd += ["--manifest", m]
     if a.cmd == "run":
         cmd += ["--run", "--no-record", "--tier", a.tier, "--java", a.java,
                 "--timeout", str(a.timeout), "--limit", str(a.limit)]

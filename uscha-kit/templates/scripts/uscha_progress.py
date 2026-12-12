@@ -79,12 +79,33 @@ def _measured(state, repo_name=None):
     return True
 
 
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _unfence(text):
+    """text without the lines inside CLOSED fenced code blocks, as the engine reads ACCEPTANCE (`_md_fenced`): 3+ backticks or
+    tildes, up to 3 spaces of indent, closed by the same character at least as long; an unclosed opener is not a fence."""
+    lines = text.split("\n")
+    drop, i, n = set(), 0, len(lines)
+    while i < n:
+        m = _FENCE_OPEN.match(lines[i].rstrip("\r"))
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            close = re.compile(r"^ {0,3}%s{%d,}[ \t]*$" % (re.escape(m.group(1)[0]), len(m.group(1))))
+            j = next((k for k in range(i + 1, n) if close.match(lines[k].rstrip("\r"))), None)
+            if j is not None:
+                drop.update(range(i, j + 1))
+                i = j + 1
+                continue
+        i += 1
+    return "\n".join(l for k, l in enumerate(lines) if k not in drop)
+
+
 def _acceptance(state, cfg):
     acc_name = (cfg.get("defaults") or {}).get("acceptance_file", "ACCEPTANCE.md")
     acc = ROOT / acc_name
     if not acc.is_file():
         return
-    text = acc.read_text(encoding="utf-8", errors="ignore")
+    text = _unfence(acc.read_text(encoding="utf-8", errors="ignore"))
     # case-insensitive to match qa_ledger.py:_AC_ID exactly: '- [X] AC-01', '- [x] ac-1',
     # '**AC-01**' all count. The statusline must never disagree with the ledger it summarizes.
     done = len(re.findall(r"- \[x\]\s*" + _AC, text, re.IGNORECASE))

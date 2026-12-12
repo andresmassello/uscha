@@ -50,8 +50,8 @@ validated output contract and reverse discovery as the decompiler --- stated as 
 thesis and put under its own instruments rather than asserted. The methodology also applies its own Lean discipline reflexively:
 a meta-invariant that keeps a growing set of good gates from becoming an audit
 (over-processing waste), enforced by collapsing every persisted gate into a
-single readiness verdict. A reference implementation (nine agent skills and a
-dependency-free Python engine with 78 subcommands and adapters for eleven language
+single readiness verdict. A reference implementation (ten agent skills and a
+dependency-free Python engine with 80 subcommands and adapters for eleven language
 stacks) is described, together with its design
 validation: two adversarial audits (231 agent evaluations) that initially found
 the central principle inverted in code and drove its re-wiring; a systematic
@@ -567,14 +567,15 @@ requirement or a kit default.}
 
 \section{Reference Implementation}\label{sec:impl}
 
-The reference implementation packages the methodology as nine agent skills
+The reference implementation packages the methodology as ten agent skills
 --- the two specification fronts (\texttt{discovery}, \texttt{reverse-discovery}),
 a Socratic interview for an already-scoped feature (\texttt{adr-refine}), the
 loop orchestrator (\texttt{devloop}), golden capture (\texttt{characterize}), a
 two-audience documentation generator (\texttt{sysdoc}), the rubric grader adapter
-(\texttt{rubric}), and two read-only status views, a dashboard
-(\texttt{mirador}) and an in-chat readout (\texttt{status}) --- plus the engine
-(78 subcommands). Three
+(\texttt{rubric}), and three read-only views, a dashboard
+(\texttt{mirador}), an in-chat readout (\texttt{status}) and an executive
+acceptance deck (\texttt{exec-deck}) --- plus the engine
+(80 subcommands). Three
 properties matter for portability. First, the skills are markdown instruction
 files readable by any instruction-following agent; the engine is invoked
 identically from any of them. Second, every LLM-judgment interface is a
@@ -585,7 +586,7 @@ loop. Third, the mechanical prohibition (the agent must not write approved
 golden fixtures) is enforced by a pre-tool-use hook at the runtime boundary,
 not by instruction --- during development of the implementation itself the hook
 blocked one of its author's own commands, which is the property working as
-designed. Since 2.12.0 a second hook on the same runtime keeps a pull request a draft while the gate is red. Table~\ref{tab:skills} maps the nine skills to the phase each serves.
+designed. Since 2.12.0 a second hook on the same runtime keeps a pull request a draft while the gate is red. Table~\ref{tab:skills} maps the ten skills to the phase each serves.
 
 \begin{table}[t]
 \centering
@@ -613,9 +614,12 @@ generated from the ledger \\
 readiness, measured acceptance, loop burn-down, and per-figure receipts \\
 \texttt{status} & reporting & the same measured facts as a one-line in-chat
 readout, for surfaces with no persistent status line \\
+\texttt{exec-deck} & reporting & one offline HTML deck for a client, rendered only from
+the measured acceptance datasets and marked as a draft when the evidence is
+not current \\
 \bottomrule
 \end{tabular}
-\caption{The nine agent skills. Each is a markdown instruction file readable by
+\caption{The ten agent skills. Each is a markdown instruction file readable by
 any instruction-following agent; the engine is invoked identically from each.}
 \label{tab:skills}
 \end{table}

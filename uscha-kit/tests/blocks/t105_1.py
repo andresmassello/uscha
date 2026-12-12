@@ -3,13 +3,13 @@ kit = sys.argv[1]
 # Two variants on purpose: mirador/status are one-shot read-only readouts whose own contract is
 # "this block IS the answer, never pad it", so the conversational close block would contradict
 # the skill it was added to. They carry the routing pair only.
-READOUT = {"mirador", "status"}
+READOUT = {"mirador", "status", "exec-deck"}
 bad = []
 for tree in (os.path.join(".claude", "skills"),):
     root = os.path.join(kit, tree)
     skills = sorted(d for d in os.listdir(root) if d.startswith("uscha-"))
-    if len(skills) != 9:
-        bad.append("%s: %d skills (esperaba 9)" % (tree, len(skills))); continue
+    if len(skills) != 10:
+        bad.append("%s: %d skills (esperaba 10)" % (tree, len(skills))); continue
     for d in skills:
         short = d[len("uscha-"):]
         txt = io.open(os.path.join(root, d, "SKILL.md"), encoding="utf-8").read()

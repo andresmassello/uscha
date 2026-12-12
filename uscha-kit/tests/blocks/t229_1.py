@@ -1,4 +1,4 @@
-import glob, hashlib, io, json, os, re, subprocess, sys, tempfile, time
+import glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, time
 kit = os.path.abspath(sys.argv[1])
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
@@ -10,6 +10,22 @@ PY = sys.executable
 TMPS = []
 res, why = {}, {}
 REPO = "backend-api"
+
+# ADR-076 (AC-KL-01): the cost of this block is COUNTED, not timed -- every subprocess.run whose argv names qa_ledger.py (this block's
+# own calls and those of _harness / _witness, which go through the same attribute), written next to the verdicts for T232 to read.
+# The count at 2.28.2 was 531; a wall clock moves 29 to 35+ minutes between runs of the same content, a count does not.
+ENGINE_CALLS = [0]
+_real_run = subprocess.run
+
+
+def _counting_run(*a, **k):
+    argv = a[0] if a else k.get("args")
+    if isinstance(argv, (list, tuple)) and any(os.path.basename(str(x)) == "qa_ledger.py" for x in list(argv)[:3]):
+        ENGINE_CALLS[0] += 1
+    return _real_run(*a, **k)
+
+
+subprocess.run = _counting_run
 
 # Stand-in analyzer: writes a known report where its argument says, exits as told, sleeps, or does nothing. It lives OUTSIDE
 # the fixture repo, so the repo's tree is only what the case makes it.
@@ -144,16 +160,50 @@ def cfg_of(commands=None, reports=None, rtype="maven", extra_repos=()):
             "integration": {"enabled": False}}
 
 
-def fixture(commands=None, reports=None, rtype="maven", ignore_cfg=False):
-    """a real git repo with a commit (a tree stamp needs a HEAD), a config and an initialised ledger; `ignore_cfg` keeps the
-    config out of git, so swapping the declaration between runs leaves no mark on the code stamps"""
+_TEMPLATES = {}
+
+
+def templated(fn):
+    """ADR-076: a fixture is built by `init` (and, for completed_repo, a test-run and a floor pass) -- 111 of this block's 531 engine
+    invocations at 2.28.2 were that, for about 60 distinct declarations. The first call with a given argument list builds it; every later
+    call gets a copy of the built tree (git repository included, nothing in it names its own path), so a case still mutates a tree of its
+    own. The builder runs exactly as before, only once per declaration."""
+    def wrapper(*a, **k):
+        key = fn.__name__ + json.dumps([a, sorted(k.items())], sort_keys=True, default=str)
+        if key not in _TEMPLATES:
+            built = fn(*a, **k)
+            tpl = tmp()
+            shutil.rmtree(tpl)
+            shutil.copytree(built, tpl)
+            _TEMPLATES[key] = tpl
+            return built
+        d = tmp()
+        shutil.rmtree(d)
+        shutil.copytree(_TEMPLATES[key], d)
+        return d
+    wrapper.__name__ = fn.__name__
+    wrapper.__doc__ = fn.__doc__
+    return wrapper
+
+
+def _write_decl(d, doc, ignore_cfg):
+    """swap the declaration of a built fixture: the engine reads the live config first, so nothing else in the tree or the ledger moves
+    (the case that needs the FROZEN copy builds with frozen=True); a tracked config is folded into the one fixture commit"""
+    write(os.path.join(d, "uscha.config.json"), json.dumps(doc) + NL)
+    if not ignore_cfg:
+        git(d, "add", "-A")
+        git(d, "commit", "-q", "--amend", "--no-edit")
+
+
+@templated
+def _base_fixture(rtype, ignore_cfg, decl=None):
     d = tmp()
     git(d, "init", "-q")
     if ignore_cfg:
         write(os.path.join(d, ".gitignore"), "uscha.config.json" + NL)
     write(os.path.join(d, "pom.xml"), "<project/>" + NL)
     write(os.path.join(d, "src", "main", "java", "App.java"), "class App {}" + NL)
-    write(os.path.join(d, "uscha.config.json"), json.dumps(cfg_of(commands, reports, rtype)) + NL)
+    write(os.path.join(d, "uscha.config.json"), json.dumps(decl or cfg_of(None, None, rtype)) + NL)
     git(d, "add", "-A")
     git(d, "commit", "-q", "-m", "fixture")
     r = run_engine(ENG, d, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
@@ -161,8 +211,67 @@ def fixture(commands=None, reports=None, rtype="maven", ignore_cfg=False):
     return d
 
 
+@templated
+def fixture(commands=None, reports=None, rtype="maven", ignore_cfg=False, frozen=False):
+    """a real git repo with a commit (a tree stamp needs a HEAD), a config and an initialised ledger; `ignore_cfg` keeps the
+    config out of git, so swapping the declaration between runs leaves no mark on the code stamps. The ledger is initialised once per
+    (type, ignore_cfg) over an empty declaration and each fixture swaps its own declaration in (ADR-076); `frozen=True` runs `init` over
+    the declaration itself, for the one case that reads the copy a ledger froze"""
+    if frozen:
+        return _base_fixture(rtype, ignore_cfg, cfg_of(commands, reports, rtype))
+    d = _base_fixture(rtype, ignore_cfg)
+    if commands is not None or reports is not None:
+        _write_decl(d, cfg_of(commands, reports, rtype), ignore_cfg)
+    return d
+
+
+_READS = {}
+
+
+def _tree_key(d):
+    """every byte of the tree (git included) bar the profile log, which every engine call appends to"""
+    h = hashlib.sha256()
+    for top, dirs, files in os.walk(d):
+        dirs.sort()
+        for f in sorted(files):
+            path = os.path.join(top, f)
+            rel = os.path.relpath(path, d).replace(os.sep, "/")
+            if rel == ".uscha/profile.jsonl":
+                continue
+            h.update(rel.encode("utf-8") + b"\x00")
+            try:
+                with open(path, "rb") as fh:
+                    h.update(fh.read())
+            except OSError:
+                h.update(b"?")
+    return h.hexdigest()
+
+
+def read_engine(d, *argv):
+    """a READ verb (readiness, phase, check-terminado) over a tree that an earlier call already read byte for byte: its answer is the
+    same, so it is kept (ADR-076). Only an answer whose call left the tree as it found it is kept: a verb that wrote something is run
+    again every time, exactly as before."""
+    before = _tree_key(d)
+    key = (before, argv)
+    if key in _READS:
+        return _READS[key]
+    r = run_engine(ENG, d, *argv)
+    if _tree_key(d) == before:
+        _READS[key] = r
+    return r
+
+
 def sr(d, *extra):
     return run_engine(ENG, d, "static-run", "--ledger", "QA-LEDGER.json", "--repo", REPO, *extra)
+
+
+@templated
+def ran(maker, *a, **k):
+    """`maker(...)` followed by its first `static-run`, whose result the caller does not read: the tree after that run is the same every
+    time the same declaration is asked for, so it is made once and copied (ADR-076)"""
+    d = maker(*a, **k)
+    sr(d)
+    return d
 
 
 def ledger(d):
@@ -178,7 +287,7 @@ def lint_steps(d):
 
 
 def readiness(d):
-    r = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json", "--json")
+    r = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json", "--json")
     doc = json.loads(r.stdout[r.stdout.index("{"):])
     return doc, r
 
@@ -359,7 +468,7 @@ def case08():
     steps = lint_steps(d)
     f, dims = facts(d)
     doc, rr = readiness(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     p = []
     if i.returncode != 0 or not steps or any(s.get("run_id") for s in steps):
         p.append("ingest-gate: exit %r, run_id %r" % (i.returncode, [s.get("run_id") for s in steps]))
@@ -377,8 +486,7 @@ def case08():
 
 def case09():
     """a source edit after the run makes it stale: static reads UNMEASURED again; committing the measured tree does not"""
-    d = fixture([A("spotbugs", 1)])
-    sr(d)
+    d = ran(fixture, [A("spotbugs", 1)])
     f1, _ = facts(d)
     write(os.path.join(d, "NOTES.md"), "docs are not source" + NL)
     f_doc, _ = facts(d)
@@ -455,7 +563,7 @@ def case12():
     if rec.get("command_origin") != "live-config":
         p.append("origin %r (live config present)" % (rec.get("command_origin"),))
     # the live file wins over the frozen copy; with the live file gone the frozen copy runs
-    d2 = fixture([A("spotbugs", 1)])
+    d2 = fixture([A("spotbugs", 1)], frozen=True)
     write(os.path.join(d2, "uscha.config.json"), json.dumps(cfg_of([A("spotbugs", 2)])) + NL)
     sr(d2)
     live = (runs(d2) or [{}])[-1]
@@ -538,9 +646,14 @@ def case14():
     return not p, "; ".join(p[:3]) or "README documents both examples; facts --check passes"
 
 
-def pyfixture(commands, runner=True, ignore_cfg=False):
-    """a python repo with a committed report path (reports/ is evidence and is tracked), a test command that writes JUnit;
-    `ignore_cfg` keeps uscha.config.json out of git, so swapping the declaration leaves no mark on the code stamps"""
+def _py_decl(commands):
+    c = cfg_of(commands, rtype="python")
+    c["defaults"] = {"test_command_python": [PY, "run_tests.py"]}
+    return c
+
+
+@templated
+def _base_pyfixture(ignore_cfg, decl=None):
     d = tmp()
     git(d, "init", "-q")
     if ignore_cfg:
@@ -550,13 +663,22 @@ def pyfixture(commands, runner=True, ignore_cfg=False):
     write(os.path.join(d, "run_tests.py"), NL.join([
         "import os", "os.makedirs('reports', exist_ok=True)",
         "open('reports/junit.xml', 'w').write('<testsuite tests=\"1\" timestamp=\"2026-01-01T00:00:00\"><testcase name=\"t\"/></testsuite>')", ""]))
-    c = cfg_of(commands, rtype="python")
-    c["defaults"] = {"test_command_python": [PY, "run_tests.py"]}
-    write(os.path.join(d, "uscha.config.json"), json.dumps(c) + NL)
+    write(os.path.join(d, "uscha.config.json"), json.dumps(decl or _py_decl(None)) + NL)
     git(d, "add", "-A")
     git(d, "commit", "-q", "-m", "fixture")
     r = run_engine(ENG, d, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json")
     assert r.returncode == 0, r.stdout + r.stderr
+    return d
+
+
+@templated
+def pyfixture(commands, runner=True, ignore_cfg=False):
+    """a python repo with a committed report path (reports/ is evidence and is tracked), a test command that writes JUnit;
+    `ignore_cfg` keeps uscha.config.json out of git, so swapping the declaration leaves no mark on the code stamps; the ledger is
+    initialised once per `ignore_cfg` and each fixture swaps its declaration in (ADR-076, as `fixture`)"""
+    d = _base_pyfixture(ignore_cfg)
+    if commands is not None:
+        _write_decl(d, _py_decl(commands), ignore_cfg)
     return d
 
 
@@ -597,9 +719,9 @@ def case15b():
     d = pyfixture([A("ruff", 2)])
     run_engine(ENG, d, "test-run", "--ledger", "QA-LEDGER.json", "--repo", REPO)
     sr(d)
-    a = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    a = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     write(os.path.join(d, "reports", "ruff.json"), "[]" + NL + " ")
-    b = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    b = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     p = []
     if "tests older" in a or "tests green" not in a:
         p.append("after the run: %r" % ([x for x in a.splitlines() if "completion floor" in x],))
@@ -704,7 +826,7 @@ def case18():
     run_engine(ENG, d, "ingest-gate", "--ledger", "QA-LEDGER.json", "--repo", REPO, "--iteration", "1")
     ok1, why1, _e = conv_reasons(d)
     f1, _ = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     p = []
     if ok1 or not any("spotbugs" in x and "run static-run so that" in x for x in why1):
         p.append("converged does not refuse naming spotbugs: %r %r" % (ok1, why1))
@@ -756,13 +878,12 @@ def case20():
 def case21():
     """amendment F (reverses CR-04): a tool dropped from static_commands KEEPS its open red from the older run -- only a newer run
     that is current, complete and WROTE that tool lifts it; the readiness text and gated_open agree"""
-    d = pyfixture([A("ruff", 2), MYPY_OK()], ignore_cfg=True)
-    sr(d)
+    d = ran(pyfixture, [A("ruff", 2), MYPY_OK()], ignore_cfg=True)
     f1, _ = facts(d)
     swap_config(d, [MYPY_OK()])
     sr(d)
     f2, _ = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     p = []
     if f1.get("gated_open") != 2:
         p.append("first run: gated_open %r" % (f1.get("gated_open"),))
@@ -841,6 +962,7 @@ def case22():
                                       else "; a real link cycle is not entered"))
 
 
+@templated
 def completed_repo(commands, static_first=None, ignore_cfg=False):
     """a python repo with green tests and a real pass of all three floor tools over the final tree (the completion floor of
     ADR-070 satisfied but for the static condition); `static_first` runs `static-run` before the passes"""
@@ -857,9 +979,9 @@ def completed_repo(commands, static_first=None, ignore_cfg=False):
 
 def verdicts(d):
     """(phase pr-ready exit, check-terminado exit, the readiness completion-floor line, the readiness text)"""
-    ph = run_engine(ENG, d, "phase", "--repo", REPO, "--require", "pr-ready", "--ledger", "QA-LEDGER.json")
-    ck = run_engine(ENG, d, "check-terminado")
-    rd = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    ph = read_engine(d, "phase", "--repo", REPO, "--require", "pr-ready", "--ledger", "QA-LEDGER.json")
+    ck = read_engine(d, "check-terminado")
+    rd = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     line = [x for x in rd.splitlines() if x.startswith("--- completion floor")]
     return ph.returncode, ck.returncode, (line or [""])[0], rd
 
@@ -1073,13 +1195,12 @@ def case31():
     COMPLETE run supersedes it -- a broken analyzer never clears a gated finding"""
     p = []
     marker = os.path.join(tmp(), "once.marker")
-    d = pyfixture([A("once", marker, 1), MYPY_OK()])     # the same declaration both times; the analyzer dies the 2nd
-    sr(d)
+    d = ran(pyfixture, [A("once", marker, 1), MYPY_OK()])     # the same declaration both times; the analyzer dies the 2nd
     f1, _ = facts(d)
     sr(d)
     rec2 = (runs(d) or [{}])[-1]
     f2, _ = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     if f1.get("gated_open") != 1:
         p.append("precondition: first run gated_open %r" % (f1.get("gated_open"),))
     if rec2.get("status") != "COMPLETED" or [m.get("index") for m in rec2.get("missing") or []] != [0]:
@@ -1088,13 +1209,12 @@ def case31():
         p.append("the broken analyzer cleared the finding: gated_open %r none-blocking %r static-pass %r"
                  % (f2.get("gated_open"), "none blocking" in txt, "static pass" in txt))
     # the code-review probe: the command is CHANGED to one that exits non-zero with no report while the other analyzer writes
-    d2 = pyfixture([A("ruff", 1), MYPY_OK()])
-    sr(d2)
+    d2 = ran(pyfixture, [A("ruff", 1), MYPY_OK()])
     write(os.path.join(d2, "uscha.config.json"), json.dumps(dict(cfg_of([A("exit", 3), MYPY_OK()], rtype="python"),
                                                                   defaults={"test_command_python": [PY, "run_tests.py"]})) + NL)
     sr(d2)
     f3, _ = facts(d2)
-    txt3 = run_engine(ENG, d2, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt3 = read_engine(d2, "readiness", "--ledger", "QA-LEDGER.json").stdout
     if f3.get("gated_open") != 1 or "none blocking" in txt3 or "static pass" in txt3:
         p.append("probe: gated_open %r none-blocking %r static-pass %r" % (f3.get("gated_open"), "none blocking" in txt3, "static pass" in txt3))
     return not p, "; ".join(p) or "a partial newer run leaves the older red blocking (same declaration and changed command)"
@@ -1127,8 +1247,7 @@ def case32():
                 if eng._src_relevant([pat], rtype):
                     p.append("default report glob %r of %s counts as source" % (pat, rtype))
     # defense in depth: a recorded born report that is source (a hand-made record) is not footprint
-    d = pyfixture([A("ruff", 1)])
-    sr(d)
+    d = ran(pyfixture, [A("ruff", 1)])
     cwd = os.getcwd()
     os.chdir(d)
     try:
@@ -1182,13 +1301,12 @@ def case34():
     that exits 0 and writes nothing (or leaves its report unchanged) never lifts it; the readiness text and gated_open say one thing"""
     p = []
     marker = os.path.join(tmp(), "once0.marker")
-    d = pyfixture([A("once0", marker, 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
+    d = ran(pyfixture, [A("once0", marker, 1), MYPY_OK()], ignore_cfg=True)
     f1, _ = facts(d)
     sr(d)
     rec2 = (runs(d) or [{}])[-1]
     f2, _ = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     ph, ck, line, _rd = verdicts(d)
     if f1.get("gated_open") != 1:
         p.append("precondition: first run gated_open %r" % (f1.get("gated_open"),))
@@ -1203,7 +1321,7 @@ def case34():
     swap_config(d, [A("ruff", 0), MYPY_OK()])                  # the analyzer writes a clean report: that lifts it
     sr(d)
     f3, _ = facts(d)
-    txt3 = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt3 = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     if f3.get("gated_open") or "still block" in txt3 or f3.get("static_unwitnessed"):
         p.append("a newer complete run that wrote ruff clean did not lift it: gated_open %r unwitnessed %r" % (f3.get("gated_open"), f3.get("static_unwitnessed")))
     return not p, "; ".join(p) or "a red is lifted only by a newer run that wrote that tool clean; exit 0 with no report never lifts it; the text agrees with the count"
@@ -1211,8 +1329,7 @@ def case34():
 
 def case35():
     """CR3-02: a static-run record and a later ingest-gate record of the same tool count ONCE (gated_open, severities, reasons, rollup)"""
-    d = pyfixture([A("ruff", 1)])
-    sr(d)
+    d = ran(pyfixture, [A("ruff", 1)])
     run_engine(ENG, d, "ingest-gate", "--ledger", "QA-LEDGER.json", "--repo", REPO, "--iteration", "1")
     f, _ = facts(d)
     ok, reasons, eng = conv_reasons(d)
@@ -1283,7 +1400,7 @@ def case38():
         c["repos"][0]["static_commands"] = bad
         write(os.path.join(d, "uscha.config.json"), json.dumps(c) + NL)
         ph, ck, line, rd = verdicts(d)
-        rr = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json")
+        rr = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json")
         reasons, _label = floor_reasons(d)
         if "static invalidated" not in line or not any("static_commands" in x for x in reasons) or "Traceback" in rr.stderr:
             p.append("%r: readiness line %r exit %r reasons %r" % (bad, line, rr.returncode, reasons))
@@ -1299,8 +1416,7 @@ def case39():
     eng = importlib.import_module("_qa_ledger_impl")
     p = []
     marker = os.path.join(tmp(), "once0.marker")
-    d = pyfixture([A("once0", marker, 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
+    d = ran(pyfixture, [A("once0", marker, 1), MYPY_OK()], ignore_cfg=True)
     sr(d)
     rec = (runs(d) or [{}])[-1]
     cwd = os.getcwd()
@@ -1372,8 +1488,7 @@ def case41():
     import importlib
     sys.path.insert(0, os.path.join(kit, ".claude", "skills", "uscha-devloop"))
     eng = importlib.import_module("_qa_ledger_impl")
-    d = pyfixture([A("ruff", 1), MYPY_OK()])
-    sr(d)
+    d = ran(pyfixture, [A("ruff", 1), MYPY_OK()])
     p = []
     cwd, real = os.getcwd(), eng._sha256_evidence
     calls = []
@@ -1465,10 +1580,18 @@ def again(d, commands, reports=None):
     return sr(d)
 
 
+@templated
+def ran_then(maker, then, *a, **k):
+    """`ran(maker, ...)` followed by `again(d, then)`, whose result the caller does not read (the same sharing as `ran`)"""
+    d = ran(maker, *a, **k)
+    again(d, then)
+    return d
+
+
 def verdict(d):
     """(gated_open, the text says a finding still blocks, the text says none blocks)"""
     f, _ = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     return f.get("gated_open") or 0, "still block" in txt, "none blocking" in txt
 
 
@@ -1485,8 +1608,7 @@ def expect(p, label, d, lifts, want_open=None):
 def case42():
     """transition row 1: the red path rewritten clean -> LIFTS"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
+    d = ran(mv, [sp(1)])
     expect(p, "precondition", d, False, 1)
     again(d, [sp(0)])
     expect(p, "row", d, True)
@@ -1496,9 +1618,7 @@ def case42():
 def case43():
     """transition row 2: the red path rewritten and still red -> STAYS"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
-    again(d, [sp(2)])
+    d = ran_then(mv, [sp(2)], [sp(1)])
     expect(p, "row", d, False)
     return not p, "; ".join(p) or "a path rewritten red stays red"
 
@@ -1506,9 +1626,7 @@ def case43():
 def case44():
     """transition row 3: the red path left UNCHANGED while another tool of the run is written -> STAYS"""
     p = []
-    d = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
-    again(d, [mypy_ok2()])
+    d = ran_then(pyfixture, [mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     rec = (runs(d) or [{}])[-1]
     if "reports/ruff.json" not in (rec.get("unchanged") or []):
         p.append("precondition: ruff.json is not reported unchanged: %r" % (rec.get("unchanged"),))
@@ -1519,8 +1637,7 @@ def case44():
 def case45():
     """transition row 4: the red path VANISHED (deleted) while a sibling path is rewritten clean -> that path STAYS red, the sibling is lifted"""
     p = []
-    d = mv([sp(1, "a"), sp(1, "b")])
-    sr(d)
+    d = ran(mv, [sp(1, "a"), sp(1, "b")])
     expect(p, "precondition", d, False, 2)
     again(d, [A("rm", "a/target/spotbugsXml.xml"), sp(0, "b")])
     expect(p, "row", d, False, 1)
@@ -1537,8 +1654,7 @@ def case46():
         write(ctl[0], a + NL)
         write(ctl[1], b + NL)
     plan("spotbugs|1|a/target/spotbugsXml.xml", "spotbugs|1|b/target/spotbugsXml.xml")
-    d = mv([A("ctl", ctl[0]), A("ctl", ctl[1])])
-    sr(d)
+    d = ran(mv, [A("ctl", ctl[0]), A("ctl", ctl[1])])
     plan("spotbugs|0|a/target/spotbugsXml.xml", "noop")
     sr(d)
     expect(p, "second report unchanged", d, False, 1)
@@ -1554,9 +1670,7 @@ def case46():
 def case47():
     """transition row 6: the tool is DROPPED from static_commands -> STAYS"""
     p = []
-    d = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
-    again(d, [mypy_ok2()])
+    d = ran_then(pyfixture, [mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     expect(p, "row", d, False)
     return not p, "; ".join(p) or "a dropped tool keeps its red"
 
@@ -1564,8 +1678,7 @@ def case47():
 def case48():
     """transition row 7: the override is RE-POINTED to a new clean path -> the old path keeps its red; rewriting the old path clean lifts it"""
     p = []
-    d = mv([A("put", "reports/r1.json", RUFF1, 0)], reports={"ruff": "reports/r1.json"}, rtype="python")
-    sr(d)
+    d = ran(mv, [A("put", "reports/r1.json", RUFF1, 0)], reports={"ruff": "reports/r1.json"}, rtype="python")
     expect(p, "precondition", d, False, 1)
     again(d, [A("put", "reports/r2.json", "[]", 0)], reports={"ruff": "reports/r2.json"})
     expect(p, "re-pointed", d, False)
@@ -1577,9 +1690,7 @@ def case48():
 def case49():
     """transition row 8: the analyzer exits 0 and writes nothing -> STAYS"""
     p = []
-    d = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
-    again(d, [A("noop"), mypy_ok2()])
+    d = ran_then(pyfixture, [A("noop"), mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     expect(p, "row", d, False)
     return not p, "; ".join(p) or "exit 0 with no report never lifts"
 
@@ -1596,8 +1707,7 @@ def case50():
            ("Found 2, one parsed", A("put", "reports/mypy.txt", "src/m.py:1: error: x  [a]" + NL + "Found 2 errors in 1 file", 0), "claims"),
            ("truncated after a warning, no summary", A("put", "reports/mypy.txt", "src/m.py:1: warning: x  [a]", 0), "summary"))
     for label, cmd, word in bad:
-        d = pyfixture([A("put", "reports/mypy.txt", MYPY_RED, 1)], ignore_cfg=True)
-        sr(d)
+        d = ran(pyfixture, [A("put", "reports/mypy.txt", MYPY_RED, 1)], ignore_cfg=True)
         r = again(d, [cmd])
         rec = (runs(d) or [{}])[-1]
         out = r.stdout
@@ -1608,8 +1718,7 @@ def case50():
         expect(p, label, d, False)
     for label, body in (("--show-error-end", "src/m.py:3:5:3:9: error: bad  [assignment]" + NL + "Found 1 error in 1 file"),
                         ("module-level", 'src/m.py: error: Duplicate module named "m"' + NL + "Found 1 error in 1 file")):
-        d = pyfixture([A("put", "reports/mypy.txt", body, 1)])
-        sr(d)
+        d = ran(pyfixture, [A("put", "reports/mypy.txt", body, 1)])
         steps = lint_steps(d)
         if [s.get("gated_reported") for s in steps] != [1]:
             p.append("%s: not parsed as a finding: %r" % (label, [(s.get("tool"), s.get("gated_reported")) for s in steps]))
@@ -1628,7 +1737,7 @@ def case51():
     d = pyfixture([A("ruff", 0), A("put", "reports/mypy.txt", "'mypy' is not recognized", 0)])
     r = sr(d)
     rec = (runs(d) or [{}])[-1]
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     if [m.get("index") for m in rec.get("missing") or []] != [1]:
         p.append("the refused mypy command is not the one missing: %r" % ([m.get("index") for m in rec.get("missing") or []],))
     if "static missing" not in txt:
@@ -1641,9 +1750,7 @@ def case51():
 def case52():
     """transition row 10: the run is PARTIAL (a declared command missing) although the path was rewritten clean -> STAYS"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
-    again(d, [sp(0), A("exit", 3)])
+    d = ran_then(mv, [sp(0), A("exit", 3)], [sp(1)])
     expect(p, "row", d, False)
     return not p, "; ".join(p) or "a partial run never lifts"
 
@@ -1651,8 +1758,7 @@ def case52():
 def case53():
     """transition row 11: the run is STALE (source changed after it) -> the red STAYS, counted and worded as a stale run's red (no run lifted it)"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
+    d = ran(mv, [sp(1)])
     write(os.path.join(d, "src", "main", "java", "App.java"), "class App { int v; }" + NL)
     git(d, "add", "-A")
     git(d, "commit", "-q", "-m", "code")
@@ -1672,8 +1778,7 @@ def case53():
 def case54():
     """transition row 12: the declaration changed after the run (digest differs) -> the red STAYS"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
+    d = ran(mv, [sp(1)])
     c = json.loads(read(os.path.join(d, "uscha.config.json")))
     c["repos"][0]["static_commands"] = [sp(1), A("noop")]
     write(os.path.join(d, "uscha.config.json"), json.dumps(c) + NL)
@@ -1687,6 +1792,7 @@ def case54():
     return not p, "; ".join(p) or "a run whose declaration digest differs from the declaration now is not current: its red keeps blocking"
 
 
+@templated
 def ingest_red_fixture(commands):
     d = mv(commands)
     write(os.path.join(d, "a", "target", "spotbugsXml.xml"), SPOTBUGS_XML)
@@ -1742,20 +1848,16 @@ def case58():
     """amendment G, transition row 16: an in-force human `floor-exception --tool static` SUSPENDS the static red everywhere (gated_open, text,
     converged, the score) and names the exception id; a pending agent request suspends nothing"""
     p = []
-    d = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
-    again(d, [mypy_ok2()])
+    d = ran_then(pyfixture, [mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     expect(p, "precondition", d, False)
-    d2 = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d2)
-    again(d2, [mypy_ok2()])
+    d2 = ran_then(pyfixture, [mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     human(d2, "--reason", "agent asks", "--requested-by", "agent")
     expect(p, "pending agent request", d2, False)
     r = human(d, "--reason", "analyzer retired", "--requested-by", "owner")
     if r.returncode != 0:
         p.append("the human exception was refused: %r" % ((r.stdout + r.stderr)[-160:],))
     f, dims = facts(d)
-    txt = run_engine(ENG, d, "readiness", "--ledger", "QA-LEDGER.json").stdout
+    txt = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json").stdout
     ok, reasons, _e = conv_reasons(d)
     if f.get("gated_open") or "still block" in txt:
         p.append("the exception did not suspend the red: gated_open %r still-block %r" % (f.get("gated_open"), "still block" in txt))
@@ -1771,9 +1873,7 @@ def case58():
 def case59():
     """amendment G, transition row 17: a code commit INVALIDATES the exception -> the red STAYS again"""
     p = []
-    d = pyfixture([A("ruff", 1), MYPY_OK()], ignore_cfg=True)
-    sr(d)
-    again(d, [mypy_ok2()])
+    d = ran_then(pyfixture, [mypy_ok2()], [A("ruff", 1), MYPY_OK()], ignore_cfg=True)
     human(d, "--reason", "analyzer retired", "--requested-by", "owner")
     expect(p, "precondition: suspended", d, True)
     write(os.path.join(d, "src", "m.py"), "v = 2" + NL)
@@ -1793,8 +1893,7 @@ def case60():
         write(ctl[0], a + NL)
         write(ctl[1], b + NL)
     plan("spotbugs|1|a/target/spotbugsXml.xml", "spotbugs|0|b/target/spotbugsXml.xml")
-    d = mv([A("ctl", ctl[0]), A("ctl", ctl[1])])
-    sr(d)
+    d = ran(mv, [A("ctl", ctl[0]), A("ctl", ctl[1])])
     led = ledger(d)
     for st in led["repos"][REPO]["iterations"]:
         st.pop("report_gated", None)
@@ -1815,9 +1914,7 @@ def case60():
 def case61():
     """transition row 19 (JD4-03): a red lifted by a clean run REOPENS when that run goes stale, and the reason says so (the red may already be fixed)"""
     p = []
-    d = mv([sp(1)])
-    sr(d)
-    again(d, [sp(0)])
+    d = ran_then(mv, [sp(0)], [sp(1)])
     expect(p, "precondition: lifted", d, True)
     write(os.path.join(d, "src", "main", "java", "App.java"), "class App { int v; }" + NL)
     git(d, "add", "-A")
@@ -1832,9 +1929,7 @@ def case61():
     if "no longer current" not in why:
         p.append("the readiness fact does not say it: %r" % (why,))
     # the lifting run went stale because the declaration changed (the analyzer dropped): the wording says to re-declare it (JD5-03)
-    d2 = mv([sp(1)])
-    sr(d2)
-    again(d2, [sp(0)])
+    d2 = ran_then(mv, [sp(0)], [sp(1)])
     c = json.loads(read(os.path.join(d2, "uscha.config.json")))
     c["repos"][0]["static_commands"] = [sp(0), A("noop")]
     write(os.path.join(d2, "uscha.config.json"), json.dumps(c) + NL)
@@ -1843,9 +1938,7 @@ def case61():
     if "re-declare" not in how2 or "SR-2" not in how2:
         p.append("a lift that went stale by a declaration change does not say to re-declare: %r" % (how2,))
     # a PARTIAL run never lifted anything: when it goes stale nobody may say it did (JD5-03)
-    d3 = mv([sp(1)])
-    sr(d3)
-    again(d3, [sp(0), A("exit", 3)])
+    d3 = ran_then(mv, [sp(0), A("exit", 3)], [sp(1)])
     write(os.path.join(d3, "src", "main", "java", "App.java"), "class App { int v; }" + NL)
     git(d3, "add", "-A")
     git(d3, "commit", "-q", "-m", "code")
@@ -1859,10 +1952,8 @@ def case61():
 def legacy_fixture(strip_clean):
     """a 2.27-shaped ledger: an ingest-gate red, then an ingest-gate clean of the same tool, with the per-path results stripped from the red
     record (and from the clean one when `strip_clean`); a record written by 2.28 always carries them"""
-    d = mv([sp(0, "a")])
+    d = ingest_red_fixture([sp(0, "a")])
     path = os.path.join(d, "a", "target", "spotbugsXml.xml")
-    write(path, SPOTBUGS_XML)
-    run_engine(ENG, d, "ingest-gate", "--ledger", "QA-LEDGER.json", "--repo", REPO, "--iteration", "1")
     write(path, '<BugCollection version="4.8"></BugCollection>')
     run_engine(ENG, d, "ingest-gate", "--ledger", "QA-LEDGER.json", "--repo", REPO, "--iteration", "1")
     led = ledger(d)
@@ -1896,8 +1987,7 @@ def case63():
         write(ctl[0], a + NL)
         write(ctl[1], b + NL)
     plan("spotbugs|1|a/target/spotbugsXml.xml", "spotbugs|1|b/target/spotbugsXml.xml")
-    d = mv([A("ctl", ctl[0]), A("ctl", ctl[1])])
-    sr(d)
+    d = ran(mv, [A("ctl", ctl[0]), A("ctl", ctl[1])])
     os.remove(os.path.join(d, "a", "target", "spotbugsXml.xml"))
     plan("noop", "spotbugs|1|b/target/spotbugsXml.xml")
     sr(d)
@@ -1947,6 +2037,7 @@ res["AC-SR-28"], why["AC-SR-28"] = run_case(case28)
 for _t in TMPS:
     st.rmtree_robust(_t)
 sidecar(kit, ".static-run-cases.json", res)
+sidecar(kit, ".static-run-cost.json", {"engine_calls": ENGINE_CALLS[0], "cases": len(res)})
 bad = [k for k, v in res.items() if v is False]
 print(("OK %d cases" % len(res)) if not bad
       else "BAD " + ",".join(sorted(bad)) + " | " + " ; ".join(k + ": " + why[k] for k in sorted(bad)))

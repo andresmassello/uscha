@@ -98,6 +98,7 @@ else:
         """
         head = "  ! narrated-only: "
         s = s.replace("--- security: not declared\n", "")      # 2.22.0: the one line the security gate adds to every readiness
+        s = "".join(x for x in s.splitlines(True) if not x.startswith(('--- architecture:', '--- review precision')))   # ADR-077 / ADR-078: the two lines they add
         s = s.replace("no witnessed static run in:", "static gate NEVER ran in:")   # 2.28.0 (ADR-073): the sentence is renamed, the repo list and the rest of the line are still compared
         out = []
         for ln in s.split("\n"):
@@ -209,6 +210,61 @@ if gok:
                            and "AC-DD-7" in cm6)
 else:
     res["AC-FA-06"] = None      # no usable git here -> UNMEASURED, never a silent pass
+
+# --- fenced code blocks: a `- [ ] AC-nn` EXAMPLE inside a closed fence is not a criterion, in every reader that parses the boxes
+# (the engine, exec-view, the statusline), and a `#` line inside a fence is no heading. An UNCLOSED fence swallows nothing.
+FENCE_CASES = [
+    ("only examples", "# A\n\n```md\n- [ ] AC-01 - example\n```\n", []),
+    ("an example repeating a real id", "- [x] AC-01 - real\n\n```\n- [ ] AC-01 - example\n```\n", ["AC-1"]),
+    ("both delimiters", "- [x] AC-01 - a\n```\n- [ ] AC-02 - x\n```\n- [ ] AC-03 - b\n~~~\n- [x] AC-04 - y\n~~~\n", ["AC-1", "AC-3"]),
+    ("an unclosed fence", "- [x] AC-01 - a\n```\n- [ ] AC-02 - after the opener, never closed\n", ["AC-1", "AC-2"]),
+    ("a longer fence holding a shorter one", "````\n```\n- [ ] AC-09 - x\n```\n- [ ] AC-08 - still inside\n````\n- [ ] AC-03 - real\n", ["AC-3"]),
+    ("a shorter closer does not close", "~~~~\n~~~\n- [ ] AC-09 - inside\n~~~~\n- [ ] AC-05 - real\n", ["AC-5"]),
+    ("a 4-space indent is no fence", "    ```\n- [ ] AC-06 - real\n    ```\n", ["AC-6"]),
+    ("3 spaces of indent is a fence", "   ```\n- [ ] AC-07 - example\n   ```\n- [ ] AC-02 - real\n", ["AC-2"]),
+]
+bad_fence = []
+for label, body, want in FENCE_CASES:
+    fp = os.path.join(d, "fence.md")
+    io.open(fp, "w", encoding="utf-8", newline="").write(body)
+    got = [i["id"] for i in q._parse_acceptance_items(fp)[0]]
+    got_ev = [r[0] for r in q._ev_criteria(fp)[0]]
+    if got != want or got_ev != want:
+        bad_fence.append("%s: engine %r exec-view %r, expected %r" % (label, got, got_ev, want))
+    fd_ = os.path.join(d, "fence-sl-" + str(len(bad_fence)) + label[:3].strip())
+    os.makedirs(fd_, exist_ok=True)
+    io.open(os.path.join(fd_, "ACCEPTANCE.md"), "w", encoding="utf-8", newline="").write(body)
+    io.open(os.path.join(fd_, "uscha.config.json"), "w", encoding="utf-8").write(json.dumps(
+        {"version": "1.0.0", "project": "fa", "defaults": {"acceptance_file": "ACCEPTANCE.md"},
+         "repos": [{"name": "r", "path": ".", "type": "python", "label": "FA"}]}))
+    subprocess.run([sys.executable, PROG], cwd=fd_, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, CLAUDE_PROJECT_DIR=fd_))
+    try:
+        stl = json.loads(io.open(os.path.join(fd_, ".claude", "uscha-progress.json"), encoding="utf-8").read())
+    except (OSError, ValueError):
+        stl = {}
+    want_total = len(want)
+    if (stl.get("total") or 0) != want_total:
+        bad_fence.append("%s: the statusline counts %r, the engine %d" % (label, stl.get("total"), want_total))
+# a heading inside a fence does not switch the section filter
+sec_body = "## Login\n- [x] AC-01 - a\n```bash\n## Other\n# a shell comment\n```\n- [x] AC-02 - b\n## Other\n- [x] AC-03 - c\n"
+sp = os.path.join(d, "section.md")
+io.open(sp, "w", encoding="utf-8", newline="").write(sec_body)
+sec_ids = [i["id"] for i in q._parse_acceptance_items(sp, "Login")[0]]
+if sec_ids != ["AC-1", "AC-2"]:
+    bad_fence.append("a heading inside a fence switched the section filter: %r" % (sec_ids,))
+# the traceability reader sees no criteria in a file of examples, and no duplicate between an example and a real id
+tp = os.path.join(d, "only-examples.md")
+io.open(tp, "w", encoding="utf-8", newline="").write(FENCE_CASES[0][1])
+tb, _ta = q._acceptance_traceability(tp)
+dp = os.path.join(d, "dup-example.md")
+io.open(dp, "w", encoding="utf-8", newline="").write(FENCE_CASES[1][1])
+db, _da = q._acceptance_traceability(dp)
+if not any("no criteria" in b for b in tb) or db:
+    bad_fence.append("traceability: examples-only blockers %r, example-repeats-real blockers %r" % (tb, db))
+res["AC-FA-01"] = bool(res["AC-FA-01"] and not bad_fence)
+res["AC-FA-04"] = bool(res["AC-FA-04"] and not bad_fence)
+if bad_fence:
+    print("FENCE: " + " ; ".join(bad_fence))
 
 sidecar(kit, ".fa-cases.json", res)
 shutil.rmtree(d, ignore_errors=True)

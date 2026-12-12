@@ -1,10 +1,10 @@
 # uscha-kit
 
-**Kit version:** v2.28.2 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.29.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
-**Nine skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
-`uscha-characterize`, `uscha-rubric`, `uscha-mirador`, `uscha-status`) and a measurement engine (`qa_ledger.py`).
+**Ten skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
+`uscha-characterize`, `uscha-rubric`, `uscha-mirador`, `uscha-status`, `uscha-exec-deck`) and a measurement engine (`qa_ledger.py`).
 
 **Who it's for:** a solo operator carrying ONE non-trivial or risky change, kept
 honest by a deterministic ledger and a human gate at the merge. It is NOT for trivial
@@ -69,6 +69,8 @@ what only advises — live in **[`REFERENCE.md`](REFERENCE.md)** (shipped in the
 - [Security gate (ADR-068, 2.22.0) - is there a secret or a fixable CVE on the branch?](REFERENCE.md#security-gate-adr-068-2220---is-there-a-secret-or-a-fixable-cve-on-the-branch)
 - [Method guard (ADR-069, 2.23.0) - did the agent leave the method, and did a human say so?](REFERENCE.md#method-guard-adr-069-2230---did-the-agent-leave-the-method-and-did-a-human-say-so)
 - [Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?](REFERENCE.md#executive-acceptance-view-adr-072---what-does-the-acceptance-report-say-in-one-page)
+- [Review precision (ADR-077) - which findings were wrong, per tool and per release?](REFERENCE.md#review-precision-adr-077---which-findings-were-wrong-per-tool-and-per-release)
+- [Architecture fitness (ADR-078) - does the declared boundary hold?](REFERENCE.md#architecture-fitness-adr-078---does-the-declared-boundary-hold)
 
 ## End-to-end flow
 
@@ -303,7 +305,7 @@ python uscha-kit/install-uscha.py doctor --target both
 # or engine-only: python3 ~/.claude/skills/uscha-devloop/qa_ledger.py doctor
 ```
 
-It checks: Python >=3.8 · git · the 9 skills alongside the engine (frontmatter
+It checks: Python >=3.8 · git · the 10 skills alongside the engine (frontmatter
 verified) · **whether the INSTALLED skills are older than this kit** (2.2.0, ADR-045) · the
 INV-GOLDEN-01 hook (present + registered in settings.json +
 powershell/pwsh interpreter) · **every guard hook registered in `settings.json` (or the plugin's
@@ -588,7 +590,7 @@ python3 $QL simplicity-check --diff changes.diff --json        # consumed by usc
 
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (78 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (80 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
 
 **Method guard (2.23.0, ADR-069).** `drift` measures five signals against the ledger (code after the last witnessed
 `test-run` and a commit after the last review block; three more advise); on Claude Code the `Stop` hook stops the first

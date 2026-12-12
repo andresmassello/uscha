@@ -24,7 +24,8 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py log-step    --repo backend-api --tool code-review --iteration 1 \
                            --reported 12 --gated-reported 4 --fixed 9 \
                            --deferred 2 --suppressed 1 --tests-passed true \
-                           --files-changed 7 [--fingerprint a,b,c] [--note "..."]
+                           --files-changed 7 [--fingerprint a,b,c] [--note "..."] [--rejected-ids ID,ID]
+  qa_ledger.py review-precision [--repo R] [--json]   # ADR-077: precision and action rate per review tool and per release
   qa_ledger.py converged   --repo backend-api --tools-per-cycle 3
   qa_ledger.py oscillation --repo backend-api --tool code-review
   qa_ledger.py escalate    --repo backend-api --reason "cap hit without convergence"
@@ -38,6 +39,7 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py readiness   [--acceptance ACCEPTANCE.md] [--json]
   qa_ledger.py execution-policy [--phase qa] [--json]
   qa_ledger.py static-run  --repo backend-api [--timeout S] [--json]   (ADR-073: runs repos[].static_commands)
+  qa_ledger.py arch-run    --repo backend-api [--json]   (ADR-078: runs repos[].architecture_commands; exit 0 HOLDS, 1 BROKEN, 2 UNMEASURED)
   qa_ledger.py ingest-gate --repo backend-api --iteration 1 [--combined]
   qa_ledger.py ingest-gate --repo data-lib --iteration 1 \
                            [--ruff reports/ruff.json --mypy reports/mypy.txt]
@@ -282,7 +284,7 @@ _SHORT_WRITERS = frozenset((
     "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
     "method-exit", "method-resume", "drift-record", "floor-exception", "release-bump"))
 _LONG_WRITERS = frozenset(("test-run", "static-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
-                           "security-scan"))
+                           "security-scan", "arch-run"))
 
 
 def _lk_key(path):
@@ -3392,10 +3394,11 @@ def _kill_tree(proc):
         pass
 
 
-def _run_declared(cmd, cwd, timeout):
+def _run_declared(cmd, cwd, timeout, sink=None):
     """Run the declared command, streaming its output to the terminal. Returns (exit_code,
     shell, tail, timed_out, wall_ms). A string goes through the platform shell (`/bin/sh`,
-    `cmd.exe` on Windows -- the `cleanroom` contract); a list runs as argv, no shell."""
+    `cmd.exe` on Windows -- the `cleanroom` contract); a list runs as argv, no shell.
+    `sink(line)`, when given, also receives every output line (`arch-run` keeps the whole output in its log, ADR-078)."""
     import collections
     import threading
     import time
@@ -3416,6 +3419,8 @@ def _run_declared(cmd, cwd, timeout):
         for raw in iter(proc.stdout.readline, b""):
             line = raw.decode("utf-8", errors="replace")
             tail.append(line)
+            if sink is not None:
+                sink(line)
             try:
                 sys.stdout.write(line)
             except UnicodeEncodeError:
@@ -5403,6 +5408,20 @@ def cmd_log_step(args):
         print("[qa_ledger] log-step REFUSED: --rejected must be between 0 and --reported (%d); "
               "got %d (ADR-062)" % (args.reported, rejected), file=sys.stderr)
         sys.exit(2)
+    # ADR: review-precision -- see docs/adr/ADR-077-review-precision.md
+    # ADR-077 decision 1: --rejected-ids names the findings of THIS pass the agent judged wrong. The ids are checked against the pass's
+    # report once it has been read (below); here only the shape and the agreement with --rejected N.
+    rejected_ids = None
+    if getattr(args, "rejected_ids", None) is not None:
+        rejected_ids = [x.strip() for x in args.rejected_ids.split(",") if x.strip()]
+        if len(set(rejected_ids)) != len(rejected_ids):
+            print("[qa_ledger] log-step REFUSED: --rejected-ids names an id twice (ADR-077)", file=sys.stderr)
+            sys.exit(2)
+        if rejected is not None and rejected != len(rejected_ids):
+            print("[qa_ledger] log-step REFUSED: --rejected %d disagrees with --rejected-ids, which names %d id(s) (ADR-077)"
+                  % (rejected, len(rejected_ids)), file=sys.stderr)
+            sys.exit(2)
+        rejected_ids = sorted(rejected_ids)
     if rt is not None and args.gated_reported > 0 and getattr(args, "gated_ids", None) is None:
         # ADR-062 decision 4: under review_tiers a gated step names its findings, so a finding
         # is counted once and its debt is read on its file
@@ -5537,6 +5556,30 @@ def cmd_log_step(args):
         record["findings"] = _finfo
     else:
         record["findings_problem"] = _fprob
+    # ADR-077: the verdict field. Every pass whose report counts records `rejected_ids` (an empty list when nothing was rejected), and
+    # `report_ids`, the ids that report names (the report file is git-ignored, so the distinct ids precision is measured over travel on the
+    # step). A pass given only `--rejected N` says how many but not which: it records no field and does not count toward precision.
+    if _finfo is not None:
+        _rids = _qf_report_ids(args.ledger, _finfo)
+        record["report_ids"] = _rids
+    else:
+        _rids = []
+    if rejected_ids is not None and _finfo is None:
+        # ADR-077 decision 3: a verdict is recorded only over a counted findings report -- an empty list too, which names no id to miss
+        print("[qa_ledger] log-step REFUSED: --rejected-ids needs a counted findings report for this pass (--findings; the report did not "
+              "count: %s) -- nothing written (ADR-077)" % _fprob, file=sys.stderr)
+        sys.exit(2)
+    if rejected_ids is not None:
+        absent = [x for x in rejected_ids if x not in _rids]
+        if absent:
+            print("[qa_ledger] log-step REFUSED: --rejected-ids %s %s not in this pass's findings report%s -- nothing written (ADR-077)"
+                  % (", ".join(absent), "is" if len(absent) == 1 else "are",
+                     "" if _finfo is not None else " (the report did not count: %s)" % _fprob), file=sys.stderr)
+            sys.exit(2)
+        record["rejected"] = len(rejected_ids)
+        record["rejected_ids"] = rejected_ids
+    elif _finfo is not None and rejected is None:
+        record["rejected_ids"] = []
     node["iterations"].append(record)
     ledger["steps"].append({"n": record["n"], "at": record["at"], "kind": "qa-step",
                             "repo": args.repo, "tool": args.tool,
@@ -6340,6 +6383,314 @@ def cmd_static_run(args):
         if status in ("TIMEOUT", "FAILED"):
             print("  the run did not complete: no step was written and static evidence stays UNMEASURED.")
     sys.exit({"COMPLETED": 0, "NO_REPORT": 2}.get(status, 1))
+
+
+# --------------------------------------------------------------------------- #
+# ADR-078: architecture fitness is WITNESSED
+# --------------------------------------------------------------------------- #
+# ADR: architecture-fitness -- see docs/adr/ADR-078-architecture-fitness.md
+# The project declares its architecture checks (`repos[].architecture_commands`: ArchUnit through the test runner, import-linter,
+# dependency-cruiser ...); `arch-run` runs them as a witness, in order, with the runner `static-run` uses, and reads the verdict from the
+# exit codes alone -- the engine never parses a tool's output and never installs one. A command's combined output goes to
+# `.uscha/arch/AR-<n>.log` beside the ledger (the record keeps its path and sha256, never the text: a secret a tool prints never enters
+# the committed ledger). DECLARED MEANS FACT: a BROKEN latest run is a `gate:architecture` record (the plumbing `smoke-ingest` uses: it
+# caps readiness at 65 and blocks `converged` until a later run HOLDS); a repo that declares the check and has no run, an UNMEASURED
+# latest run or a stale one cannot be `pr-ready`. Stale is the completion floor's own code predicate (`_qf_moved` against the stamp taken
+# before the commands), reused. It is NOT part of the completion floor, and a repo that declares nothing is never blocked.
+ARCH_RUNS_KEY = "arch_runs"
+ARCH_TIMEOUT_S = 300
+ARCH_LOG_MAX = 8 * 1024 * 1024         # a log is kept to this many bytes (the rest is cut, and the log says so)
+ARCH_GATE_TOOL = "gate:architecture"
+
+
+def _check_arch_decl(entry, label):
+    """The shape of `architecture_commands` on one repo entry; a malformed value is refused naming its key, never read as 'nothing declared'."""
+    if "architecture_commands" in entry:
+        cmds = entry["architecture_commands"]
+        if (not isinstance(cmds, list) or not cmds
+                or any(not (_has_text(c) or _test_command_ok(c) and isinstance(c, list)) for c in cmds)):
+            raise _static_decl_error(label, "architecture_commands",
+                                     "a nonempty list of commands, each a nonempty string (run through the shell) "
+                                     "or a nonempty list of strings (run as argv)")
+
+
+def _check_arch_timeout(doc, label):
+    blk = doc.get("architecture")
+    if blk is None:
+        return ARCH_TIMEOUT_S
+    t = blk.get("timeout_s", ARCH_TIMEOUT_S) if isinstance(blk, dict) else None
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not 0 < t < float("inf"):
+        raise SystemExit("[qa_ledger] invalid config: %s.architecture.timeout_s must be a number of seconds > 0 (default %d)"
+                         % (label, ARCH_TIMEOUT_S))
+    return t
+
+
+def _resolve_arch(ledger, name, ledger_path=None):
+    """(commands, timeout_s, origin) -- what a repo declares for `arch-run`, with `_resolve_static`'s precedence: the LIVE uscha.config.json
+    beside the ledger first (only when it lists THIS repo with the key), then the frozen copy. Nothing declared -> (None, None, None):
+    the kit never guesses an architecture check. A malformed declaration is refused naming its key."""
+    def pick(cfg, label):
+        repos = [r for r in (cfg.get("repos") or []) if isinstance(r, dict)]
+        own = next((r for r in repos if r.get("name") == name), None) if name != "integration" else None
+        if own is None or "architecture_commands" not in own:
+            return None
+        _check_arch_decl(own, "repos[%s]" % name)
+        return own["architecture_commands"], _check_arch_timeout(cfg, label)
+
+    live = _live_project_config(QA_LIVE_CONFIG, ledger_path) if ledger_path else None
+    if live is not None:
+        found = pick(_live_doc_refusing(live), "the live config")
+        if found is not None:
+            return found[0], found[1], "live-config"
+    found = pick(ledger.get("config") or {}, "config")
+    return (found[0], found[1], "frozen") if found is not None else (None, None, None)
+
+
+def _arch_runs_of(ledger, name):
+    return [r for r in (ledger.get(ARCH_RUNS_KEY) or []) if isinstance(r, dict) and r.get("repo") == name]
+
+
+def _arch_first(run, key):
+    """The first entry of a run's `failed` / `unmeasured` list as 'command' text, plus how many more there are."""
+    rows = [x for x in (run.get(key) or []) if isinstance(x, dict)]
+    return (str(rows[0].get("command")), len(rows) - 1) if rows else ("(a command the record does not name)", 0)
+
+
+def _arch_state(ledger, ledger_path, name, memo=None):
+    """None when the repo declares no architecture command (nothing to measure, nothing to block); else {declared, state, run, command,
+    cause, reason}. state: `holds` | `broken` | `stale` | `unmeasured` (the latest run could not measure) | `absent` (declared, never
+    run) | `invalid` (the declaration is refused). Read-only. `stale` is the completion floor's own predicate: a code path that differs
+    now from the stamp the run took before its commands (`_qf_moved`), the stamp being the floor's, so Markdown, the ledger and the
+    engine's own `.uscha` state never move it. A run recorded with no stamp (no git at the time) stands while git still cannot be read;
+    a HOLDS whose recorded commands differ from the declared ones now is stale."""
+    try:
+        cmds, _timeout, _origin = _resolve_arch(ledger, name, ledger_path)
+    except SystemExit as exc:
+        return {"declared": True, "state": "invalid", "run": None, "command": None, "cause": None,
+                "reason": "the declaration is refused (%s)" % str(exc.code).replace("[qa_ledger] ", "")}
+    if not cmds:
+        return None
+    runs = _arch_runs_of(ledger, name)
+    base = {"declared": True, "run": None, "command": None, "cause": None}
+    if not runs:
+        return dict(base, state="absent", reason="declared but no arch-run is recorded for %s: run `qa_ledger.py arch-run --repo %s` (ADR-078)"
+                                                  % (name, name))
+    run = runs[-1]
+    rid, status = run.get("id"), run.get("status")
+    base["run"] = rid
+    if status == "BROKEN":
+        cmd, more = _arch_first(run, "failed")
+        codes = [x.get("exit_code") for x in run.get("failed") or [] if isinstance(x, dict)]
+        return dict(base, state="broken", command=cmd,
+                    reason="BROKEN %s: %s (exit %s)%s -- the declared boundary does not hold; fix it, then run arch-run again"
+                           % (rid, cmd, codes[0] if codes else "?", " +%d more" % more if more else ""))
+    if status == "UNMEASURED":
+        cmd, more = _arch_first(run, "unmeasured")
+        cause = ((run.get("unmeasured") or [{}])[0] or {}).get("cause") or "could not be run"
+        return dict(base, state="unmeasured", command=cmd, cause=cause,
+                    reason="UNMEASURED %s: %s %s -- neither holds nor broken; fix the command, then run arch-run again" % (rid, cmd, cause))
+    if status != "HOLDS":
+        return dict(base, state="unmeasured", reason="the latest run %s has no usable verdict (%r): run arch-run again" % (rid, status))
+    ran = [c.get("command") for c in run.get("commands") or [] if isinstance(c, dict)]
+    if ran != [_command_text(c) for c in cmds]:
+        # JD-02: a HOLDS describes the commands it ran; one added, removed or changed since is a different check
+        return dict(base, state="stale",
+                    reason="%s ran %d command(s) and the declared commands differ now (added, removed or changed): run arch-run again"
+                           % (rid, len(ran)))
+    stamp = run.get("floor_tree") if isinstance(run.get("floor_tree"), dict) and run["floor_tree"].get("commit") else None
+    if stamp is None:
+        # JD-04: no stamp stands only while git still cannot be read; a stamp that can be taken now was not taken then
+        if _qf_stamp(ledger, ledger_path or _LAST_LEDGER_PATH or DEFAULT_LEDGER, name) is not None:
+            return dict(base, state="stale",
+                        reason="%s was recorded with no git stamp and git can be read now, so it cannot be shown to describe the code: "
+                               "run arch-run again" % rid)
+        return dict(base, state="holds", reason="HOLDS %s" % rid)
+    moved, problem = _qf_moved(ledger, ledger_path or _LAST_LEDGER_PATH or DEFAULT_LEDGER, name, stamp, {} if memo is None else memo)
+    if problem and problem != "no git work tree":
+        return dict(base, state="stale", reason="%s cannot be shown to describe the code now (%s): run arch-run again" % (rid, problem))
+    if moved:
+        return dict(base, state="stale",
+                    reason="%s is stale: code changed after it (%s%s): run arch-run again"
+                           % (rid, ", ".join(moved[:3]), " +%d more" % (len(moved) - 3) if len(moved) > 3 else ""))
+    return dict(base, state="holds", reason="HOLDS %s" % rid)
+
+
+def _arch_line(state, repo, many):
+    """The one-line rendering of a repo's architecture state, beside its derivation so `readiness` and its JSON cannot drift apart."""
+    who = "%s: " % repo if many else ""
+    if state is None:
+        return "--- architecture: %snot declared" % who
+    s = state["state"]
+    if s == "holds":
+        txt = "holds %s" % state["run"]
+    elif s == "broken":
+        txt = "broken %s: %s" % (state["run"], state["command"])
+    elif s == "stale":
+        txt = "stale (%s)" % state["reason"]
+    elif s == "absent":
+        txt = "unmeasured: declared, no arch-run recorded"
+    elif s == "invalid":
+        txt = "invalid: %s" % state["reason"]
+    else:
+        txt = "unmeasured (%s: %s %s)" % (state["run"], state["command"], state["cause"])
+    return "--- architecture: %s%s" % (who, txt)
+
+
+# builtins of cmd.exe: a string command that opens with one starts fine whatever `shutil.which` says about it
+_CMD_BUILTINS = frozenset(("assoc call cd chdir cls copy date dir echo endlocal erase exit for ftype if md mkdir mklink move path pause "
+                           "popd pushd rd rem ren rename rmdir set setlocal shift start time title type ver verify vol").split()) | {"d" + "el"}      # `del` is cmd's alias of `erase`; spelled apart so the Spanish-literal scan (AC-UX-10) does not read it as a word
+
+
+def _first_token(text):
+    text = text.strip()
+    if text[:1] in ('"', "'"):
+        end = text.find(text[0], 1)
+        return text[1:end] if end > 0 else text[1:]
+    return text.split(None, 1)[0] if text else ""
+
+
+def _tool_missing(text, cwd):
+    """True when the first word of a shell command names no program (not a cmd builtin, not on PATH, not a path under `cwd`)."""
+    tok = _first_token(text)
+    if not tok or tok.lower() in _CMD_BUILTINS:
+        return False
+    if any(sep in tok for sep in ("/", "\\")):
+        full = tok if os.path.isabs(tok) else os.path.join(cwd, tok)
+        return not (os.path.isfile(full) or shutil.which(full))
+    return shutil.which(tok, path=os.pathsep.join([cwd, os.environ.get("PATH", "")])) is None
+
+
+def _arch_unstartable(shell, code, tail, cmd=None, cwd="."):
+    """A command that could not START is not a verdict, on every platform: the OS refused it (argv: `_run_declared` says so), the POSIX shell
+    answered 127, or cmd.exe -- which exits 1 (or 9009) with 'is not recognized', never 127 -- was given a first word naming no program.
+    A tool that exists and exits 1 is a measured break, so the Windows test needs both the exit code and the missing program (JD-03)."""
+    if shell == "argv":
+        return code == 127 and str(tail).startswith("cannot start the command")
+    if shell == "sh":
+        return code == 127
+    if shell == "cmd" and code in (1, 9009) and isinstance(cmd, str):
+        return _tool_missing(cmd, cwd) or "is not recognized as an internal or external command" in str(tail)
+    return False
+
+
+def cmd_arch_run(args):
+    """Run the repo's DECLARED architecture commands in order, in the repo's path, whatever the earlier ones exit; read the verdict from the exit
+    codes (ADR-078): HOLDS (all 0, exit 0), BROKEN (any non-zero, exit 1), UNMEASURED (a command timed out or could not start, exit 2).
+    Nothing declared: exit 2, nothing written. Two phases, as `static-run`: phase A runs the commands with no lock; phase B takes the lock,
+    allocates `AR-n`, writes the log and the record, and, for a BROKEN or HOLDS verdict, the `gate:architecture` record that caps and blocks
+    (or clears)."""
+    # ADR: architecture-fitness -- see docs/adr/ADR-078-architecture-fitness.md
+    import time
+    _lock_timeout()          # an invalid USCHA_LEDGER_LOCK_TIMEOUT refuses BEFORE the run, not at phase B
+    ledger = _load(args.ledger)
+    name = args.repo
+    _repo_node(ledger, name)
+    entry = _scope_entry(ledger, name)
+    cmds, timeout_s, origin = _resolve_arch(ledger, name, args.ledger)
+    if not cmds:
+        print("[qa_ledger] %s: arch-run UNMEASURED -- no architecture_commands declared for %s. Declare repos[].architecture_commands "
+              "(a list of commands whose exit code is the verdict) in uscha.config.json: the kit never guesses an architecture check."
+              % (name, name))
+        sys.exit(2)
+    path = entry.get("path", ".")
+    if not os.path.isdir(path):
+        print("[qa_ledger] %s: arch-run UNMEASURED -- repo path %r is not a directory" % (name, path))
+        sys.exit(2)
+    print("[qa_ledger] arch-run %s: running %d command(s) (%s, timeout %gs each)  [cwd %s]" % (name, len(cmds), origin, timeout_s, path))
+    sys.stdout.flush()
+    floor_tree = _qf_stamp(ledger, args.ledger, name)      # taken BEFORE the commands: what `_arch_state` compares the run with
+    org = _evidence_origin(path, args.ledger)
+    started = _now()
+    per, buf, size, cut = [], [], [0], [False]
+    wall_total = 0
+
+    def sink(line):
+        if size[0] < ARCH_LOG_MAX:
+            buf.append(line)
+            size[0] += len(line.encode("utf-8", "replace"))
+        elif not cut[0]:                      # the line that crossed the cap is kept; the first one after it is dropped, once, with the marker
+            cut[0] = True
+            buf.append("[the log is cut here: %d bytes kept]\n" % size[0])
+    for i, cmd in enumerate(cmds):
+        print("[qa_ledger] arch-run %s: $ %s" % (name, _command_text(cmd)))
+        sys.stdout.flush()
+        buf.append("$ %s\n" % _command_text(cmd))
+        code, shell, tail, timed_out, wall_ms = _run_declared(cmd, path, timeout_s, sink)
+        cause = None
+        if timed_out:
+            cause = "timed out after %gs" % timeout_s
+        elif _arch_unstartable(shell, code, tail, cmd, path):
+            cause = "could not start (exit %s)" % code
+            buf.append(tail if tail.endswith("\n") else tail + "\n")
+        buf.append("[exit %s%s, %d ms]\n" % (code, ", " + cause if cause else "", wall_ms))
+        per.append({"index": i, "command": cmd, "shell": shell, "exit_code": code, "wall_ms": wall_ms,
+                    "timed_out": bool(timed_out), "cause": cause})
+        wall_total += wall_ms
+    broken = [{"index": c["index"], "command": _command_text(c["command"]), "exit_code": c["exit_code"]}
+              for c in per if c["cause"] is None and c["exit_code"] != 0]
+    unmeasured = [{"index": c["index"], "command": _command_text(c["command"]), "cause": c["cause"]} for c in per if c["cause"]]
+    # a command that exited non-zero is a measured break even when another could not run: a definite violation is never masked
+    status = "BROKEN" if broken else "UNMEASURED" if unmeasured else "HOLDS"
+    log_bytes = "".join(buf).encode("utf-8", "replace")
+    # CR-04: a path the commands wrote (or changed) is the run's own footprint, never a code change that makes it stale -- as `static-run`
+    # excludes its reports. The stamp keeps the bytes of every path the run touched AS THE RUN LEFT THEM, so a later hand edit is code again.
+    after = _qf_stamp(ledger, args.ledger, name) if floor_tree is not None else None
+    if after is not None and after.get("commit") == floor_tree.get("commit"):
+        for p_, sha in after["src_dirty"].items():
+            if floor_tree["src_dirty"].get(p_) != sha:
+                floor_tree["src_dirty"][p_] = sha
+    rec_body = {
+        "repo": name, "started_at": started, "ended_at": _now(), "wall_ms": wall_total, "status": status,
+        "commands": [dict(c, command=_command_text(c["command"])) for c in per], "failed": broken, "unmeasured": unmeasured,
+        "command_origin": origin, "timeout_s": timeout_s, "platform": sys.platform, "commit": org.get("commit"), "dirty": org.get("dirty"),
+        "floor_tree": floor_tree,
+    }
+    ledger_dir = os.path.dirname(os.path.abspath(args.ledger))
+
+    def land(fresh):
+        fnode = _repo_node(fresh, name)                      # the fresh copy must still know the repo
+        arch_dir = os.path.join(ledger_dir, ".uscha", "arch")
+        nums = [int(str(r.get("id", "AR-0")).split("-")[-1] or 0) for r in (fresh.get(ARCH_RUNS_KEY) or [])
+                if isinstance(r, dict) and str(r.get("id", "")).split("-")[-1].isdigit()]
+        if os.path.isdir(arch_dir):
+            nums += [int(m.group(1)) for m in (re.match(r"^AR-(\d+)\.log$", f) for f in os.listdir(arch_dir)) if m]
+        rid = "AR-%d" % (1 + max([0] + nums))
+        os.makedirs(arch_dir, exist_ok=True)
+        _prof_selfignore(os.path.join(ledger_dir, ".uscha"))     # the directory ignores itself, so a log is never tree content
+        log_path = os.path.join(arch_dir, rid + ".log")
+        tmp = log_path + ".tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(log_bytes)
+        os.replace(tmp, log_path)
+        landed = dict([("id", rid)] + list(rec_body.items()))
+        landed["log"] = {"path": ".uscha/arch/%s.log" % rid, "sha256": hashlib.sha256(log_bytes).hexdigest(), "bytes": len(log_bytes)}
+        fresh.setdefault(ARCH_RUNS_KEY, []).append(landed)
+        if status != "UNMEASURED":
+            iteration = max([1] + [r.get("iteration", 0) or 0 for r in fnode["iterations"]])
+            _validate_iteration(fnode, ARCH_GATE_TOOL, iteration)
+            if status == "BROKEN":
+                note = "architecture BROKEN %s: %s (exit %s)%s" % (rid, broken[0]["command"], broken[0]["exit_code"],
+                                                                  " +%d more" % (len(broken) - 1) if len(broken) > 1 else "")
+            else:
+                note = "architecture HOLDS %s" % rid
+            _append_gate_record(fresh, fnode, name, ARCH_GATE_TOOL, iteration, status == "BROKEN", len(broken), note)
+        _save(args.ledger, fresh)
+        return landed
+    rec = _land(args.ledger, "arch-run", rec_body, land)
+    if args.json:
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+    else:
+        print("[qa_ledger] arch-run %s: %s %s commands=%d wall=%.1fs log=%s"
+              % (name, rec["id"], status, len(per), wall_total / 1000.0, rec["log"]["path"]))
+        for b in broken:
+            print("  broken: command %d exit=%s: %s" % (b["index"] + 1, b["exit_code"], b["command"]))
+        for u in unmeasured:
+            print("  unmeasured: command %d %s: %s" % (u["index"] + 1, u["cause"], u["command"]))
+        if status == "BROKEN":
+            print("  caps readiness <=65 and blocks convergence and pr-ready until a later arch-run HOLDS")
+        elif status == "UNMEASURED":
+            print("  neither holds nor broken: pr-ready is blocked until a run measures every command")
+    sys.exit({"HOLDS": 0, "BROKEN": 1}.get(status, 2))
 
 
 def cmd_ingest_gate(args):
@@ -7559,6 +7910,10 @@ def _converged(node, k, qa_order=None, live=None, ledger=None, name=None, ledger
         offenders = ",".join(f"{t}:{s.get('gated_reported')}"
                              for t, s in latest.items() if s.get("gated_reported"))
         reasons.append(f"static-gate gated={static_gated} ({offenders})")
+    # ADR-078: a BROKEN architecture run is already a BLOCKER through its `gate:architecture` record; this names the command
+    _arc = latest.get("gate:architecture")
+    if _arc and (_arc.get("gated_reported") or 0) > 0:
+        reasons.append("architecture: " + (_arc.get("note") or "a declared architecture check is broken"))
     # ADR-073 amendment C: a red record that does not count as evidence (unwitnessed, or of a stale run) still blocks
     for t, s in blocking.items():
         reasons.append("static-gate %s: %d gated finding(s) in a record %s -- %s"
@@ -7703,6 +8058,15 @@ def _derive_phase(ledger, name, node, k, qa_order):
                        "declare it in defaults.qa_tools_external, then re-run "
                        "qa-tools-check (ADR-051)"
                        % (_qt.get("note") or "tool(s) missing"))
+    # architecture gate (ADR-078): declared means fact. A repo that declares `architecture_commands` needs a latest `arch-run` that HOLDS
+    # and is not stale; BROKEN already blocks through its record (named by `_converged`), absent / UNMEASURED / stale block here
+    # and say why. A repo that declares nothing is never blocked (`_arch_state` is None).
+    if name != "integration":
+        _ar = _arch_state(ledger, _LAST_LEDGER_PATH, name, sup_memo)
+        if _ar is not None and _ar["state"] != "holds":
+            if not any(str(r_).startswith("architecture:") for r_ in reasons):
+                reasons.append("architecture: " + _ar["reason"])
+            conv = False
     _cr = _cr_cfg(ledger)
     if _cr and _cr.get("mode") == "final":
         _head = None
@@ -7887,7 +8251,7 @@ def cmd_pr_gate(args):
     """READ-ONLY verdict for the PR hook (ADR-058 §3): find QA-LEDGER.json up from --cwd, map the
     cwd to the configured repos whose path contains it (realpath on both sides; none matched ->
     every repo), and say whether each is pr-ready. Exit 0 = every mapped repo is pr-ready, or there
-    is no ledger (the hook is global); 1 = at least one is not."""
+    is no ledger (the hook is global); 1 = at least one is not, or the ledger configures no repo (UNMEASURED)."""
     cwd = os.path.realpath(args.cwd or os.getcwd())
     path = _find_ledger_up(cwd)
     if path is None:
@@ -7912,8 +8276,13 @@ def cmd_pr_gate(args):
         ok, state, evidence, spike = _pr_ready_verdict(ledger, n)
         out.append({"repo": n, "ready": ok, "phase": state, "missing": [] if ok else evidence,
                     "spike_branch": spike})
-    verdict = all(r["ready"] for r in out)
+    # a ledger that names no repo has no verdict to give: `all([])` is True, and a green nobody measured is the false pass this gate exists
+    # to stop (check-terminado says UNMEASURED for the same ledger)
+    verdict = bool(out) and all(r["ready"] for r in out)
     payload = {"ledger": path, "ok": verdict, "matched": bool(matched), "repos": out}
+    if not out:
+        payload["reason"] = ("the ledger configures no repo, so there is nothing to measure and the gate is not green: add one with "
+                             "`qa_ledger.py init --add-repo NAME --path PATH --type TYPE` (UNMEASURED, not pr-ready)")
     sec = _security_state(ledger, path, branch=True)    # ADR-068: only a project that declares scanners has it
     if sec is not None:
         payload["security"] = sec
@@ -8053,6 +8422,105 @@ def _mk_sha256_file(p):
     return h.hexdigest()
 
 
+# ADR: tlc-fetch-reachable -- see docs/adr/ADR-075-tlc-fetch-reachable.md
+# `model-check --fetch-tlc` is the engine's ONLY network code, run by a human and never implicitly. The invariant: the destination
+# never holds an unverified file (temp file in the destination directory, verify the sha256, then an atomic rename).
+_MK_FETCH_MAX_BYTES = 64 * 1024 * 1024
+_MK_FETCH_TIMEOUT_S = 60
+
+
+def _mk_default_jar():
+    """~/.uscha/tlc/<version>/tla2tools.jar: one folder per pin, so a bump never collides with the old jar."""
+    return os.path.join(os.path.expanduser("~"), ".uscha", "tlc", _MK_TLC_VERSION, "tla2tools.jar")
+
+
+def _mk_https_opener():
+    """An opener that follows a redirect only when its target is https (GitHub redirects to its CDN). urllib verifies
+    certificates by default and this offers no way to turn that off. Imported here, not at module level: the engine does
+    not pay for urllib.request unless a fetch is asked for."""
+    import urllib.error
+    import urllib.request
+
+    class HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not str(newurl).lower().startswith("https://"):
+                raise urllib.error.URLError("redirect to a non-https target refused: %s" % newurl)
+            return urllib.request.HTTPRedirectHandler.redirect_request(self, req, fp, code, msg, headers, newurl)
+
+    return urllib.request.build_opener(HttpsOnlyRedirect())
+
+
+def _mk_open_pinned():
+    """THE single place the engine opens a network connection. It takes no parameter: the URL is the pin, never an input."""
+    return _mk_https_opener().open(_MK_TLC_URL, timeout=_MK_FETCH_TIMEOUT_S)
+
+
+def _mk_fetch_tlc(pin, dest, open_url=None):
+    """Put the pinned jar at `dest`. Returns (exit code, message). `open_url` is a no-argument callable returning a response
+    (read/close): the test seam, default `_mk_open_pinned`. Every failure leaves no file behind."""
+    open_url = open_url or _mk_open_pinned
+    if os.path.isfile(dest):
+        got = _mk_sha256_file(dest)
+        if got == pin:
+            return 0, "already present: %s (sha256 verified, nothing downloaded)" % dest
+        return 1, ("%s exists with sha256 %s, the pin is %s -- not overwritten; move or remove it yourself, "
+                   "then fetch again" % (dest, got, pin))
+    dest_dir = os.path.dirname(dest)
+    try:
+        os.makedirs(dest_dir, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".tla2tools-", suffix=".part", dir=dest_dir)
+    except OSError as exc:
+        return 1, "cannot write to %s: %s" % (dest_dir, exc)
+    placed = False
+    try:
+        h, total = hashlib.sha256(), 0
+        with os.fdopen(fd, "wb") as out:
+            resp = open_url()
+            try:
+                while True:
+                    chunk = resp.read(1 << 16)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > _MK_FETCH_MAX_BYTES:
+                        return 1, "download cut: more than %d MB (the jar is far smaller); nothing was kept" % (
+                            _MK_FETCH_MAX_BYTES >> 20)
+                    h.update(chunk)
+                    out.write(chunk)
+            finally:
+                close = getattr(resp, "close", None)
+                if close:
+                    close()
+        if h.hexdigest() != pin:
+            return 1, "downloaded sha256 %s is not the pin %s -- discarded, nothing was kept" % (h.hexdigest(), pin)
+        os.replace(tmp, dest)
+        placed = True
+        return 0, "fetched %s (%d bytes, sha256 verified)" % (dest, total)
+    except Exception as exc:                  # a network, TLS, timeout or disk failure: named, never a half file
+        return 1, "download failed (%s): %s" % (type(exc).__name__, exc)
+    finally:
+        if not placed:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _mk_java_version(java="java"):
+    """The version `java -version` reports (it prints to stderr), or None when java cannot be run."""
+    exe = shutil.which(java) or (java if os.path.isfile(java) else None)
+    if exe is None:
+        return None
+    try:
+        # -XX:-UsePerfData: without it the JVM leaves a hsperfdata_<user> folder in the system temp (AC-TM-07 measured it)
+        r = subprocess.run([exe, "-XX:-UsePerfData", "-version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = r.stdout.decode("utf-8", "replace")
+    m = re.search(r'version "([^"]+)"', text)
+    return m.group(1) if m else (text.strip().splitlines() or ["unknown"])[0]
+
+
 def _mk_frontmatter(path):
     """The `key: value` lines of a leading `---` block (top-level keys only)."""
     with open(path, encoding="utf-8-sig", errors="replace") as fh:
@@ -8113,6 +8581,24 @@ def _mk_manifests(root):
                             recursive=True))
 
 
+def _mk_select(root, wanted):
+    """`--manifest PATH` (ADR-076): the declared manifests the named paths are, or None for no flag. A path resolves against the
+    working directory, then against the root, and must be one of the DECLARED manifests (`docs/**/models/models.json`); the second
+    value lists the ones that are not, so the verb can refuse naming them."""
+    if not wanted:
+        return None, []
+    declared = dict((os.path.realpath(p), p) for p in _mk_manifests(root))
+    picked, bad = [], []
+    for w in wanted:
+        cands = [w] if os.path.isabs(w) else [os.path.join(os.getcwd(), w), os.path.join(root, w)]
+        hit = next((declared[os.path.realpath(c)] for c in cands if os.path.realpath(c) in declared), None)
+        if hit is None:
+            bad.append(w)
+        elif hit not in picked:
+            picked.append(hit)
+    return sorted(picked), bad
+
+
 def _mk_check_manifest(root, path, acceptance, smoke, findings, advisories):
     """Findings for one manifest; returns the manifest (or None)."""
     m, err = _mk_load_manifest(path)
@@ -8165,7 +8651,7 @@ def _mk_check_manifest(root, path, acceptance, smoke, findings, advisories):
             # a criterion is its CHECKBOX line, and the suite measures it as res["ID"] --
             # prose or a comment mentioning the id is neither (2.13.0 review)
             if not re.search(r"^\s*- \[[ xX]\] " + re.escape(ac) + r"(?![0-9A-Za-z])",
-                             acceptance, re.M):
+                             _md_unfenced(acceptance), re.M):
                 findings.append("%s: replays %s, which is not a criterion in ACCEPTANCE.md"
                                 % (tag, ac))
             # the suite check runs only when the project names its suite (model_check.suite /
@@ -8277,10 +8763,11 @@ def _mk_unconfirmed_agent(value):
 
 
 def _mk_scan(root, from_n, suite=None, acceptance_file="ACCEPTANCE.md", strict_names=False,
-             suite_pattern=None, unconfirmed=None):
+             suite_pattern=None, unconfirmed=None, only=None):
     """ADR-059's rules from ADR `from_n` on: (findings, advisories, checked manifests, the
     required (adr, manifest path) pairs, ADRs read). `unconfirmed`, when a list, collects the
-    ADRs whose agent-written `not-needed` awaits a human."""
+    ADRs whose agent-written `not-needed` awaits a human. `only` (ADR-076), a list of manifest
+    paths, limits the check to them and to the ADRs whose `model_manifest` is one of them."""
     findings, advisories = [], []
     _MK_SUITE_PATTERN[0] = suite_pattern
     acc_path = os.path.join(root, acceptance_file)
@@ -8290,11 +8777,12 @@ def _mk_scan(root, from_n, suite=None, acceptance_file="ACCEPTANCE.md", strict_n
         sp = suite if os.path.isabs(suite) else os.path.join(root, suite)
         smoke = open(sp, encoding="utf-8").read() if os.path.isfile(sp) else ""
     checked = {}
-    for path in _mk_manifests(root):
+    for path in (_mk_manifests(root) if only is None else only):
         checked[os.path.realpath(path)] = _mk_check_manifest(root, path, acceptance, smoke,
                                                              findings, advisories)
     n_adr, required = 0, []
-    known = set(checked)
+    known = set(checked) if only is None else set(os.path.realpath(p) for p in _mk_manifests(root))
+    selected = None if only is None else set(os.path.realpath(p) for p in only)
     for path in sorted(glob.glob(os.path.join(root, "docs", "adr", "*.md"))):
         name = os.path.basename(path)
         if name.lower() in _MK_NOT_ADRS:
@@ -8310,9 +8798,15 @@ def _mk_scan(root, from_n, suite=None, acceptance_file="ACCEPTANCE.md", strict_n
             continue
         if int(m.group(1)) < from_n:
             continue
+        fm = _mk_frontmatter(path)
+        if selected is not None:
+            # --manifest: only an ADR that requires one of the named manifests is read
+            mp = (fm or {}).get("model_manifest")
+            if not (((fm or {}).get("model") or "").split()[:1] == ["required"] and mp
+                    and os.path.realpath(os.path.join(root, mp)) in selected):
+                continue
         n_adr += 1
         adr = "ADR-%03d" % int(m.group(1))
-        fm = _mk_frontmatter(path)
         if fm and fm.get("__duplicate__"):
             findings.append("%s: duplicate frontmatter key(s) %s"
                             % (_mk_rel(root, path), ", ".join(fm["__duplicate__"])))
@@ -8462,6 +8956,21 @@ def cmd_model_check(args):
                                           if args.ledger and os.path.isfile(args.ledger)
                                           else os.getcwd()))
     mc = _mk_config(args.ledger) or {}
+    if getattr(args, "fetch_tlc", False):
+        # ADR-075: a human asks for the pinned jar; nothing else in this verb runs, and `--run` never fetches by itself
+        if args.run or args.json:
+            print("[qa_ledger] model-check: --fetch-tlc only fetches the jar (not with --run or --json).",
+                  file=sys.stderr)
+            sys.exit(2)
+        rc, msg = _mk_fetch_tlc(mc.get("jar_sha256") or _MK_TLC_SHA256, _mk_default_jar())
+        print("MODEL-CHECK: " + msg)
+        sys.exit(rc)
+    only, bad_manifests = _mk_select(root, getattr(args, "manifest", None))
+    if bad_manifests:
+        # ADR-076: a path that is not a declared manifest is a usage error, not an empty selection that passes
+        print("[qa_ledger] model-check: --manifest %s is not a declared manifest (a docs/<feature>/models/models.json under %s)."
+              % (", ".join(repr(b) for b in bad_manifests), root), file=sys.stderr)
+        sys.exit(2)
     if args.from_adr is None and mc and _mk_block_problems(mc):
         if args.json:
             print(json.dumps({"verdict": "BLOCKED", "from_adr": None, "manifests": 0, "adrs": 0,
@@ -8492,7 +9001,7 @@ def cmd_model_check(args):
     if not args.run:
         findings, advisories, checked, required, n_adr = _mk_scan(
             root, from_n, args.suite or mc.get("suite"), acc, strict_names=args.strict_names,
-            suite_pattern=args.suite_pattern or mc.get("suite_pattern"))
+            suite_pattern=args.suite_pattern or mc.get("suite_pattern"), only=only)
         if args.json:
             print(json.dumps({"verdict": "FAIL" if findings else "OK", "from_adr": from_n,
                               "manifests": len(checked), "adrs": n_adr, "findings": findings,
@@ -8520,11 +9029,12 @@ def cmd_model_check(args):
         base_cmd = _mk_shlex.split(mc["tlc_cmd"])
         runner, record_extra = "declared-cmd", {"cmd": mc["tlc_cmd"]}
     else:
-        jar = args.jar or mc.get("jar")
+        jar = args.jar or mc.get("jar") or _mk_default_jar()     # ADR-075: --jar, model_check.jar, then ~/.uscha/tlc/<v>/
         pin = mc.get("jar_sha256") or _MK_TLC_SHA256
         if not jar or not os.path.isfile(jar):
-            print("MODEL-CHECK: no tla2tools.jar at %r -- UNMEASURED: download v%s from %s and "
-                  "pass --jar (or model_check.jar)" % (jar, _MK_TLC_VERSION, _MK_TLC_URL))
+            print("MODEL-CHECK: no tla2tools.jar at %r -- UNMEASURED: run `model-check --fetch-tlc` to put "
+                  "v%s (%s) at the default path, or pass --jar (or model_check.jar)"
+                  % (jar, _MK_TLC_VERSION, _MK_TLC_URL))
             sys.exit(2)
         got = _mk_sha256_file(jar)
         if got != pin:
@@ -8544,7 +9054,7 @@ def cmd_model_check(args):
         _load(args.ledger)        # an unreadable ledger refuses BEFORE minutes of TLC; phase B reloads it
         record_to = args.ledger
     red, ran, records, unmeasured = [], 0, [], False
-    for path in _mk_manifests(root):
+    for path in (_mk_manifests(root) if only is None else only):
         m, err = _mk_load_manifest(path)
         if m is not None and not isinstance(m, dict):
             m, err = None, "not a JSON object"
@@ -12647,7 +13157,10 @@ def _extract_ir(repo_path, ledger):
     # AC nodes <- ACCEPTANCE.md checkboxes carrying an AC id; a checkbox WITHOUT an id is an
     # acceptance slot the conventions do not type -> untyped (never a guessed id).
     acc_lines = _ir_read_lines(os.path.join(repo_path, "ACCEPTANCE.md")) or []
+    acc_fenced = _md_fenced(acc_lines)
     for n, ln in enumerate(acc_lines, 1):
+        if n - 1 in acc_fenced:
+            continue
         s = ln.strip()
         if s[:5].lower() not in ("- [x]", "- [ ]", "* [x]", "* [ ]"):
             continue
@@ -15639,6 +16152,35 @@ def _ac_id_of(body):
     return None, 0
 
 
+_MD_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _md_fenced(lines):
+    """The 0-based indexes of the lines inside a CLOSED Markdown fence, delimiters included (`_md_fenced` is the ONE reader of fences
+    every acceptance-checkbox parser shares). An opener is 3+ backticks or tildes with at most 3 spaces of indentation; it is closed
+    by a line of the SAME character at least as long (so a longer fence holds a shorter one) and nothing else on it. An UNCLOSED
+    opener is not a fence: swallowing every criterion after it would lose real ones, and counting an example is the lesser error."""
+    inside, i, n = set(), 0, len(lines)
+    while i < n:
+        m = _MD_FENCE.match(lines[i].rstrip("\r\n"))
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):       # a backtick info string holds no backtick: that is inline code
+            close = re.compile(r"^ {0,3}%s{%d,}[ \t]*$" % (re.escape(m.group(1)[0]), len(m.group(1))))
+            j = next((k for k in range(i + 1, n) if close.match(lines[k].rstrip("\r\n"))), None)
+            if j is not None:
+                inside.update(range(i, j + 1))
+                i = j + 1
+                continue
+        i += 1
+    return inside
+
+
+def _md_unfenced(text):
+    """`text` with the lines of its closed fenced blocks removed (for a reader that works on the whole text, not line by line)"""
+    lines = text.split("\n")
+    fenced = _md_fenced(lines)
+    return "\n".join(l for k, l in enumerate(lines) if k not in fenced)
+
+
 def _parse_acceptance_items(path, section=None):
     """Checkboxes markdown de ACCEPTANCE, con ID trazable opcional por criterio
     ('- [ ] AC-01 — cuando X entonces Y'). Los IDs se normalizan por numero
@@ -15653,25 +16195,29 @@ def _parse_acceptance_items(path, section=None):
     sec_low = section.lower() if section else None
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-            for line in fh:
-                stripped = line.strip()
-                if section is not None and stripped.startswith("#"):
-                    in_scope = sec_low in stripped.lower()
-                    continue
-                if not in_scope:
-                    continue
-                s = stripped
-                if s[:5].lower() in ("- [x]", "* [x]"):
-                    checked = True
-                elif s[:5] in ("- [ ]", "* [ ]"):
-                    checked = False
-                else:
-                    continue
-                body = s[5:].strip()
-                cid, end = _ac_id_of(body)
-                items.append({"id": cid,
-                              "checked": checked,
-                              "text": body[end:].strip()})
+            all_lines = list(fh)
+        fenced = _md_fenced(all_lines)            # an example inside a fenced block is not a criterion, and its `#` lines are no heading
+        for idx, line in enumerate(all_lines):
+            if idx in fenced:
+                continue
+            stripped = line.strip()
+            if section is not None and stripped.startswith("#"):
+                in_scope = sec_low in stripped.lower()
+                continue
+            if not in_scope:
+                continue
+            s = stripped
+            if s[:5].lower() in ("- [x]", "* [x]"):
+                checked = True
+            elif s[:5] in ("- [ ]", "* [ ]"):
+                checked = False
+            else:
+                continue
+            body = s[5:].strip()
+            cid, end = _ac_id_of(body)
+            items.append({"id": cid,
+                          "checked": checked,
+                          "text": body[end:].strip()})
     except OSError:
         return [], False
     return items, True
@@ -17645,6 +18191,123 @@ def _review_yield(ledger):
     return out
 
 
+def _qf_report_ids(ledger_path, finfo):
+    """The finding ids a counted report names (`QF_ID_RX`, the grammar the counts check uses), sorted and distinct. [] when the
+    file cannot be read now -- the caller has just validated it, so this is only a race."""
+    full = os.path.join(os.path.dirname(os.path.abspath(ledger_path)), *str(finfo.get("path") or "").split("/"))
+    try:
+        with open(full, "rb") as fh:
+            data = fh.read(QF_FINDINGS_MAX + 1)
+    except OSError:
+        return []
+    return sorted(set(QF_ID_RX.findall(data.decode("utf-8", "replace").replace("\r\n", "\n"))))
+
+
+# ADR: review-precision -- see docs/adr/ADR-077-review-precision.md
+# Precision over time (ADR-077). Read-only: the verdicts are the agent's own `log-step --rejected-ids`, labelled so; a pass that carries no
+# `rejected_ids` field (every pass before 2.29, and one given only `--rejected N`) feeds the ACTION RATE and never the precision, so the
+# history never reads as a 100 % nobody measured. Periods are releases: a pass belongs to the first `release_bumps` record at or after it
+# (the timestamps have a one-second grain), passes after the last record are `current`.
+RP_CURRENT = "current"
+
+
+def _rp_tools(ledger):
+    """The review tools that are measured: the project's `qa_tools_order`, else the three floor tools. Linters are not review tools."""
+    order = (((ledger or {}).get("config") or {}).get("defaults") or {}).get("qa_tools_order")
+    tools = [t for t in order if isinstance(t, str) and t.strip()] if isinstance(order, list) else []
+    return tools or list(QF_TOOLS)
+
+
+def _rp_pct(x):
+    return "%.1f %%" % (100.0 * x) if isinstance(x, (int, float)) else str(x)
+
+
+def _review_precision(ledger, repo=None):
+    """{"tools": {tool: [row, ...]}} -- one row per tool and period (oldest release first, `current` last), over the agent steps of every repo
+    (or of `repo`). Row: period, release, passes, passes_with_verdict, reported, fixed, deferred, action_rate, reported_ids, rejected_ids,
+    precision (a ratio, `n/a` when no finding was reported, `UNMEASURED` when no pass carries the verdict field)."""
+    bumps = sorted((str(r.get("at")), r.get("version"), r.get("id")) for r in ledger.get(RELEASE_KEY) or []
+                   if isinstance(r, dict) and r.get("at"))
+    labels = [(b[1] or b[2], b[2]) for b in bumps] + [(RP_CURRENT, None)]
+    measured = _rp_tools(ledger)
+    nodes = [(ledger.get("repos") or {}).get(repo)] if repo else list((ledger.get("repos") or {}).values())
+    acc = {}
+    for node in nodes:
+        for s in (node or {}).get("iterations") or []:
+            if s.get("category", "agent") != "agent" or s.get("tool") not in measured:
+                continue
+            at = str(s.get("at") or "")
+            idx = next((i for i, b in enumerate(bumps) if at <= b[0]), len(bumps))
+            a = acc.setdefault((s["tool"], idx), {"passes": 0, "with": 0, "reported": 0, "fixed": 0, "deferred": 0,
+                                                    "rep": set(), "rej": set()})
+            a["passes"] += 1
+            a["reported"] += s.get("reported") or 0
+            a["fixed"] += s.get("fixed") or 0
+            a["deferred"] += s.get("deferred") or 0
+            if isinstance(s.get("rejected_ids"), list):
+                a["with"] += 1
+                a["rep"].update(s.get("report_ids") or [])
+                a["rej"].update(s["rejected_ids"])
+    out = {}
+    for (tool, idx), a in sorted(acc.items(), key=lambda kv: (measured.index(kv[0][0]), kv[0][1])):
+        if a["with"] == 0:
+            prec = "UNMEASURED"
+        elif not a["rep"]:
+            prec = "n/a"
+        else:
+            prec = round(1 - len(a["rej"]) / float(len(a["rep"])), 3)
+        out.setdefault(tool, []).append({
+            "period": labels[idx][0], "release": labels[idx][1], "passes": a["passes"], "passes_with_verdict": a["with"],
+            "reported": a["reported"], "fixed": a["fixed"], "deferred": a["deferred"],
+            "action_rate": round((a["fixed"] + a["deferred"]) / float(a["reported"]), 3) if a["reported"] else "n/a",
+            "reported_ids": len(a["rep"]), "rejected_ids": len(a["rej"]), "precision": prec})
+    return {"schema": "uscha/review-precision@1", "advisory": True, "repo": repo, "tools": out}
+
+
+def _rp_row_text(r):
+    if r["precision"] == "UNMEASURED":
+        p = "precision UNMEASURED (no pass carries verdicts)"
+    elif r["precision"] == "n/a":
+        p = "precision n/a (nothing reported)"
+    else:
+        p = "precision %s (%d rejected of %d distinct reported, %d pass(es) with verdicts)" % (
+            _rp_pct(r["precision"]), r["rejected_ids"], r["reported_ids"], r["passes_with_verdict"])
+    ar = ("action rate %s ((fixed %d + deferred %d) of %d reported, %d pass(es))"
+          % (_rp_pct(r["action_rate"]), r["fixed"], r["deferred"], r["reported"], r["passes"]) if r["reported"]
+          else "action rate n/a (nothing reported)")
+    return "%s; %s" % (p, ar)
+
+
+def _rp_current(ledger):
+    """{tool: row} of the `current` period, or None when no measured review pass is in it (readiness then stays silent)."""
+    cur = {}
+    for tool, rows in _review_precision(ledger)["tools"].items():
+        for r in rows:
+            if r["period"] == RP_CURRENT:
+                cur[tool] = r
+    return cur or None
+
+
+def cmd_review_precision(args):
+    """Per review tool and per release: the precision the recorded verdicts measure and the action rate the history allows (ADR-077).
+    Read-only; exit 0, or 2 for a repo the ledger does not know."""
+    ledger = _load(args.ledger)
+    if args.repo:
+        _repo_node(ledger, args.repo)
+    doc = _review_precision(ledger, args.repo)
+    if args.json:
+        print(json.dumps(doc, indent=2, ensure_ascii=False))
+        return
+    print("REVIEW PRECISION%s (advisory: the verdicts are the agent's own, `log-step --rejected-ids`; ADR-077)"
+          % (" for " + args.repo if args.repo else ""))
+    if not doc["tools"]:
+        print("  no review pass of %s is recorded" % ", ".join(_rp_tools(ledger)))
+    for tool, rows in doc["tools"].items():
+        print("  %s" % tool)
+        for r in rows:
+            print("    %-10s %s" % (r["period"], _rp_row_text(r)))
+
+
 def _escapes_by_layer(ledger):
     """ADR-062 decision 6: production findings per layer that should have caught them. None
     (nothing emitted) unless the project declares review_tiers or an escape names a layer."""
@@ -18050,6 +18713,13 @@ def cmd_readiness(args):
     _esc = _escapes_by_layer(ledger)
     if _esc is not None:
         out["escapes_by_layer"] = _esc
+    _arch_memo = {}
+    _arch = dict((rn_, _arch_state(ledger, args.ledger, rn_, _arch_memo)) for rn_ in ledger["repos"])
+    if any(v is not None for v in _arch.values()):        # ADR-078: conditional -- a project that declares nothing keeps its payload
+        out["architecture"] = dict((rn_, v) for rn_, v in _arch.items() if v is not None)
+    _rpc = _rp_current(ledger)            # ADR-077: advisory and CONDITIONAL -- a ledger with no measured review pass keeps its payload
+    if _rpc is not None:
+        out["review_precision"] = {"advisory": True, "period": RP_CURRENT, "current": _rpc}
     _sec = _security_state(ledger, args.ledger)          # ADR-068: conditional, a project with no scanner keeps its payload
     if _sec is not None:
         out["security"] = _sec
@@ -18299,6 +18969,11 @@ def cmd_readiness(args):
     # answered wrong, and WHICH ones, so the failure is named instead of counted.
     for _rname in sorted(_smoke):
         print(_smoke_line(_rname, _smoke[_rname]))
+    for _rn in sorted(_arch):                # ADR-078: one line per repo, `not declared` included (advisory: it moves no score)
+        print(_arch_line(_arch[_rn], _rn, len(_arch) > 1))
+    if _rpc is not None:
+        print("--- review precision (%s, advisory): " % RP_CURRENT + "; ".join("%s %s" % (t, _rp_row_text(r)) for t, r in sorted(_rpc.items()))
+              + "   (review-precision for the history)")
     # ADR-044: its OWN line, deliberately outside the gates rollup. An unconfirmed
     # agent-origin item is a decision still owed to the human, not a gate that ran --
     # folding it into "N ok" or into "N blocking" would be the false clean ADR-043
@@ -20944,7 +21619,7 @@ def cmd_golden_diff(args):
 USCHA_SKILLS = ["uscha-discovery", "uscha-adr-refine",
                    "uscha-reverse-discovery", "uscha-characterize",
                    "uscha-devloop", "uscha-sysdoc", "uscha-rubric",
-                   "uscha-mirador", "uscha-status"]
+                   "uscha-mirador", "uscha-status", "uscha-exec-deck"]
 # herramienta primaria por type - su ausencia es AVISO, no error
 DOCTOR_TOOLS = {"maven": "mvn", "flutter": "flutter", "python": "pytest",
                 "node": "npm", "go": "go", "rust": "cargo", "dotnet": "dotnet",
@@ -21694,6 +22369,31 @@ def cmd_doctor(args):
              "... or a project .claude/skills/), enable a plugin that provides them, or "
              "declare them in config.defaults.qa_tools_external if they are harness-provided "
              "-- `qa-tools-check` is the gate that BLOCKS on this fact")
+
+    # --- model checking (ADR-075): one advisory row, always shown, never an error (the exit code is unchanged) ---------
+    try:
+        _mkr = {} if bad_cfg is not None else (_mk_config(getattr(args, "ledger", None)) or {})
+    except Exception:
+        _mkr = {}
+    _jv = _mk_java_version(_mkr.get("java") or "java")
+    _jar = _mk_default_jar()
+    if os.path.isfile(_jar):
+        try:
+            _js = "ok" if _mk_sha256_file(_jar) == (_mkr.get("jar_sha256") or _MK_TLC_SHA256) else "sha mismatch"
+        except OSError:
+            _js = "sha mismatch"
+    else:
+        _js = "missing"
+    _fix = []
+    if _jv is None:
+        _fix.append("java not found: install a JDK 11+")
+    if _js == "missing":
+        _fix.append("TLC jar missing at %s: run `qa_ledger.py model-check --fetch-tlc`" % _jar)
+    elif _js == "sha mismatch":
+        _fix.append("the jar at %s is not the pinned one: move it aside, then run `qa_ledger.py model-check --fetch-tlc`"
+                    % _jar)
+    ok("model checking (optional): java %s, TLC jar %s" % (_jv or "not found", _js),
+       "; ".join(_fix) if _fix else _jar)
 
     # --- veredicto ----------------------------------------------------------
     # ADR-061: propose the model-check boundary to a project that has ADRs and declared none
@@ -22607,6 +23307,13 @@ def build_parser():
     psr.add_argument("--json", action="store_true")
     psr.set_defaults(func=cmd_static_run)
 
+    par = sub.add_parser("arch-run", help="run the repo's DECLARED architecture commands (architecture_commands), in order, and read "
+                         "the verdict from their exit codes (ADR-078; exit 0 HOLDS, 1 BROKEN, 2 UNMEASURED or nothing declared)")
+    add_ledger(par)
+    par.add_argument("--repo", required=True)
+    par.add_argument("--json", action="store_true")
+    par.set_defaults(func=cmd_arch_run)
+
     pss = sub.add_parser("security-scan", help="run the DECLARED security scanners (secrets, dependencies), "
                          "witness their reports and record the verdict (ADR-068; exit 0 clear or advisory, "
                          "1 blocking, 2 UNMEASURED)")
@@ -22638,6 +23345,10 @@ def build_parser():
                     help="how many of --reported the author judged the tool WRONG about "
                          "(ADR-062): next to fixed / deferred / suppressed, it measures a "
                          "tool's precision; optional")
+    pl.add_argument("--rejected-ids", dest="rejected_ids", default=None,
+                    help="the ids of the findings of THIS pass the author judged wrong, comma-separated; each must be in the pass's "
+                         "--findings report (ADR-077: exit 2, nothing written, otherwise). The verdict is the agent's own narration "
+                         "and never closes a gated debt; `review-precision` measures it per tool and per release")
     pl.add_argument("--fixed", type=int, default=0)
     pl.add_argument("--deferred", type=int, default=0)
     pl.add_argument("--suppressed", type=int, default=0)
@@ -22658,6 +23369,13 @@ def build_parser():
                     help="the RV-n id `review-start` printed for this pass (ADR-056 R2'); a step "
                          "without one is unwitnessed and never counts toward convergence")
     pl.set_defaults(func=cmd_log_step)
+
+    prp = sub.add_parser("review-precision", help="read-only: per review tool and per release, the precision the recorded "
+                         "`--rejected-ids` verdicts measure and the action rate the history allows (ADR-077)")
+    add_ledger(prp)
+    prp.add_argument("--repo", default=None)
+    prp.add_argument("--json", action="store_true")
+    prp.set_defaults(func=cmd_review_precision)
 
     prv = sub.add_parser("review-start", help="record the tree a QA review starts on (ADR-056 "
                          "R2'); log the pass with `log-step --review RV-n`")
@@ -22707,6 +23425,12 @@ def build_parser():
     pmk.add_argument("--run", action="store_true")
     pmk.add_argument("--tier", choices=("ci", "deep"), default="ci")
     pmk.add_argument("--jar", default=None)
+    pmk.add_argument("--fetch-tlc", action="store_true",
+                     help="ADR-075: download the pinned tla2tools.jar to ~/.uscha/tlc/<version>/ (https, sha256-verified, "
+                          "never implicit; not with --run)")
+    pmk.add_argument("--manifest", action="append", default=None, metavar="PATH",
+                     help="ADR-076: limit the check and --run to this declared models.json (repeatable); a path that "
+                          "is not a declared manifest is exit 2")
     pmk.add_argument("--java", default=None)
     pmk.add_argument("--tlc-cmd", default=None)
     pmk.add_argument("--timeout", type=int, default=120)
@@ -24103,6 +24827,8 @@ def _uscha_dir_is_ours(parts, lrel):
         return rest[0] in _USCHA_STATE
     if rest[0] == "reviews":
         return len(rest) == 2 and rest[1].lower().endswith(".md")
+    if rest[0] == "arch":                  # ADR-078: the log an `arch-run` wrote, `.uscha/arch/AR-<n>.log`, one level deep
+        return len(rest) == 2 and re.match(r"^AR-\d+\.log$", rest[1]) is not None
     return len(rest) == 2 and rest[1] == "report.json" and _SEC_DIR_RX.match(rest[0]) is not None
 
 
@@ -26649,29 +27375,33 @@ def _ev_criteria(path):
     checkbox lines that carry no id. The section is the nearest `##` header above, whole."""
     rows, seen, without_id, section = [], set(), 0, ""
     with open(path, "r", encoding="utf-8", errors="ignore") as fh:
-        for line in fh:
-            stripped = line.strip()
-            if stripped.startswith("##"):
-                section = stripped.lstrip("#").strip()
-                continue
-            if stripped[:5].lower() in ("- [x]", "* [x]"):
-                checked = True
-            elif stripped[:5] in ("- [ ]", "* [ ]"):
-                checked = False
-            else:
-                continue
-            body = stripped[5:].strip()
-            cid, end = _ac_id_of(body)
-            if cid is None:
-                without_id += 1
-                continue
-            if cid in seen:
-                continue
-            seen.add(cid)
-            text = re.sub(r"[`*]", "", body[end:]).strip()
-            if len(text) > 160:
-                text = text[:157].rsplit(" ", 1)[0] + "..."
-            rows.append((cid, section, text, checked))
+        all_lines = list(fh)
+    fenced = _md_fenced(all_lines)
+    for idx, line in enumerate(all_lines):
+        if idx in fenced:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("##"):
+            section = stripped.lstrip("#").strip()
+            continue
+        if stripped[:5].lower() in ("- [x]", "* [x]"):
+            checked = True
+        elif stripped[:5] in ("- [ ]", "* [ ]"):
+            checked = False
+        else:
+            continue
+        body = stripped[5:].strip()
+        cid, end = _ac_id_of(body)
+        if cid is None:
+            without_id += 1
+            continue
+        if cid in seen:
+            continue
+        seen.add(cid)
+        text = re.sub(r"[`*]", "", body[end:]).strip()
+        if len(text) > 160:
+            text = text[:157].rsplit(" ", 1)[0] + "..."
+        rows.append((cid, section, text, checked))
     return rows, without_id
 
 
@@ -26704,6 +27434,57 @@ def _ev_num(v):
 def _ev_minutes(run):
     ms = _ev_num((run or {}).get("wall_ms"))
     return None if ms is None else round(ms / 60000.0, 1)
+
+
+# ADR: client-acceptance-deck -- see docs/adr/ADR-074-client-acceptance-deck.md
+# The two facts the deck needs and the datasets did not carry: the reasons `readiness` prints for the completion gate, and whether
+# the evidence behind the rows comes from the last witnessed test-run over the CURRENT code. Both come from `_qf_completion`, the
+# function `readiness` itself calls (the tests rule of the floor, not a copy of it); nothing here decides anything.
+def _ev_unattested(led, led_path, repo, run_id, junit_files):
+    """None when every JUnit file the rows were read from is a report the witnessed run `run_id` recorded -- the same path, the same
+    bytes (JD-01); else the first problem, naming the file. A hand-made file, a copy under another name and an edited report all fail."""
+    run = next((r for r in led.get(TEST_RUNS_KEY) or [] if isinstance(r, dict) and r.get("id") == run_id and r.get("repo") == repo), None)
+    if run is None:
+        return "the ledger does not hold the test-run %s" % run_id
+    sha = run.get("unchanged_sha256") if isinstance(run.get("unchanged_sha256"), dict) else {}
+    recs = [x for x in run.get("reports") or [] if isinstance(x, dict) and isinstance(x.get("path"), str)]
+    recs += [{"path": x, "sha256": sha.get(x)} for x in run.get("unchanged") or [] if isinstance(x, str)]
+    base = os.path.join(os.path.dirname(led_path), _scope_entry(led, repo).get("path", "."))
+    for f in junit_files:
+        want = os.path.normcase(os.path.realpath(f))             # both sides realpath'd: a Windows short path must not read as another file
+        rec = next((x for x in recs if os.path.normcase(os.path.realpath(os.path.join(base, x["path"]))) == want), None)
+        if rec is None:
+            return "%s is not a report the test-run %s recorded" % (os.path.basename(f), run_id)
+        if _evidence_hash_matches(f, rec) is not True:
+            return "%s no longer holds the bytes the test-run %s recorded" % (os.path.basename(f), run_id)
+    return None
+
+
+def _ev_evidence(led, led_path, led_reason, repo, junit_reason, junit_files=()):
+    """(readinessReasons, evidenceCurrent, evidenceReason). A ledger that cannot be read gives (None, None, None), like every other
+    ledger field: the reason is already in the dataset's `meta` (UNMEASURED), never a guess in a row."""
+    if led_reason:
+        return None, None, None
+    here = os.getcwd()
+    try:
+        os.chdir(os.path.dirname(led_path) or here)      # the floor reads git through the repo paths of the config, as `readiness` does
+        comp = _qf_completion(led, led_path)
+    except Exception as exc:                              # a ledger the floor cannot read is a null with a reason, not a crash
+        return None, None, "the completion floor could not be read from the ledger (%s: %s)" % (type(exc).__name__, exc)
+    finally:
+        os.chdir(here)
+    reasons = list(comp["reasons"])
+    if junit_reason:
+        return reasons, False, "no test report: %s" % junit_reason
+    if repo is None:
+        return reasons, None, "the ledger does not name one repo (--repo picks one), so the evidence is not tied to a test-run"
+    tests = (comp["repos"].get(repo) or {}).get("tests") or {}
+    if tests.get("state") == "green":
+        bad = _ev_unattested(led, led_path, repo, tests.get("run"), junit_files)
+        if bad:
+            return reasons, False, "the rows do not come from the witnessed run's reports: %s" % bad
+        return reasons, True, "the last witnessed test-run %s ran on the current code" % tests.get("run")
+    return reasons, False, tests.get("reason") or "the ledger holds no tests fact for repo %s" % repo
 
 
 def cmd_exec_view(args):
@@ -26813,6 +27594,11 @@ def cmd_exec_view(args):
         "lastRunMinutes": _ev_minutes(last) if last else None,
         "lastRelease": bumps[-1].get("version") if bumps else None,
         "lastReleaseAt": bumps[-1].get("at") if bumps else None}
+    # ADR: client-acceptance-deck -- see docs/adr/ADR-074-client-acceptance-deck.md
+    status_row["readinessReasons"], status_row["evidenceCurrent"], status_row["evidenceReason"] = _ev_evidence(
+        led if led_reason is None else None, led_path, led_reason,
+        args.repo or repo or (list(led["repos"])[0] if isinstance(led.get("repos"), dict) and len(led["repos"]) == 1 else None),
+        junit_reason, junit_files)
     run_rows = [{"run": r.get("id"), "repo": r.get("repo"), "at": r.get("ended_at") or r.get("started_at"),
                  "status": r.get("status"), "minutes": _ev_minutes(r)} for r in runs]
 

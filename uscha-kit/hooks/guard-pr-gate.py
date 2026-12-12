@@ -558,6 +558,8 @@ def main():
     if isinstance(sec, dict) and sec.get("pr_blocks"):      # ADR-068: a secret blocks in every mode
         lines.append("the security gate blocks the PR (%s)" % sec.get("state"))
         lines.extend("    - " + str(m) for m in (sec.get("reasons") or [])[:4])
+    if not lines and verdict.get("reason"):
+        lines.append(str(verdict["reason"]))           # a ledger with no repo: the gate says why it has no verdict
     if not lines:
         lines.append("the gate is not pr-ready (pr-gate exit %s)" % r.returncode)
     lines.extend(notes)

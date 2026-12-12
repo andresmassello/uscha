@@ -265,12 +265,33 @@ def measure():
     in_green = hook(bash("gh pr create -t x", os.path.join(two, "api")))
     in_red = hook(bash("gh pr create -t x", os.path.join(two, "web")))
     at_root = hook(bash("gh pr create -t x", two))
-    res["AC-GI-45"] = bool(nol.returncode == 0 and noeng.returncode == 2
+    # a ledger WAS found and it configures no repo: the gate has no verdict, so it is not green (the old `all([])` was True)
+    emp = tmp("norepos")
+    write(os.path.join(emp, "uscha.config.json"), json.dumps({"repos": []}) + NL)
+    q(emp, "init", "--config", "uscha.config.json")
+    emp_before = ledger_bytes(emp)
+    emp_gate = q(emp, "pr-gate", "--cwd", ".")
+    try:
+        emp_doc = json.loads(emp_gate.stdout)
+    except ValueError:
+        emp_doc = {}
+    emp_ready = hook(bash("gh pr create --title t", emp))
+    emp_draft = hook(bash("gh pr create --draft --title t", emp))
+    nol_gate = q(bare_dir, "pr-gate", "--cwd", ".")
+    empty_ok = bool(emp_gate.returncode == 1 and emp_doc.get("ok") is False and emp_doc.get("repos") == []
+                    and "init --add-repo" in str(emp_doc.get("reason"))
+                    and ledger_bytes(emp) == emp_before
+                    and emp_ready.returncode == 2 and "init --add-repo" in emp_ready.stderr
+                    and emp_draft.returncode == 0
+                    and nol_gate.returncode == 0 and '"ok": true' in nol_gate.stdout)
+    res["AC-GI-45"] = bool(empty_ok and nol.returncode == 0 and noeng.returncode == 2
                            and "missing.py" in noeng.stderr and junk.returncode == 2
                            and nested.returncode == 2 and sib.returncode == 2
                            and in_green.returncode == 0 and in_red.returncode == 2
                            and "web" in in_red.stderr and at_root.returncode == 2)
-    why["AC-GI-45"] = ("noledger=%s noengine=%s %r junk=%s nested=%s sibling=%s %r green=%s %r "
+    why["AC-GI-45"] = ("empty-config gate: rc=%s %r ready=%s %r draft=%s nogate=%s; " % (
+        emp_gate.returncode, emp_doc, emp_ready.returncode, emp_ready.stderr[-120:], emp_draft.returncode, nol_gate.returncode)
+                       + "noledger=%s noengine=%s %r junk=%s nested=%s sibling=%s %r green=%s %r "
                        "red=%s root=%s") % (
         nol.returncode, noeng.returncode, noeng.stderr[-120:], junk.returncode,
         nested.returncode, sib.returncode, sib.stderr[-120:], in_green.returncode,

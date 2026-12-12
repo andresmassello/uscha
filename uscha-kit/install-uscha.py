@@ -20,8 +20,8 @@ KIT_ROOT = Path(__file__).resolve().parent
 PLUGIN_NAME = "uscha"
 SKILLS = ["uscha-discovery", "uscha-adr-refine", "uscha-reverse-discovery", "uscha-characterize",
           "uscha-devloop", "uscha-sysdoc", "uscha-rubric", "uscha-mirador",
-          "uscha-status"]
-# Agent-Skills targets: harness-neutral, SKILLS-ONLY installs. Each agent reads the 9 uscha-*
+          "uscha-status", "uscha-exec-deck"]
+# Agent-Skills targets: harness-neutral, SKILLS-ONLY installs. Each agent reads the 10 uscha-*
 # skill directories from its own root -- no plugin manifest, no settings.json, no hook. They all
 # share one transactional installer and one doctor branch, so a sixth costs a table row (kit
 # 1.53.0). Roots are the directories each agent documents for the Agent Skills standard.
@@ -602,7 +602,7 @@ def install_claude(home, mode, dry_run, operations):
     return root
 
 def install_skills_only(target, home, mode, dry_run, operations):
-    # One installer for every Agent-Skills target (SKILL_ROOTS): the 9 skills land flat under
+    # One installer for every Agent-Skills target (SKILL_ROOTS): the 10 skills land flat under
     # that agent's own root. Skills only -- no manifest, no settings.json, no hook. Same
     # transactional shape as install_claude: stage -> back up -> atomic replace -> marker last,
     # so a late failure rolls the target back with nothing lost.

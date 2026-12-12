@@ -62,7 +62,7 @@ def doctor(cwd, argv, engine=None):
 
 def gen_root():
     """A throwaway root holding what the generator reads: the templates, uscha-kit/VERSION and
-    the 9 SKILL.md files. Same shape T152 uses -- the generator opens nothing else."""
+    the 10 SKILL.md files. Same shape T152 uses -- the generator opens nothing else."""
     d = tmp()
     write(os.path.join(d, "uscha-kit", "VERSION"), read(os.path.join(kit, "VERSION")))
     src_blocks = os.path.join(root, "tools", "skill-blocks")
@@ -125,7 +125,7 @@ def measure():
             elif m.group(1) != kit_version:
                 bad.append("%s: block says %s, VERSION says %s"
                            % (skill, m.group(1), kit_version))
-    res["AC-SK-01"] = bool(len(seen) == 9 and not bad
+    res["AC-SK-01"] = bool(len(seen) == 10 and not bad
                            and all("{{version}}" in t for t in tpl))
     why["AC-SK-01"] = "files=%d templated=%s %s" % (
         len(seen), [("{{version}}" in t) for t in tpl], "; ".join(bad[:3]) or "all in step")
@@ -145,10 +145,10 @@ def measure():
     green = gen("--check", "--root", d)
     res["AC-SK-02"] = bool(
         control.returncode == 0 and drift.returncode == 1
-        and "region(s) differ" in drift.stdout and len(rels) == 9
+        and "region(s) differ" in drift.stdout and len(rels) == 10
         and after == before                      # a checker that repaired it is not a checker
         and fix.returncode == 0 and green.returncode == 0
-        and stamped == ["99.0.0"] * 9)
+        and stamped == ["99.0.0"] * 10)
     why["AC-SK-02"] = "control=%s drift=%s fix=%s green=%s stamps=%s" % (
         control.returncode, drift.returncode, fix.returncode, green.returncode,
         sorted(set(stamped)))

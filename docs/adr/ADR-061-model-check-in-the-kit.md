@@ -10,7 +10,7 @@ model: not-needed -- it reuses the witnessed-run pattern of ADR-055 and an advis
 ---
 # ADR-061: The kit ships the model check -- every ADR from a declared point on decides whether it needs a model, and a witnessed TLC run is evidence the project can make a gate
 
-## Status: Accepted (2.15.0) — decided by the owner on 2026-11-04 (an `adr-refine` interview). Promotes ADR-059 (repo-level) into the kit.
+## Status: Accepted (2.15.0) — decided by the owner on 2026-11-04 (an `adr-refine` interview). Promotes ADR-059 (repo-level) into the kit. Amended 2026-12-09 by ADR-075: `model-check --run` gains a default jar location and `--fetch-tlc` fetches the pinned jar (the pin is unchanged); implemented in 2.29.0.
 
 ## Context
 
@@ -130,4 +130,4 @@ declares it. Chosen: ii, the posture of ADR-043 (simplicity) and `golden_require
 
 `model-check --run` gains a default jar location, looked up after `--jar` and `model_check.jar`: `~/.uscha/tlc/1.7.4/tla2tools.jar`. A new flag,
 `model-check --fetch-tlc`, fetches the pinned jar into that location (the sha256 is verified before the file is placed). The pin itself -- TLC v1.7.4
-and its sha256 -- is unchanged, and the sha is verified whichever source the jar came from. Rationale, limits and dirty cases are in ADR-075; measured by `AC-TF-01..12` (not yet implemented).
+and its sha256 -- is unchanged, and the sha is verified whichever source the jar came from. Rationale, limits and dirty cases are in ADR-075; measured by `AC-TF-01..12` (implemented in 2.29.0).

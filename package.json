@@ -1,7 +1,7 @@
 {
   "name": "@andresmassello/uscha",
-  "version": "2.28.2",
-  "description": "Spec-driven development for LLM coding agents: 9 skills + a stdlib evidence engine. Facts block, guesses advise; the human approves.",
+  "version": "2.29.0",
+  "description": "Spec-driven development for LLM coding agents: 10 skills + a stdlib evidence engine. Facts block, guesses advise; the human approves.",
   "author": {
     "name": "Andres Massello",
     "url": "https://github.com/andresmassello"

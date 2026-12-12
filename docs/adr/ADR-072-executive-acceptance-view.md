@@ -6,7 +6,7 @@ model: not-needed -- a pure derivation: it reads three files and writes four, ho
 ---
 # ADR-072: An executive acceptance view -- `exec-view` derives what a non-engineer reads from the acceptance file, the JUnit report and the ledger
 
-## Status: Accepted and implemented in 2.27.0 -- the owner confirmed every decision below on 2026-12-05 (ADR-044).
+## Status: Accepted and implemented in 2.27.0 -- the owner confirmed every decision below on 2026-12-05 (ADR-044). Amended 2026-12-09 by ADR-074: `exec-status.json` gains `readinessReasons`, `evidenceCurrent` and `evidenceReason` (implemented in 2.29.0).
 
 Measured by `AC-EX-01..07` (T228, sidecar `.exec-view-cases.json`). The criteria are in `ACCEPTANCE.md`; they claim only
 what that block runs (repo rule 2).
@@ -68,4 +68,4 @@ could not read.
 - **`readinessReasons`**: the same reasons `readiness` prints, as plain text.
 - **`evidenceCurrent`** (bool) and **`evidenceReason`** (text): whether the evidence comes from the latest witnessed `test-run` over the current code, computed with the freshness rule `readiness` and the floor already use.
 
-Decision 5 ("it does not judge freshness") is narrowed, not reversed: the verb still decides no gate and still shows the report's own `timestamp`; it now also *reports* whether the evidence is current, as data, and blocks nothing. Decision 1 stands: rendering belongs to the consumer, and the renderer ADR-074 adds is a skill, not the engine. Measured by `AC-EX-08` and `AC-EX-09` (not yet implemented).
+Decision 5 ("it does not judge freshness") is narrowed, not reversed: the verb still decides no gate and still shows the report's own `timestamp`; it now also *reports* whether the evidence is current, as data, and blocks nothing. Decision 1 stands: rendering belongs to the consumer, and the renderer ADR-074 adds is a skill, not the engine. Measured by `AC-EX-08` and `AC-EX-09` (implemented in 2.29.0).

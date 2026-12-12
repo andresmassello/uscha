@@ -760,10 +760,10 @@ family-prefixed criteria above stop reading as untagged: measured acceptance for
 it. The bare form is pinned byte-identical against the previous engine (AC-FA-03) before any new
 form is claimed. Measured by T140 through the acceptance sidecar.
 
-- [x] AC-FA-01 - `_parse_acceptance_items` over a file mixing `AC-01`, `**AC-BC-07**`, `AC-T-24`, `ac_dd_3` and `AC-7-x` yields `AC-1, AC-BC-7, AC-T-24, AC-DD-3, AC-7` in that order (a numeric "family" is not one).
+- [x] AC-FA-01 - `_parse_acceptance_items` over a file mixing `AC-01`, `**AC-BC-07**`, `AC-T-24`, `ac_dd_3` and `AC-7-x` yields `AC-1, AC-BC-7, AC-T-24, AC-DD-3, AC-7` in that order (a numeric "family" is not one)); a checkbox inside a CLOSED fenced code block (backticks or tildes, 3 or more, closed by the same character at the same length or longer, up to 3 spaces of indent) is an example, not a criterion, and a `#` line in it is no section heading, in the engine's parser, `exec-view` and the model-check replay reader; an unclosed fence swallows nothing.
 - [x] AC-FA-02 - `_ac_tags` over testcase names `AC-BC-01_x`, `test_ac_bc_1_y`, `AC-01_z`, `testAC01Q`, `testACBC07x` and a skipped `AC-T-11_w` yields exactly `AC-BC-1` (2 green) and `AC-1` (2 green): no spurious bare tag beside a family one, no camelCase family, no key for a skipped case.
 - [x] AC-FA-03 - the bare form is unchanged: `readiness` and `dashboard --json` (minus the wall clock) from the engine read at tag `v1.86.1` - the last engine BEFORE the widening, never HEAD, which after the release commit would compare the new engine with itself - and from this one, over a bare-id fixture, are byte-identical. The anchor tag is re-pointed at a later release only by a changelog line that says so.
-- [x] AC-FA-04 - the statusline agrees with the ledger it summarizes: `uscha_progress.py` counts the same done/total `_parse_acceptance_items` counts (3 done / 5 total) over the AC-FA-01 file.
+- [x] AC-FA-04 - the statusline agrees with the ledger it summarizes: `uscha_progress.py` counts the same done/total `_parse_acceptance_items` counts (3 done / 5 total) over the AC-FA-01 file, and over each fenced-example file the fence cases use (a fenced example counts in neither).
 - [x] AC-FA-05 - `top --json` over a ledger mixing both grammars emits the normalized obligation ids, `MEASURED_PASS` where a green testcase tags them, in the documented order (bare by number, then families alphabetically).
 - [x] AC-FA-06 - `discover` reads family ids too: its canonical map no longer assumes a bare id (it crashed on `AC-DD-07` on the first 1.87.0 run, caught by T125), and an observation whose statement names a family id anchors that criterion (`canonical_match`) exactly as a bare mention does.
 
@@ -1324,7 +1324,7 @@ that the pair lands in X); and `doctor` reads the marker out of every install ro
 writes to. ADVISORY throughout -- it reports, it never gates, and `doctor`'s exit code is
 unchanged. Measured by T162 through the `.sk-cases.json` sidecar.
 
-- [ ] AC-SK-01 - all **9** rendered regions (nine skills × one tree; 18 until 2.21.0) carry `uscha kit: X.Y.Z`
+- [ ] AC-SK-01 - all **10** rendered regions (ten skills × one tree; 9 before `uscha-exec-deck` (ADR-074); 18 until 2.21.0) carry `uscha kit: X.Y.Z`
   equal to `uscha-kit/VERSION`, and the stamp is RENDERED: both templates under
   `tools/skill-blocks/` carry the `{{version}}` placeholder. Eighteen hand-typed version strings
   would be exactly the duplication 1.97.0 removed, wearing a new hat. (Eighteen until 2.21.0.)
@@ -1753,7 +1753,7 @@ HOME/USERPROFILE with `CLAUDE_CONFIG_DIR` dropped and PATH at an empty directory
   profile may need fewer", and engram as missing with the three commands
   (`claude plugin marketplace add Gentleman-Programming/engram`, `claude plugin install engram`,
   `engram setup claude-code`) and the note that the binary is a separate download; `--json`
-  carries the same sources under `extras`; the target's `skills/` holds EXACTLY the nine kit skill
+  carries the same sources under `extras`; the target's `skills/` holds EXACTLY the ten kit skill
   directories (set equality), so a copied QA skill is a red.
 - [ ] AC-IX-02 - a planted `~/.claude/skills/judgment-day/SKILL.md` resolves as `global-skill` with
   `root: claude`, its path and a 64-char sha256, in `--json` and in the text row.
@@ -2088,7 +2088,8 @@ hook script (JSON payload probes, nothing executed) and the real installer, unde
 - [ ] AC-GI-45 - no `QA-LEDGER.json` up the cwd -> allow; a ledger with the engine missing ->
   block naming the path; an unparseable payload -> block; the ledger in a control folder BESIDE
   the repo (`"path": "../api"`) is found; with two repos, a cwd in the green one passes, a cwd in
-  the red one blocks naming it, and the project root reads every repo.
+  the red one blocks naming it, and the project root reads every repo; a ledger that configures no repo is
+  not green (`pr-gate` exit 1, `ok: false`, a `reason` naming `init --add-repo`, the ledger untouched, a ready PR blocked with that reason and a draft allowed), while no ledger at all stays allow.
 - [ ] AC-GI-46 - `pr-opened-not-ready` without `--requested-by`/`--note` exits 2; with them it records one event (`origin: agent`, phase, missing facts),
   `readiness` and (since 2.14.0) `summary` print it as an EXCEPTION, and `phase` prints the same before and after.
 - [ ] AC-GI-48 - `install --target claude` copies and registers both hooks beside a foreign one,
@@ -3009,7 +3010,7 @@ deleted. The installer still stages `skills/` in the plugin directory it writes.
 - [ ] AC-UX-33 - `npm pack --dry-run` lists the `SKILL.md` of every skill under `uscha-kit/.claude/skills/` and no path
   under `uscha-kit/skills/`. UNMEASURED without npm.
 - [ ] AC-UX-34 - `tools/gen-skill-blocks.py` walks exactly one tree (`uscha-kit/.claude/skills`) and `--check` exits 0
-  over the nine regions. UNMEASURED without `tools/`.
+  over the ten regions. UNMEASURED without `tools/`.
 - [ ] AC-UX-35 - the path rules are not vacuous: a path with no `./`, one with a `..` component, an absolute one, a
   missing directory, one that climbs out of the root, a non-string and an empty value are all rejected, and
   `./skills/` over a root that holds it is accepted.
@@ -3706,35 +3707,98 @@ what T229 runs: static findings reach the seal through the readiness cap AND, si
 A fixed-template skill, `uscha-exec-deck`, injects the four `exec-view` datasets into one self-contained HTML deck. The `AC-ED` cases run the
 renderer over fixture datasets with known values; `AC-EX-08` and `AC-EX-09` belong to the same decision (ADR-074 amends ADR-072: `exec-status.json`
 gains `readinessReasons`, `evidenceCurrent` and `evidenceReason`) and are measured in T228 over a throw-away repo. Narrative: ADR-074 (Accepted,
-decided by the owner on 2026-12-09; not yet implemented -- every line below is unchecked until its assertion runs green).
+decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
 
-- [ ] AC-ED-01 - deterministic: the same datasets give byte-identical HTML.
-- [ ] AC-ED-02 - zero external resources: no `http(s)://` in `src`, `href`, `url()` or `@import` of the output.
-- [ ] AC-ED-03 - every number in the deck comes from the datasets: a fixture with known values, each asserted present.
-- [ ] AC-ED-04 - a criterion text containing `<script>` comes out escaped.
-- [ ] AC-ED-05 - with `evidenceCurrent` false the draft band is on every slide with the reason; with true it is absent.
-- [ ] AC-ED-06 - the readiness slide is always present, with the reasons from `readinessReasons`.
-- [ ] AC-ED-07 - the open criteria are paginated 12 per slide; zero open gives the "none open" message.
-- [ ] AC-ED-08 - the language follows `language.artifacts` (en/es); the default is English; an unknown language falls back to English with a note.
-- [ ] AC-ED-09 - with no `ACCEPTANCE.md`: exit 2 and nothing written. With no ledger: "not measured", never an invented number.
-- [ ] AC-ED-10 - the renderer imports only the Python 3.8 standard library (an import scan).
-- [ ] AC-ED-11 - the skill is registered: `skills.json`, the generated blocks, the dated version marker, and the published counts say ten skills.
-- [ ] AC-EX-08 - (ADR-072 amended by ADR-074, T228) `readinessReasons` equals the reasons `readiness` prints.
-- [ ] AC-EX-09 - (ADR-072 amended by ADR-074, T228) `evidenceCurrent` agrees with `readiness`'s freshness: true right after a `test-run`, false after a source edit, false with no run.
+- [x] AC-ED-01 - deterministic: the same datasets give byte-identical HTML.
+- [x] AC-ED-02 - zero external resources: no `http(s)://` in `src`, `href`, `url()` or `@import` of the output.
+- [x] AC-ED-03 - every number in the deck comes from the datasets: a fixture with known values, each asserted present.
+- [x] AC-ED-04 - a criterion text containing `<script>` comes out escaped.
+- [x] AC-ED-05 - with `evidenceCurrent` false the draft band is on every slide with the reason; with true it is absent.
+- [x] AC-ED-06 - the readiness slide is always present, with the reasons from `readinessReasons`.
+- [x] AC-ED-07 - the open criteria are paginated 12 per slide; zero open gives the "none open" message.
+- [x] AC-ED-08 - the language follows `language.artifacts` (en/es); the default is English; an unknown language falls back to English with a note.
+- [x] AC-ED-09 - with no `ACCEPTANCE.md`: exit 2 and nothing written. With no ledger: "not measured", never an invented number.
+- [x] AC-ED-10 - the renderer imports only the Python 3.8 standard library (an import scan).
+- [x] AC-ED-11 - the skill is registered: `skills.json`, the generated blocks, the dated version marker, and the published counts say ten skills.
+- [x] AC-EX-08 - (ADR-072 amended by ADR-074, T228) `readinessReasons` equals the reasons `readiness` prints.
+- [x] AC-EX-09 - (ADR-072 amended by ADR-074, T228) `evidenceCurrent` agrees with `readiness`'s freshness: true right after a `test-run`, false after a source edit, false with no run; and true only when the JUnit file the rows were read from is the very report that run recorded (same path, same bytes): a hand-made, copied or edited report leaves it false.
 
 ## TLC reachable on a client install (ADR-075) - closes on green `AC-TF-nn` smoke assertions (T231)
 
-`model-check --fetch-tlc` downloads the pinned jar (TLC v1.7.4, ADR-061's pin, unchanged) into `~/.uscha/tlc/1.7.4/tla2tools.jar`, and `--run` finds it there; `doctor` shows an advisory row naming the fix. Every fetch case runs against a local source with the pin replaced by the `model_check.jar_sha256` override, so the suite never reaches the network. Narrative: ADR-075 (Accepted, decided by the owner on 2026-12-09; not yet implemented -- every line below is unchecked until its assertion runs green).
+`model-check --fetch-tlc` downloads the pinned jar (TLC v1.7.4, ADR-061's pin, unchanged) into `~/.uscha/tlc/1.7.4/tla2tools.jar`, and `--run` finds it there; `doctor` shows an advisory row naming the fix. Every fetch case runs through an injected opener (local bytes, a timeout, a failure, a redirect) while the real opener is replaced by a guard that must count zero calls, so the suite never reaches the network. Narrative: ADR-075 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
 
-- [ ] AC-TF-01 - the engine has a single place that opens a network connection, fed only by the pinned URL (a source scan).
-- [ ] AC-TF-02 - a source whose sha matches the pin ends at the default path, exit 0.
-- [ ] AC-TF-03 - a sha mismatch gives exit 1 and leaves zero files, neither at the destination nor as a temp file.
-- [ ] AC-TF-04 - a jar already present with a matching sha: no download, exit 0, "already present".
-- [ ] AC-TF-05 - a jar present with a mismatching sha: exit 1, the file byte-identical afterwards.
-- [ ] AC-TF-06 - a network failure or timeout gives exit 1 and zero files.
-- [ ] AC-TF-07 - a download over 64 MB is cut: exit 1, zero files.
-- [ ] AC-TF-08 - a redirect to a non-https target is refused.
-- [ ] AC-TF-09 - `--run` finds the jar at the default path without `--jar`, and the order `--jar` > config > default path holds.
-- [ ] AC-TF-10 - `doctor` shows the row with the states `ok` / `sha mismatch` / `missing`, the java version and the exact command, and its exit code is unchanged.
-- [ ] AC-TF-11 - no test in the suite reaches the network: every fetch case uses the local source.
-- [ ] AC-TF-12 - `REFERENCE.md` documents `--fetch-tlc` and the default path (truth-pass).
+- [x] AC-TF-01 - the engine has a single place that opens a network connection, fed only by the pinned URL (a source scan).
+- [x] AC-TF-02 - a source whose sha matches the pin ends at the default path, exit 0.
+- [x] AC-TF-03 - a sha mismatch gives exit 1 and leaves zero files, neither at the destination nor as a temp file.
+- [x] AC-TF-04 - a jar already present with a matching sha: no download, exit 0, "already present".
+- [x] AC-TF-05 - a jar present with a mismatching sha: exit 1, the file byte-identical afterwards.
+- [x] AC-TF-06 - a network failure or timeout gives exit 1 and zero files.
+- [x] AC-TF-07 - a download over 64 MB is cut: exit 1, zero files.
+- [x] AC-TF-08 - a redirect to a non-https target is refused.
+- [x] AC-TF-09 - `--run` finds the jar at the default path without `--jar`, and the order `--jar` > config > default path holds.
+- [x] AC-TF-10 - `doctor` shows the row with the states `ok` / `sha mismatch` / `missing`, the java version and the exact command, and its exit code is unchanged.
+- [x] AC-TF-11 - no test in the suite reaches the network: every fetch case uses an injected opener, and the guarded real opener counts zero calls.
+- [x] AC-TF-12 - `REFERENCE.md` documents `--fetch-tlc` and the default path (truth-pass).
+
+## The ritual measures what broke the 2.28.0 tag (ADR-076) - closes on green `AC-KL-nn` smoke assertions (T232)
+
+The six 2.28.x known limits, closed in one release: a cheaper T229, a static step in the ritual, `--wait-ci` aligned with publish, StaticHolds in the wide model config, a per-manifest `model-check` filter, and a refusing portability preflight (the full suite on Python 3.8 and the model-check ci tier). Narrative: ADR-076 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
+
+- [x] AC-KL-01 - T229 makes at least 30 % fewer engine subprocess invocations than at 2.28.2, and asserts every `AC-SR` id it asserted at 2.28.2.
+- [x] AC-KL-02 - step 5 of `release.py` runs `static-run` for every repo that declares `static_commands`, after the suite's `test-run`, and its record is in X+1.
+- [x] AC-KL-03 - a `static-run` that is not `COMPLETED`, or that leaves a gated finding, is a refusal naming I10; a repo with no `static_commands` is named and skipped; analyzer output that starts with `{` does not hide the engine's record.
+- [x] AC-KL-04 - `release.py --wait-ci` polls 55 minutes, the value `publish.yml` waits.
+- [x] AC-KL-05 - `deep-shipped-wide.cfg` lists `INVARIANT StaticHolds`, and its manifest entry carries a `measured` record whose `inputs_sha256` matches the current module and config.
+- [x] AC-KL-06 - `model-check --manifest PATH` limits `check` and `--run` to the named manifests; a path that is not a declared manifest is exit 2 naming it; without the flag the output is unchanged.
+- [x] AC-KL-07 - the preflight runs the full suite under `USCHA_PY38` before X is committed, and a non-zero exit, or an exit 0 that printed no RESULT / ACCEPTANCE line, is a refusal naming I11.
+- [x] AC-KL-08 - `USCHA_PY38` unset, missing, or not a Python 3.8 interpreter is a refusal naming I11 and how to set it.
+- [x] AC-KL-09 - the preflight runs the model-check ci tier; a red config, a config over its limit, or a missing Java or jar is a refusal naming I12 (the jar case names `model-check --fetch-tlc`).
+- [x] AC-KL-10 - `--skip-py38 "<why>"` and `--skip-models "<why>"` each skip only their own check, the reason is printed and written into the release state file, and nothing is skipped without them.
+
+## Review precision over time (ADR-077) - closes on green `AC-PR-nn` smoke assertions (T233)
+
+Every review pass records which findings the agent rejected; `review-precision` shows, per review tool and per release, the precision those verdicts measure and the action rate the older history allows, each under its own name. Read-only, advisory. Narrative: ADR-077 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
+
+- [x] AC-PR-01 - `log-step --rejected-ids` records the ids on the step; an id absent from the pass's findings report, or any `--rejected-ids` (an empty one too) on a pass with no counted report, is exit 2 and nothing is written.
+- [x] AC-PR-02 - `--rejected N` with `--rejected-ids` of a different count is exit 2; `--rejected N` alone is recorded as before and its pass does not count toward precision.
+- [x] AC-PR-03 - a pass with a findings report and neither `--rejected-ids` nor `--rejected` records `rejected_ids: []`.
+- [x] AC-PR-04 - a rejected gated id does not close its debt: `converged` and `pr-ready` still name it until a fix or a human-confirmed deferral.
+- [x] AC-PR-05 - precision = 1 - distinct rejected / distinct reported over the passes carrying the field; a tool with no reported finding in the period reads `n/a`.
+- [x] AC-PR-06 - passes without the field count only toward the action rate, (fixed + deferred) / reported, labelled `action rate`; a period whose passes all lack the field reads precision `UNMEASURED`.
+- [x] AC-PR-07 - an id repeated across passes of a tool counts once per period.
+- [x] AC-PR-08 - only the review tools of `qa_tools_order` appear; `static-run` steps do not.
+- [x] AC-PR-09 - a pass belongs to the first `release_bumps` record after it; passes after the last one are in `current`.
+- [x] AC-PR-10 - `readiness` prints one advisory line for `current` and carries it in `--json`; the score, the caps and every exit code are unchanged with and without verdicts (`review-precision` and `readiness` are read-only).
+
+## Architecture fitness is witnessed (ADR-078) - closes on green `AC-AF-nn` smoke assertions (T234)
+
+`arch-run` runs the architecture checks a project declares (`repos[].architecture_commands`) and reads the verdict from their exit codes; a declared check that is broken is a fact gate, one that is absent or stale blocks `pr-ready`, and an undeclared one is an advisory line. Narrative: ADR-078 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
+
+- [x] AC-AF-01 - `arch-run` runs every declared command in order in the repo's path, whatever the earlier ones exit, and records each exit code and duration.
+- [x] AC-AF-02 - every command exiting 0 is `HOLDS`, exit 0; any non-zero is `BROKEN`, exit 1, naming the command.
+- [x] AC-AF-03 - a command past `architecture.timeout_s`, or one that cannot start, makes the run `UNMEASURED`, exit 2, naming the command and the cause; it is never read as holds or broken, in argv form or as a string through the platform shell (`cmd.exe` included), while a tool that exists and exits 1 stays a measured break.
+- [x] AC-AF-04 - nothing declared: `arch-run` exits 2 and writes nothing, and `readiness` shows `architecture: not declared` without changing the score or any exit code.
+- [x] AC-AF-05 - the output is written to `.uscha/arch/AR-n.log`; the ledger record holds its path and sha256 and none of the output text; a log that crosses its size cap is cut with a marker, never silently.
+- [x] AC-AF-06 - a `BROKEN` latest run caps readiness at 65, blocks `converged` and makes `phase --require pr-ready` refuse naming the command.
+- [x] AC-AF-07 - with a declaration and no run, or an `UNMEASURED` latest run, `pr-ready` refuses naming why.
+- [x] AC-AF-08 - a code change after a `HOLDS` run makes it stale (the completion floor's code predicate) and `pr-ready` refuses; a Markdown-only change does not; a changed command declaration, or a git that became readable where the run had no stamp, makes a `HOLDS` run stale too, and a file the commands themselves wrote is not a code change.
+- [x] AC-AF-09 - a later `HOLDS` run clears a `BROKEN` one: the cap and the refusal are gone.
+- [x] AC-AF-10 - `readiness` prints one `--- architecture:` line per repo and carries it in `--json`; it is not part of the completion floor.
+- [x] AC-AF-11 - `REFERENCE.md` documents the declaration, the verb, its exit codes and the three stack examples (truth-pass).
+
+## The skills are evaluated (ADR-079) - closes on green `AC-SE-nn` smoke assertions (T235)
+
+A static layer in the suite checks that every engine command a `SKILL.md` cites parses and that each skill keeps its rule anchors; an opt-in behavioural layer, `tools/skills-eval.py`, scores six scenarios of `adr-refine` and `devloop` per kit version and model and names a regression. The suite drives the behavioural layer with a fake `claude`, so it spends no tokens. Narrative: ADR-079 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run).
+
+- [x] AC-SE-01 - every `qa_ledger.py <verb> --flag` cited in every shipped `SKILL.md` parses against the engine's real argument parser; placeholders are accepted.
+- [x] AC-SE-02 - a cited verb or flag the engine does not have is red, naming the skill, the line and the command.
+- [x] AC-SE-03 - every skill declares rule anchors in `skills.json`, and a missing anchor is red naming the skill and the anchor.
+- [x] AC-SE-04 - `skills-eval.py` runs each of the six scenarios k = 3 times, each in a fresh temp copy of its fixture with the working tree's kit installed project-local.
+- [x] AC-SE-05 - each scenario is graded by deterministic checks over files (created or modified, by content hash) and the ledger; no model grades.
+- [x] AC-SE-06 - the result is written to `docs/skills-eval/results/<kit-version>__<model-id>.json` with passes out of k per scenario, the exact model id and the date.
+- [x] AC-SE-07 - a drop of two or more passes against the latest earlier result of the same model id is `REGRESSION`, exit 1, naming the scenario, and its result is not written unless `--accept` records it on purpose; the comparison reads the completed runs scaled to k (half rounds up), so one completed failing run against an old 3/3 is a regression.
+- [x] AC-SE-08 - a drop of one is `drift`, reported, exit 0.
+- [x] AC-SE-09 - an earlier result with a different model id is not compared, and the output says so.
+- [x] AC-SE-10 - `claude` missing, an authentication error or a run past 600 s makes that run `UNMEASURED`; a scenario with no completed run is `UNMEASURED`, exit 2; it is never a failure.
+- [x] AC-SE-11 - the suite's behavioural cases use a fake `claude` on PATH and spend no tokens; the behavioural layer is not invoked by CI or `tools/release.py`.
+- [x] AC-SE-12 - a first baseline result for the current model is committed under `docs/skills-eval/results/`.

@@ -141,7 +141,7 @@ def measure():
         pe = os.path.join(tmp("prev"), "qa_ledger.py")
         write(pe, __import__("_legacy_en").to_english(prev))
         same = all("".join(ln for ln in q(d, *a).stdout.replace("--- security: not declared\n", "").replace("no witnessed static run in:", "static gate NEVER ran in:").splitlines(True)
-                           if not ln.startswith("--- completion floor")) == q(d, *a, eng=pe).stdout   # 2.25.0: one new line; 2.28.0 (ADR-073): the renamed static sentence is normalised on the new side
+                           if not ln.startswith(("--- completion floor",) + ('--- architecture:', '--- review precision'))) == q(d, *a, eng=pe).stdout   # 2.25.0: one new line; 2.28.0 (ADR-073): the renamed static sentence is normalised on the new side
                    for a in (["readiness"], ["phase", "--repo", "api", "--require", "pr-ready"]))
         res["AC-MK-01"] = bool(same and "model" not in q(d, "readiness").stdout.lower())
         why["AC-MK-01"] = "same=%s" % same

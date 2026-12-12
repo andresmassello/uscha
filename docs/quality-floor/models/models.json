@@ -169,12 +169,12 @@
       "cfg": "deep-shipped-wide.cfg",
       "tier": "deep",
       "expect": "no-error",
-      "note": "MaxCode = 3; with the ADR-073 static variables about 4-9 min locally with 4 workers (254 s in the deep tier run), kept out of the 60 s ci budget",
+      "note": "MaxCode = 3; with the ADR-073 static variables about 4-9 min locally with 4 workers (253 s in the deep tier run of 2026-12-09, 26376888 distinct states); since ADR-076 the run also checks StaticHolds, which was declared in the module but not in this cfg, kept out of the 60 s ci budget",
       "measured": {
-        "date": "2026-12-08",
+        "date": "2026-12-09",
         "distinct_states": 26376888,
         "tlc": "1.7.4",
-        "inputs_sha256": "7b863f8ae0d010c6f8aaf4c206b1ebbad7e5cd3e77d4b9e8f3ecefa70735f91a"
+        "inputs_sha256": "f0a998d1ba5363f56c16b883939b6418339ce34b519de8a39e58d180683beda9"
       }
     }
   ]

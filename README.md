@@ -27,7 +27,7 @@ npx --yes @andresmassello/uscha@latest install --target all      # every target 
 npx --yes @andresmassello/uscha@latest doctor --target all
 ```
 
-The nine skills implement the **Agent Skills** standard, so the last five targets are the same
+The ten skills implement the **Agent Skills** standard, so the last five targets are the same
 skills placed under each agent's own documented root. Honest scope: only Claude Code and Codex
 have been exercised against a real agent — for the rest, that they load is a *documented
 expectation, not a measurement*. What is measured is that the files land where each agent
@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.28.2** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.29.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -81,7 +81,7 @@ and see which file, which test, and when.
 
 ## What you get
 
-**Nine skills** that drive the method end to end:
+**Ten skills** that drive the method end to end:
 
 | Skill | What it does |
 |---|---|
@@ -94,8 +94,9 @@ and see which file, which test, and when.
 | `/uscha-sysdoc` | Generate a system deck from the ledger |
 | `/uscha-mirador` | Bird's-eye HTML dashboard: readiness, trail, acceptance, loops |
 | `/uscha-status` | One-line progress readout, in chat |
+| `/uscha-exec-deck` | Client-facing acceptance deck (HTML, offline, EN/ES) rendered from the measured datasets; marked as a draft when the evidence is not current |
 
-**A measurement engine** (`qa_ledger.py`, 78 subcommands, Python stdlib) that ingests
+**A measurement engine** (`qa_ledger.py`, 80 subcommands, Python stdlib) that ingests
 evidence from **11 language stacks** — maven, gradle, ant, python, node, go, rust, dotnet,
 cpp, swift, flutter — and computes a readiness score with hard caps and visible provenance.
 
@@ -115,7 +116,7 @@ The target and install-path columns mirror `TARGETS`/`SKILL_ROOTS` in the instal
 | `cline` | Cline | `~/.cline/skills` | advisory | no — placement + read-back only |
 
 **"Exercised" is the column that matters.** For every target but Claude Code and Codex, what
-is measured is that the nine skills land where that agent documents reading them and that
+is measured is that the ten skills land where that agent documents reading them and that
 `doctor` reads them back — *that they load is a documented expectation, not a measurement.*
 INV-GOLDEN-01 is mechanically attempted only where a blocking pre-tool hook exists; everywhere
 else `doctor` reports `advisory` rather than implying a guard it cannot see.
@@ -269,7 +270,7 @@ automatic tool can perform: a human verdict.
    from the compiled code: 0.815 measured (12 archetypes) — names AND behaviour
 ```
 
-**What each arrow is, in the engine (78 subcommands, all measured):**
+**What each arrow is, in the engine (80 subcommands, all measured):**
 
 | Leg | Subcommands | What it establishes |
 |---|---|---|
@@ -337,7 +338,7 @@ measured by the same engine it ships.
 
 ```
 uscha-kit/              # canonical source of the kit
-  .claude/skills/       #   the 9 skills + qa_ledger.py (the engine's entry; the body is _qa_ledger_impl.py)
+  .claude/skills/       #   the 10 skills + qa_ledger.py (the engine's entry; the body is _qa_ledger_impl.py)
   templates/            #   CLAUDE.md · CONSTITUTION.md · scripts · docs/adr
   tests/smoke-engine.sh #   the suite every engine change must pass
 docs/                   # published artifacts (ES/EN twins) + the paper

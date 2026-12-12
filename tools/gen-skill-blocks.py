@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Render the orientation block into every SKILL.md from ONE source of truth.
 
-Seven of the nine skills carry a byte-identical orientation block ("First contact" +
-"Orientation markers"); `mirador` and `status` carry a shorter two-marker variant.
+Seven of the ten skills carry a byte-identical orientation block ("First contact" +
+"Orientation markers"); `mirador`, `status` and `exec-deck` carry a shorter two-marker variant.
 The runtime files must stay whole -- an agent loads one SKILL.md and nothing else, so
 there is no include mechanism to lean on. The duplication therefore stays on disk and
 moves its SOURCE here: the canonical text lives once under `tools/skill-blocks/`, and
 this generator writes it into the marked region of each SKILL.md, in the skill tree.
 
     tools/skill-blocks/orientation-block.md        the full variant (7 skills)
-    tools/skill-blocks/orientation-block-short.md  the short variant (mirador, status)
+    tools/skill-blocks/orientation-block-short.md  the short variant (mirador, status, exec-deck)
     tools/skill-blocks/skills.json                 per-skill parameters
 
 Placeholders: `{{skill}}` (the breadcrumb name, e.g. `adr-refine`), `{{here}}` (the

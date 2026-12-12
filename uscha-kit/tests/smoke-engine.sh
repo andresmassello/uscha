@@ -3277,7 +3277,7 @@ if [ "$T100" = "OK" ]; then
 else FAIL=$((FAIL+1)); echo "  FAIL $T100"; fi
 
 echo "== T101 (1.51.0): the pi target installs skills to ~/.agents/skills, doctor measures it =="
-# pi (Earendil) is a third install target: the 9 skills land flat under ~/.agents/skills (the
+# pi (Earendil) is a third install target: the 10 skills land flat under ~/.agents/skills (the
 # harness-neutral sibling of codex's ~/.agents/plugins), with a marker so doctor can measure
 # presence/version. `--target all` covers all three; `both` stays the legacy codex+claude alias.
 T101H="$(mktemp -d)"
@@ -3286,7 +3286,7 @@ T101=$("$PY" - "$KIT" "$T101H" < "$KIT/tests/blocks/t101_1.py"
 )
 rm -rf "$T101H"
 if [ "$T101" = "OK" ]; then
-  PASS=$((PASS+1)); echo "  ok   pi: 9 skills + marker; doctor healthy/unhealthy; golden_guard pi=advisory claude=enforced; all vs both"; \
+  PASS=$((PASS+1)); echo "  ok   pi: 10 skills + marker; doctor healthy/unhealthy; golden_guard pi=advisory claude=enforced; all vs both"; \
 else FAIL=$((FAIL+1)); echo "  FAIL $T101"; fi
 
 echo "== T102 (1.51.x): no case-only filename collisions (macOS/Windows case-insensitive vs Linux) =="
@@ -5462,12 +5462,12 @@ case "$T227" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T227";;
 esac
 
-# T228 (2.27.0): exec-view, the executive acceptance view (ADR-072). AC-EX-01..07. Own sidecar (.exec-view-cases.json); real throw-away
+# T228 (2.27.0): exec-view, the executive acceptance view (ADR-072). AC-EX-01..09 (08/09: ADR-074). Own sidecar (.exec-view-cases.json); real throw-away
 # git repos with their own ACCEPTANCE.md, report, config and ledger; a plain block like T227, before T217.
 echo "== T228 (2.27.0): exec-view derives the executive acceptance view from the acceptance file, the report and the ledger =="
 T228=$("$PY" - "$KIT" < "$KIT/tests/blocks/t228_1.py")
 case "$T228" in
-  OK*) PASS=$((PASS+1)); echo "  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented (AC-EX-01..07): $T228";;
+  OK*) PASS=$((PASS+1)); echo "  ok   exec-view: five statuses, a project-owned validated grouping, null and UNMEASURED never invented, read-only, documented, the readiness reasons and the evidence freshness the deck reads (AC-EX-01..09): $T228";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T228";;
 esac
 
@@ -5479,6 +5479,68 @@ T229=$("$PY" - "$KIT" < "$KIT/tests/blocks/t229_1.py")
 case "$T229" in
   OK*) PASS=$((PASS+1)); echo "  ok   static-run: every command runs, a report is born or it is not, the status comes from the born reports, the gate honors only a run at the current tree, ingest-gate no longer gates, doctor names the gap, the README documents it (AC-SR-01..63): $T229";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T229";;
+esac
+
+# T230 (ADR-074): the executive acceptance deck. A fixed-template skill (uscha-exec-deck) renders the four exec-view datasets into one
+# self-contained HTML deck. Own sidecar (.exec-deck-cases.json); the renderer runs over fixture datasets with known values and, for the
+# dirty cases, over a real exec-view output. AC-ED-11 reads the repo root (tools/, SYSTEM-FACTS.json): None = UNMEASURED from an extracted
+# kit. A plain block like T229, before T217.
+echo "== T230 (ADR-074): uscha-exec-deck renders the exec-view datasets into a deterministic, offline, escaped, bilingual deck =="
+T230=$("$PY" - "$KIT" < "$KIT/tests/blocks/t230_1.py")
+case "$T230" in
+  OK*) PASS=$((PASS+1)); echo "  ok   exec-deck: byte-identical, zero external resources, every figure from the datasets, escaped, the draft band, readiness always present, 12 per slide, en/es, not measured never invented, stdlib only, ten skills registered (AC-ED-01..11): $T230";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T230";;
+esac
+
+# T231 (ADR-075): model-check --fetch-tlc makes the pinned TLC jar reachable on a client install; `--run` finds it at the default path and
+# `doctor` names the fix. AC-TF-01..12. Own sidecar (.tlc-fetch-cases.json); the suite NEVER reaches the network: the fetch cases inject an
+# opener, the CLI cases run only where the jar is already present or the destination cannot be made. A plain block like T229, before T217.
+echo "== T231 (ADR-075): model-check --fetch-tlc fetches the pinned jar safely, --run finds it, doctor names the fix =="
+T231=$("$PY" - "$KIT" < "$KIT/tests/blocks/t231_1.py")
+case "$T231" in
+  OK*) PASS=$((PASS+1)); echo "  ok   tlc-fetch: one pinned https entry point, verify-then-rename, zero files on any failure, the 64 MB cap, https-only redirects, the lookup order, the doctor row, no network in the suite, documented (AC-TF-01..12): $T231";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T231";;
+esac
+
+# T232 (ADR-076): the release ritual measures what broke the 2.28.0 tag. AC-KL-01..10. Own sidecar (.ritual-limits-cases.json). tools/release.py is
+# imported as a module and pointed at throw-away repos whose suite and model-check are stand-ins, so the block NEVER runs a nested suite or TLC;
+# the engine cases run over temp repos. AC-KL-01 reads the cost T229 wrote moments before (a plain block, after T229). Cases that read the repo root
+# (tools/, docs/) are None = UNMEASURED from an extracted kit. A plain block like T229, before T217.
+echo "== T232 (ADR-076): the ritual runs the static step, a py3.8 suite and the model-check ci tier before X; T229 is cheaper; model-check --manifest =="
+T232=$("$PY" - "$KIT" < "$KIT/tests/blocks/t232_1.py")
+case "$T232" in
+  OK*) PASS=$((PASS+1)); echo "  ok   ritual-limits: T229 costs 30% fewer engine calls, I10 static step, 55-minute wait, StaticHolds in the wide model, model-check --manifest, I11 py3.8 suite and I12 ci tier in preflight, the two skips (AC-KL-01..10): $T232";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T232";;
+esac
+
+# T233 (ADR-077): review precision over time. AC-PR-01..10. Own sidecar (.review-precision-cases.json). Fixture ledgers are built by the engine's own
+# verbs (init, review-start, log-step with real --findings reports, release-bump); the block sleeps 1.1 s after each release-bump (the timestamps have a
+# one-second grain). A plain block, after T232, before T217.
+echo "== T233 (ADR-077): log-step --rejected-ids, the review-precision verb, the advisory readiness line =="
+T233=$("$PY" - "$KIT" < "$KIT/tests/blocks/t233_1.py")
+case "$T233" in
+  OK*) PASS=$((PASS+1)); echo "  ok   review-precision: --rejected-ids against the report, the count rule, rejected_ids on every reported pass, the debt rule, precision vs action rate per tool and per release, only the qa_tools_order tools, read-only, no score moves (AC-PR-01..10): $T233";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T233";;
+esac
+
+# T234 (ADR-078): architecture fitness is witnessed. AC-AF-01..11. Own sidecar (.arch-fitness-cases.json). The architecture commands are tiny Python scripts
+# run through the suite's interpreter (exit 0, exit 1, a sleep past a short timeout, a command that does not exist), over temp git repos with the real
+# engine's ledger. AC-AF-11 reads REFERENCE.md. A plain block, after T233, before T217.
+echo "== T234 (ADR-078): arch-run witnesses the declared architecture commands; broken caps and blocks, absent or stale blocks pr-ready =="
+T234=$("$PY" - "$KIT" < "$KIT/tests/blocks/t234_1.py")
+case "$T234" in
+  OK*) PASS=$((PASS+1)); echo "  ok   arch-fitness: commands run in order, HOLDS/BROKEN/UNMEASURED and exit 0/1/2, the log outside the ledger, a broken boundary caps and blocks, absent / stale blocks pr-ready, a later HOLDS clears it, the readiness line, documented (AC-AF-01..11): $T234";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T234";;
+esac
+
+# T235 (ADR-079): the skills are evaluated. AC-SE-01..12. Own sidecar (.skills-eval-cases.json). The static layer reads every SKILL.md against the engine's real parser;
+# the behavioural layer of tools/skills-eval.py is driven here ONLY through a fake `claude` on PATH that the block writes into its own temp dir, so the suite spends no
+# tokens. AC-SE-12 reads docs/skills-eval/results/ (repo tree) and stays red until the owner records a baseline. A plain block, after T234, before T217.
+echo "== T235 (ADR-079): every engine command a skill cites parses, every skill keeps its rule anchors, the behavioural layer scores and names a regression =="
+T235=$("$PY" - "$KIT" < "$KIT/tests/blocks/t235_1.py")
+case "$T235" in
+  OK*) PASS=$((PASS+1)); echo "  ok   skills-eval: cited verbs and flags parse, rule anchors, six scenarios k=3 in fresh copies, graded by files and ledger, result files, regression / drift / other model, UNMEASURED never a failure, no CI or ritual use, a baseline recorded (AC-SE-01..12): $T235";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T235";;
 esac
 
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the

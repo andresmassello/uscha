@@ -8,7 +8,7 @@ model_manifest: docs/quality-floor/models/models.json
 ---
 # ADR-073: Static evidence is WITNESSED -- `static-run` runs the project's declared analyzers and the gate honors only the reports that run wrote
 
-## Status: Accepted -- decided by the owner on 2026-12-07 (an `adr-refine` interview, eight questions); implemented, not yet released.
+## Status: Accepted -- decided by the owner on 2026-12-07 (an `adr-refine` interview, eight questions); implemented in 2.28.2.
 
 The criteria `AC-SR-01..63` are in `ACCEPTANCE.md`, measured by T229 (sidecar `.static-run-cases.json`). Each states what the
 block runs; the list under Verification below is the decision's own wording.

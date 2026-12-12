@@ -738,7 +738,7 @@ def case10():
             nl, ol = on.split(NL), oo.split(NL)
             extra = [x for x in nl if "security" in x.lower()]
             rest = [x.replace("no witnessed static run in:", "static gate NEVER ran in:") for x in nl   # 2.28.0 (ADR-073): the renamed static sentence
-                    if "security" not in x.lower() and not x.startswith("--- completion floor")]
+                    if "security" not in x.lower() and not x.startswith(("--- completion floor",) + ('--- architecture:', '--- review precision'))]   # ADR-077 / ADR-078: their lines
             same = (rn == ro and rest == ol and en == eo)
             if argv[0] == "readiness":
                 same = same and len(extra) == 1 and extra[0].strip().endswith("security: not declared")

@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.28.2 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.29.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -581,6 +581,12 @@ configured `path`, not the git root:
   yield. `log-step --rejected N` (optional) records how many of the reported findings you judged the
   tool wrong about; `readiness` prints a per-tool `review yield` line (rounds, distinct gated ids,
   repeats, rejected) and `--json` carries `review_yield`. Advisory: it gates nothing.
+  `log-step --rejected-ids ID,ID` (ADR-077) names WHICH findings of the pass you judged wrong; each
+  id must be in that pass's `--findings` report (else exit 2, nothing written). It is your own
+  verdict, so it never closes a gated debt: only a fix or a human-confirmed deferral does.
+  `review-precision` shows per tool and per release the precision those verdicts measure and the
+  action rate (fixed + deferred of reported) the older passes allow; `readiness` prints one
+  advisory line. Neither gates anything.
 - **A round cap.** After `review_round_cap` (default 3) either rounds in which a tool reported gated
   findings with no clean round of its own between, or review cycles (iteration numbers) across the
   tier's tools in which something was gated with no clean cycle between, `review-start` AND
@@ -610,6 +616,7 @@ python3 $QL log-step --repo <REPO> --tool <code-review|judgment-day|improve> \
   --reported <total findings> --gated-reported <findings at/above gate> \
   --gated-ids <one id per gated finding, comma-separated> \
   --fixed <fixed this pass> --deferred <sent to backlog> --suppressed <false positives> \
+  --rejected-ids <the report ids you judged WRONG, comma-separated; omit when none> \
   --tests-passed <true|false> --files-changed <count> \
   --fingerprint <stable,finding,ids>   # enables oscillation detection
 ```
@@ -730,6 +737,23 @@ python3 $QL static-run --repo <REPO>
 `ingest-gate` stays as a manual, diagnostic verb: its records never count as clean (shown as
 `unwitnessed`), but one with gated findings still blocks `converged` and `pr-ready` until a `static-run` replaces it. Nothing declared in `static_commands`: say so, do not run the analyzer by hand
 and ingest the XML -- declare it (the README has a Maven and a Python example).
+
+**Architecture fitness (ADR-078).** A project that wants its module boundaries to be a gate declares the
+commands that check them (`repos[].architecture_commands`: ArchUnit through the test runner,
+import-linter, dependency-cruiser -- `REFERENCE.md` has an example per stack). Run `arch-run` beside
+`static-run`, after every code change:
+
+```bash
+python3 $QL arch-run --repo <REPO>
+# every declared command runs, in order, whatever the earlier ones exit. Exit 0 HOLDS, 1 BROKEN
+# (names the command; caps readiness at 65 and blocks converged and pr-ready until a later run
+# HOLDS), 2 UNMEASURED (a command timed out or could not start) or nothing declared. The output is
+# in .uscha/arch/AR-<n>.log, never in the ledger.
+```
+
+A declared check with no run, an UNMEASURED run or a run the code has moved past is stale and blocks
+`pr-ready` too. A repo that declares nothing reads `architecture: not declared`: say so, do not run an
+architecture tool by hand and call it evidence.
 
 Severity normalization: Checkstyle error→HIGH / warning→MEDIUM; PMD priority
 1→BLOCKER … 5→LOW; SpotBugs priority 1→HIGH / 2→MEDIUM / 3→LOW; FindSecBugs

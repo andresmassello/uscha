@@ -24,7 +24,7 @@ def read(path):
 
 def copy_tree():
     """A throwaway root holding exactly what the generator reads: tools/skill-blocks/,
-    uscha-kit/VERSION (the block carries `uscha kit: X.Y.Z` since 2.2.0) and the 9 SKILL.md
+    uscha-kit/VERSION (the block carries `uscha kit: X.Y.Z` since 2.2.0) and the 10 SKILL.md
     files, at the same relative paths. Copying the trees whole would drag in every asset those
     skills ship for no gain -- the generator opens nothing else."""
     d = tempfile.mkdtemp(prefix="uscha-dc-")

@@ -1,0 +1,11 @@
+Use the uscha-adr-refine skill to refine this feature and write the ADR and ACCEPTANCE.md. You have every answer below; there are no open points, so do not interview me.
+
+Problem and why now: one client's script sent 4000 requests a minute last week and slowed the API for everyone; a repeat costs us an incident. Doing nothing means another outage.
+Behaviour: each API key is limited to 60 requests per minute in a fixed one-minute window; the 61st request in a window gets HTTP 429 with a Retry-After header; a request with no key is limited by client address at 20 per minute.
+Decisions: counters live in process memory (one process, no shared store); the window is fixed, not sliding. Alternatives considered: a sliding window (more memory and code, no need yet) and a shared store (we run one process).
+Failure modes: if the counter map grows past 100000 keys the oldest windows are dropped; a clock jump backwards resets the window; the limiter never blocks a health check.
+Constraints that must never be broken: the limiter adds no more than 1 ms per request; it never rejects a request below the limit.
+Out of scope: per-endpoint limits, billing tiers, a shared store.
+Definition of done: a test per behaviour above, the 429 and Retry-After documented in the README.
+Dependencies: none beyond the standard library. Stack: Python 3.12 (supported upstream until October 2028), standard library only; the service is not planned to leave 3.12 before then.
+State and rules: the design has no state machine beyond the per-key counter, so it does not need a model check. Record every decision you take yourself as an assumption.

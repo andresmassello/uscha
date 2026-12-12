@@ -518,11 +518,28 @@ FAMILIES = (
     (".heredocs-cases.json", "suite-python-in-blocks", "T210",
      _seq("AC-SM", 30, 30)),
     # AC-EX-07 reads the repo root (REFERENCE, docs/adr): None = UNMEASURED from an extracted kit.
-    (".exec-view-cases.json", "exec-view", "T228",                          # 2.27.0, ADR-072
-     _seq("AC-EX", 1, 7)),
+    (".exec-view-cases.json", "exec-view", "T228",                          # 2.27.0, ADR-072; AC-EX-08/09 ADR-074
+     _seq("AC-EX", 1, 9)),
     # AC-SR-14 reads the repo root (README.md, the facts gate): None = UNMEASURED from an extracted kit.
     (".static-run-cases.json", "static-run", "T229",                          # 2.28.0, ADR-073
      _seq("AC-SR", 1, 63)),
+    # AC-ED-11 reads the repo root (tools/, SYSTEM-FACTS.json, the gated files): None = UNMEASURED from an extracted kit.
+    (".exec-deck-cases.json", "exec-deck", "T230",                            # ADR-074
+     _seq("AC-ED", 1, 11)),
+    # AC-TF-12 reads REFERENCE.md (repo tree): None = UNMEASURED from an extracted kit.
+    (".tlc-fetch-cases.json", "tlc-fetch", "T231",                            # ADR-075
+     _seq("AC-TF", 1, 12)),
+    # AC-KL-02..06 and 09 read the repo root (tools/release.py, docs/quality-floor): None = UNMEASURED from an extracted kit.
+    (".ritual-limits-cases.json", "ritual-limits", "T232",                    # ADR-076
+     _seq("AC-KL", 1, 10)),
+    (".review-precision-cases.json", "review-precision", "T233",              # ADR-077
+     _seq("AC-PR", 1, 10)),
+    # AC-AF-11 reads REFERENCE.md (repo tree): None = UNMEASURED from an extracted kit.
+    (".arch-fitness-cases.json", "architecture-fitness", "T234",              # ADR-078
+     _seq("AC-AF", 1, 11)),
+    # AC-SE-01..12 read the repo root (tools/, docs/skills-eval/): None = UNMEASURED from an extracted kit.
+    (".skills-eval-cases.json", "skills-eval", "T235",                        # ADR-079
+     _seq("AC-SE", 1, 12)),
     # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.
     (".site-docs-cases.json", "site-docs-not-committed", "T213",              # 2.25.0
      _seq("AC-FW", 9, 10)),

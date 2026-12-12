@@ -39,7 +39,7 @@ pip installs and no runtime dependencies. The npm package is a thin router over 
 installer, `uscha-kit/install-uscha.py`. Replace `claude` with `codex`, `cursor`, `copilot`,
 `gemini`, `cline`, `pi`, or `all` for the other targets.
 
-The install puts the nine skills and the measurement engine under `~/.claude/skills/`.
+The install puts the ten skills and the measurement engine under `~/.claude/skills/`.
 From 2.7.0 it ends with an extras report: whether the dev loop's QA tools (`code-review`,
 `judgment-day`, `improve`) and the optional engram are present, with the commands to add what
 is missing. It only reports; it installs none of them.
@@ -131,9 +131,9 @@ USCHA DOCTOR - installation diagnosis
   [OK] git on PATH
   [OK] engine: <home>/.claude/skills/uscha-devloop/qa_ledger.py
        instalacion global (~/.claude/skills)
-  [OK] skills 9/9 next to the engine
+  [OK] skills 10/10 next to the engine
        uscha-discovery, uscha-adr-refine, uscha-reverse-discovery, uscha-characterize,
-           uscha-devloop, uscha-sysdoc, uscha-rubric, uscha-mirador, uscha-status
+           uscha-devloop, uscha-sysdoc, uscha-rubric, uscha-mirador, uscha-status, uscha-exec-deck
   [OK] skills claude: current (kit 2.1.0)
        <home>/.claude/skills
   [OK] skills not installed for: codex, pi, cursor, copilot, gemini, cline

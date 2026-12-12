@@ -7,7 +7,7 @@ bad = []
 for name in ("pi", "cursor", "copilot", "gemini", "cline"):
     if name not in iu.SKILL_ROOTS: bad.append("falta la fila %s" % name)
     elif name not in iu.TARGETS:   bad.append("%s no esta en TARGETS" % name)
-# every row must have landed its 9 skills + marker at ITS OWN root
+# every row must have landed its 10 skills + marker at ITS OWN root
 for name, parts in iu.SKILL_ROOTS.items():
     root = os.path.join(home, *parts)
     missing = [s for s in iu.SKILLS if not os.path.isfile(os.path.join(root, s, "SKILL.md"))]

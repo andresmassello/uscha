@@ -7,7 +7,8 @@ a human re-reads between two 14-minute suite runs is not an instrument. This is.
 
     python tools/release.py 1.96.0 --message-file msg.txt --tag
 
-Six steps. Every refusal names the invariant it protects and exits non-zero:
+Six steps (step 1 also carries the portability preflight I11/I12; step 5 starts with the static
+step I10). Every refusal names the invariant it protects and exits non-zero:
 
     I1  the branch is ahead of origin/main only, with no merge in progress and no
         unmerged paths -- X can be a fast-forward, so nothing has to be rebased first
@@ -35,9 +36,27 @@ Six steps. Every refusal names the invariant it protects and exits non-zero:
         (a branch push runs TWO smoke cells, ubuntu/3.13 and windows/3.8 -- the reference cell and
         the path trap plus the interpreter floor -- and a tag runs the FOUR; publish.yml
         selects the tag's run by `head_branch`, the tag name, never "the newest run for this
-        SHA". --wait-ci also polls the branch push's run before tagging: opt-in, off by default)
+        SHA". --wait-ci also polls the branch push's run before tagging, 55 minutes like
+        publish.yml: opt-in, off by default)
     I9  the CI lint holds at X: `tools/shellcheck-baseline.py check` exits 0 (no new ShellCheck
         finding against the committed baseline); a missing ShellCheck is a refusal, not a skip
+    I10 the static step (ADR-076), at the start of step 5, right after the suite's test-run is
+        recorded: `qa_ledger.py static-run --repo R` for every repo of the root uscha.config.json
+        that declares `static_commands`; a run that is not COMPLETED, that names a `missing`
+        command (the completion floor does not accept it) or that leaves a gated finding is a
+        refusal. A repo with no `static_commands` is named and skipped. The record
+        lands in X+1 with the rest of the evidence
+    I11 the portability suite (ADR-076), in step 1 BEFORE X exists: the full suite
+        (`bash uscha-kit/tests/smoke-engine.sh`) under the interpreter named by the environment
+        variable USCHA_PY38 (a Python 3.8; unset, missing or another version is a refusal that
+        says how to set it); a non-zero exit is a refusal. It records nothing in the ledger --
+        the evidence is still the step-4 suite at X
+    I12 the model budget (ADR-076), in step 1 BEFORE X exists: `tools/model-check.py run --tier ci`
+        with the engine's jar lookup; red, over its limit, or no Java or jar is a refusal (the
+        jar case names `model-check --fetch-tlc`)
+        `--skip-py38 "<why>"` and `--skip-models "<why>"` skip I11 and I12 respectively and
+        nothing else; the reason is printed and written into the state file. Nothing is skipped
+        without them, and a resume (`--from-step 2` or later) does not run step 1 again.
     The push is `git push origin HEAD:main`, never a checkout: the release runs in a worktree
     and main lives in the primary tree, so the local ref moves only when no worktree holds it.
 
@@ -64,6 +83,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -373,6 +393,106 @@ def reconcile_tags():
                          for n, h, t in clash))
 
 
+# --------------------------------------------------------------------------- #
+# the portability preflight (I11, I12) -- what broke the 2.28.0 tag, measured BEFORE X exists
+# --------------------------------------------------------------------------- #
+PY38_VAR = "USCHA_PY38"
+SUITE_REL = "uscha-kit/tests/smoke-engine.sh"
+MODEL_CHECK_REL = os.path.join("tools", "model-check.py")
+
+
+def find_bash():
+    """The bash that runs the suite. A bare "bash" handed to CreateProcess finds Windows' WSL launcher in System32 BEFORE the
+    PATH is read, and that one passes no environment variable through (PYTHON would arrive empty): the PATH is searched first,
+    and a System32 hit is replaced by the bash beside the git in use."""
+    found = shutil.which("bash")
+    if os.name == "nt" and (not found or re.search(r"[\\/](system32|windowsapps)[\\/]", found, re.I)):
+        git_exe = shutil.which("git")
+        for rel in (("bin", "bash.exe"), ("usr", "bin", "bash.exe")):
+            cand = os.path.join(os.path.dirname(os.path.dirname(git_exe)), *rel) if git_exe else None
+            if cand and os.path.isfile(cand):
+                return cand
+    return found or "bash"
+
+
+def py38_interpreter():
+    """The Python 3.8 named by USCHA_PY38, or an I11 refusal that says how to set it."""
+    how = ("Point %s at a Python 3.8 interpreter, e.g. `export %s=/path/to/python3.8`, or skip this "
+           "check on purpose with --skip-py38 \"<why>\" (the reason is printed and kept)." % (PY38_VAR, PY38_VAR))
+    py = os.environ.get(PY38_VAR)
+    if not py:
+        refuse("I11", "%s is not set, so the suite cannot be run under Python 3.8 (the 2.28.0 tag went red on a "
+                      "3.8 difference the dev machine never saw). %s" % (PY38_VAR, how))
+    try:
+        r = run([py, "--version"])
+    except OSError as exc:
+        refuse("I11", "%s=%s cannot be run (%s). %s" % (PY38_VAR, py, exc, how))
+    m = re.search(r"Python (\d+)\.(\d+)", r.stdout or "")
+    if r.returncode != 0 or not m:
+        refuse("I11", "%s=%s did not answer `--version` as a Python. %s" % (PY38_VAR, py, how))
+    if (int(m.group(1)), int(m.group(2))) != (3, 8):
+        refuse("I11", "%s=%s is Python %s.%s, not 3.8. %s" % (PY38_VAR, py, m.group(1), m.group(2), how))
+    return py
+
+
+def skip_reason(flag, value):
+    if value is not None and not value.strip():
+        refuse("usage", "%s needs a reason: it is printed and written into the release state." % flag)
+    return value.strip() if value else None
+
+
+def portability_preflight(args, dry):
+    """I12 (the model-check ci tier) and I11 (the full suite under Python 3.8). Each is skipped only by its own
+    flag, and what was skipped is returned for the state file. The cheap, likely-to-fail check goes first."""
+    skipped = {}
+    for key, flag, value in (("py38", "--skip-py38", args.skip_py38), ("models", "--skip-models", args.skip_models)):
+        reason = skip_reason(flag, value)
+        if reason:
+            skipped[key] = reason
+            say("    %s SKIPPED (%s): %s" % ("I11" if key == "py38" else "I12", flag, reason))
+
+    if "models" not in skipped:
+        checker = os.path.join(REPO, MODEL_CHECK_REL)
+        if not os.path.isfile(checker):
+            refuse("I12", "%s is missing: the model-check ci tier cannot be run." % MODEL_CHECK_REL.replace(os.sep, "/"))
+        if dry:
+            say("    would run: tools/model-check.py run --tier ci (I12)")
+        else:
+            say("    running: tools/model-check.py run --tier ci (I12)")
+            r = run([sys.executable, checker, "run", "--tier", "ci"])
+            tail = "\n".join((r.stdout or "").splitlines()[-12:])
+            if r.returncode == 2 and "tla2tools.jar" in (r.stdout or ""):
+                refuse("I12", "the TLC jar is missing, so the models are UNMEASURED, not passed. Run "
+                              "`qa_ledger.py model-check --fetch-tlc` (or pass --jar / set model_check.jar), or skip this "
+                              "check on purpose with --skip-models \"<why>\".\n%s" % tail)
+            if r.returncode == 2 and "Java" in (r.stdout or ""):
+                refuse("I12", "there is no Java, so the models are UNMEASURED, not passed. Install a JDK 11+, or skip this "
+                              "check on purpose with --skip-models \"<why>\".\n%s" % tail)
+            if r.returncode != 0:
+                refuse("I12", "the model-check ci tier exited %d (red, over its limit, or it could not run): the CI `models` "
+                              "job would be red on this tree.\n%s" % (r.returncode, tail))
+            say("    " + (tail.splitlines() or ["model-check ci tier: ok"])[-1])
+
+    if "py38" not in skipped:
+        py = py38_interpreter()
+        if dry:
+            say("    would run: bash %s with PYTHON=%s (I11)" % (SUITE_REL, py))
+        else:
+            say("    running: the full suite under %s (I11; a second suite run, nothing is recorded)" % py)
+            r = run([find_bash(), SUITE_REL], env=dict(os.environ, PYTHON=py, PYTHONIOENCODING="utf-8"))
+            tail = "\n".join((r.stdout or "").splitlines()[-15:])
+            if r.returncode != 0:
+                refuse("I11", "the suite exited %d under Python 3.8 (%s). This is the run that would have caught the "
+                              "2.28.0 tag.\n%s" % (r.returncode, py, tail))
+            counts = suite_counts(r.stdout or "")
+            if not counts:
+                refuse("I11", "the suite exited 0 under Python 3.8 (%s) but printed no RESULT / ACCEPTANCE summary line, so nothing shows "
+                              "it ran to its end (a launcher that exits 0 without running anything would pass). Re-run it and read "
+                              "its output.\n%s" % (py, tail))
+            say("    suite under Python 3.8: RESULT: %d ok, %d fail; ACCEPTANCE: %s" % counts)
+    return skipped
+
+
 def step1(args, dry):
     say("[1] preflight")
     if not SEMVER.match(args.version):
@@ -436,7 +556,9 @@ def step1(args, dry):
 
     say("    branch ahead of origin/main only, no merge in progress, %s carries the "
         "placeholder, %s free" % (shown, tag))
-    return {"changelog": changelog}
+    # ADR-076: what broke the 2.28.0 tag, measured before X is committed
+    skipped = portability_preflight(args, dry)
+    return {"changelog": changelog, "skipped": skipped}
 
 
 # --------------------------------------------------------------------------- #
@@ -475,16 +597,16 @@ def step2(args, dry):
             % (old, target, len(SURFACES), " (dry run: not written)" if dry else ""))
 
     # The orientation block of every SKILL.md carries `<!-- uscha kit: X.Y.Z ... -->` (2.2.0),
-    # so the six surfaces are no longer the only place the version lives: 9 runtime files
+    # so the six surfaces are no longer the only place the version lives: 10 runtime files
     # follow them. Rendering them HERE, right after the bump and before the facts gate, is what
     # makes `doctor`'s installed-vs-kit comparison mean anything -- a marker regenerated by hand
     # "when someone remembers" is a marker that lags the release that shipped it.
     if not os.path.isfile(GEN_BLOCKS):
         refuse("I3", "tools/gen-skill-blocks.py is missing: the SKILL.md orientation blocks "
-                     "carry the kit version and nothing else renders them, so X would ship 9 "
+                     "carry the kit version and nothing else renders them, so X would ship 10 "
                      "runtime files stamped with the PREVIOUS release.")
     if dry:
-        say("    would run: gen-skill-blocks.py (re-stamp `uscha kit:` in 9 SKILL.md regions)")
+        say("    would run: gen-skill-blocks.py (re-stamp `uscha kit:` in 10 SKILL.md regions)")
     else:
         g = run([sys.executable, GEN_BLOCKS])
         if g.returncode != 0:
@@ -655,8 +777,74 @@ def step4(args, dry, state):
 # --------------------------------------------------------------------------- #
 # step 5 -- record the evidence, then commit X+1 (I5, I6)
 # --------------------------------------------------------------------------- #
+def declared_static_repos():
+    """([names declaring static_commands], [names that declare none]) from the root uscha.config.json."""
+    try:
+        cfg = json.loads(read(os.path.join(REPO, "uscha.config.json")))
+    except (OSError, ValueError):
+        refuse("I10", "uscha.config.json could not be read, so the repos that declare static_commands are unknown "
+                      "and UNMEASURED is not a pass.")
+    with_cmds, without = [], []
+    for repo in cfg.get("repos") or []:
+        if isinstance(repo, dict) and repo.get("name"):
+            (with_cmds if repo.get("static_commands") else without).append(repo["name"])
+    return with_cmds, without
+
+
+def static_record(text):
+    """The record `static-run --json` printed: the LAST top-level JSON object of the output that is the engine's (it carries `status`).
+    The analyzers' own output is streamed to stdout before it, and a line of theirs may start with `{` too, so the first one is not
+    trusted (CR-03). Returns None when no such object parses."""
+    dec = json.JSONDecoder()
+    starts = [m.start() for m in re.finditer(r"^\{", text, re.M)]
+    for at in reversed(starts):
+        try:
+            obj, _end = dec.raw_decode(text[at:])
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and "status" in obj:
+            return obj
+    return None
+
+
+def run_static(dry):
+    """I10: `static-run --repo R` for every repo that declares static_commands. The run is witnessed by the engine and lands in
+    the ledger (X+1 carries it). Refuses when a run is not COMPLETED or leaves a gated finding; a repo with no
+    static_commands is named and skipped."""
+    with_cmds, without = declared_static_repos()
+    for name in without:
+        say("    I10: %s declares no static_commands -- skipped (named, not measured)" % name)
+    if not with_cmds:
+        say("    I10: no repo declares static_commands -- nothing to run")
+    for name in with_cmds:
+        if dry:
+            say("    would run: qa_ledger.py static-run --repo %s (I10)" % name)
+            continue
+        say("    running: qa_ledger.py static-run --repo %s (I10)" % name)
+        r = engine("static-run", "--repo", name, "--json")
+        text = r.stdout or ""
+        rec = static_record(text)
+        status = (rec or {}).get("status")
+        tail = "\n".join(text.splitlines()[-10:])
+        if r.returncode != 0 or status != "COMPLETED":
+            refuse("I10", "static-run for %s exited %d with status %s (COMPLETED is the only status that measures): the "
+                          "completion floor would read static as missing.\n%s" % (name, r.returncode, status or "unknown", tail))
+        gone = [m for m in (rec.get("missing") or []) if isinstance(m, dict)]
+        if gone:
+            refuse("I10", "static-run for %s COMPLETED but names %d missing command(s) (%s): the completion floor does not accept "
+                          "a run that left a declared command missing. Make each declared command write its report, then re-run "
+                          "from step 5.\n%s"
+                   % (name, len(gone), "; ".join(str(m.get("command")) for m in gone[:3]), tail))
+        gated = sum(int(x.get("gated") or 0) for x in (rec.get("report_results") or []))
+        if gated:
+            refuse("I10", "static-run for %s COMPLETED with %d gated finding(s) open: the repo would not seal. Fix them (or "
+                          "record a human `floor-exception --tool static`), then re-run from step 5.\n%s" % (name, gated, tail))
+        say("    %s: static-run %s COMPLETED, 0 gated finding(s)" % (name, rec.get("id")))
+    return with_cmds
+
+
 def step5(args, dry, state):
-    say("[5] readiness --record, then commit X+1 (the snapshot was step 4's test-run)")
+    say("[5] static-run, readiness --record, then commit X+1 (the snapshot was step 4's test-run)")
     recorded = state.get("code_commit") or {}
     sha, when = head_identity()
     if recorded:
@@ -669,6 +857,8 @@ def step5(args, dry, state):
     suite = state.get("suite") or {}
     if not suite and not dry:
         refuse("I4", "no suite counts recorded -- step 4 has not run for this release.")
+
+    run_static(dry)
 
     if dry:
         say("    would run: qa_ledger.py readiness --record")
@@ -764,7 +954,12 @@ def smoke_conclusion(sha):
 EMPTY_GRACE_MINUTES = 5
 
 
-def wait_for_smoke(sha, minutes=45):
+# The branch run is polled as long as publish.yml polls the tag's (55 minutes): the slowest cell of the grid is allowed 45 and the
+# runs queue before they start, so a shorter wait here would refuse a release the publish job would still have waited for.
+WAIT_CI_MINUTES = 55
+
+
+def wait_for_smoke(sha, minutes=WAIT_CI_MINUTES):
     empty = 0
     for i in range(minutes):
         answer = smoke_conclusion(sha)
@@ -878,7 +1073,7 @@ STEPS = (step1, step2, step3, step4, step5, step6)
 def build_parser():
     p = argparse.ArgumentParser(
         prog="release.py",
-        description="Run the uscha release ritual, refusing on I1..I9 (ADR-041).")
+        description="Run the uscha release ritual, refusing on I1..I12 (ADR-041, ADR-076).")
     p.add_argument("version", help="the release version, X.Y.Z")
     p.add_argument("--message-file", default=None,
                    help="file holding the commit message for the code commit X (required "
@@ -892,8 +1087,15 @@ def build_parser():
                         "the plan for the write steps, exit 0")
     p.add_argument("--no-push", action="store_true", help="stop step 6 before merge and push")
     p.add_argument("--wait-ci", action="store_true",
-                   help="poll the branch push's smoke run before tagging (off by default since "
-                        "1.98.1: publish.yml already gates on the tag's four-cell run)")
+                   help="poll the branch push's smoke run before tagging, up to 55 minutes like "
+                        "publish.yml (off by default since 1.98.1: publish.yml already gates on "
+                        "the tag's four-cell run)")
+    p.add_argument("--skip-py38", metavar="WHY", default=None,
+                   help="skip I11 (the full suite under the Python 3.8 named by USCHA_PY38) and "
+                        "nothing else; the reason is printed and written into the state file")
+    p.add_argument("--skip-models", metavar="WHY", default=None,
+                   help="skip I12 (the model-check ci tier) and nothing else; the reason is "
+                        "printed and written into the state file")
     p.add_argument("--no-wait-ci", action="store_true",
                    help="accepted for compatibility; this is the default since 1.98.1")
     p.add_argument("--tag", action="store_true",

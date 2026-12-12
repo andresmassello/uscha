@@ -39,7 +39,7 @@ instalaciones de pip y sin dependencias de runtime. El paquete npm es un router 
 el instalador canónico, `uscha-kit/install-uscha.py`. Reemplace `claude` por `codex`, `cursor`,
 `copilot`, `gemini`, `cline`, `pi` o `all` para los otros targets.
 
-La instalación deja las nueve skills y el motor de medición bajo `~/.claude/skills/`.
+La instalación deja las diez skills y el motor de medición bajo `~/.claude/skills/`.
 Desde 2.7.0 termina con un informe de extras: si están las herramientas de QA del dev loop
 (`code-review`, `judgment-day`, `improve`) y el engram opcional, con los comandos para agregar
 lo que falte. Solo informa; no instala ninguno.
@@ -131,9 +131,9 @@ USCHA DOCTOR - installation diagnosis
   [OK] git on PATH
   [OK] engine: <home>/.claude/skills/uscha-devloop/qa_ledger.py
        instalacion global (~/.claude/skills)
-  [OK] skills 9/9 next to the engine
+  [OK] skills 10/10 next to the engine
        uscha-discovery, uscha-adr-refine, uscha-reverse-discovery, uscha-characterize,
-           uscha-devloop, uscha-sysdoc, uscha-rubric, uscha-mirador, uscha-status
+           uscha-devloop, uscha-sysdoc, uscha-rubric, uscha-mirador, uscha-status, uscha-exec-deck
   [OK] skills claude: current (kit 2.1.0)
        <home>/.claude/skills
   [OK] skills not installed for: codex, pi, cursor, copilot, gemini, cline

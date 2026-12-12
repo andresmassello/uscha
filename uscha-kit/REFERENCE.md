@@ -32,6 +32,8 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Quality floor (ADR-070, 2.25.0) - did the three quality tools review the code that ships?](REFERENCE.md#quality-floor-adr-070-2250---did-the-three-quality-tools-review-the-code-that-ships)
 - [Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?](REFERENCE.md#executive-acceptance-view-adr-072---what-does-the-acceptance-report-say-in-one-page)
 - [Witnessed static evidence (ADR-073, 2.28.0) - who ran this analyzer?](REFERENCE.md#witnessed-static-evidence-adr-073-2280---who-ran-this-analyzer)
+- [Review precision (ADR-077) - which findings were wrong, per tool and per release?](REFERENCE.md#review-precision-adr-077---which-findings-were-wrong-per-tool-and-per-release)
+- [Architecture fitness (ADR-078) - does the declared boundary hold?](REFERENCE.md#architecture-fitness-adr-078---does-the-declared-boundary-hold)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -312,7 +314,7 @@ opt-in flags.
   file is narrated like the count: what is guaranteed is that the review which closes it was
   assigned that file.
 - **Counted once, measured, capped.** An id the tool already logged prints `repeat` and is not new
-  yield. `log-step --rejected N` (optional) records what the author judged the tool wrong about;
+  yield. `log-step --rejected N` (optional) records what the author judged the tool wrong about (`--rejected-ids`, ADR-077, names which: see Review precision below);
   `readiness` prints an advisory `review yield` line per tool (rounds, distinct gated ids, repeats,
   rejected; `review_yield` in `--json`) and nothing gates on it. After `review_round_cap` (default
   3) gated rounds of one tool with no clean round of its own between, or gated review cycles
@@ -445,6 +447,30 @@ green model proves no violation OF THE MODEL at its bounds; the RED case each co
 is the only link to the code. Born in this repo (ADR-059): in 2.11.0 and 2.14.0 the models found
 holes neither the code nor a fresh reviewer had seen.
 
+**Getting the jar (ADR-075).** `qa_ledger.py model-check --fetch-tlc` downloads the pinned
+`tla2tools.jar` v1.7.4 to `~/.uscha/tlc/1.7.4/tla2tools.jar` (one folder per version). It is run by a
+human, never by another verb: `model-check --run` never fetches by itself, and it does not combine with
+`--run` or `--json`. It opens one https URL, the pinned one (no URL, source or "skip TLS verification"
+option exists), follows a redirect only to another https target, stops after 60 s without an answer and
+cuts a download over 64 MB. It writes a temp file in the destination folder, checks the sha256 against the
+pin (`model_check.jar_sha256` when you set it) and only then renames it into place, so the destination
+never holds an unverified file; every failure (network, timeout, certificate, size, sha, an unwritable
+folder) exits 1 with the reason and leaves no file. A jar already there with the right sha is left alone
+(exit 0, "already present"); one with another sha is never overwritten (exit 1, the file named). `--run`
+looks for the jar in this order: `--jar`, then `model_check.jar`, then that default path -- no other
+folder is searched -- and verifies the sha256 of whichever it uses. `doctor` always shows one advisory row,
+`model checking (optional)`: the java version, and the jar at the default path as `ok`, `sha mismatch` or
+`missing`, with the fix (`model-check --fetch-tlc`, or "install a JDK 11+"); its exit code does not move.
+A corporate proxy that intercepts TLS makes the fetch fail by design: obtain the jar another way and pass
+`--jar`.
+
+**One manifest at a time (ADR-076).** `model-check --manifest PATH` (repeatable) limits both the check and
+`--run` to the named manifests, so one model can be re-measured without running every other. A path
+resolves against the working directory, then the root, and must be a declared manifest (a
+`docs/<feature>/models/models.json`); one that is not, or does not exist, is exit 2 naming it. With the
+flag the check reads only the ADRs whose `model_manifest` is one of the named ones; naming every manifest
+prints what naming none prints, and without the flag nothing changes.
+
 `check-terminado` and `top --json` seal EVERY configured repo since 2.11.0 (ADR-057): one verdict
 line per repo, the exit code of the aggregate, and a `repos[]` detail only when there are several
 (a single-repo payload is byte-identical to 2.10).
@@ -469,7 +495,8 @@ On the Claude target the installer also registers `hooks/guard-pr-gate.py`: whil
 `draft: true`. A draft passes; "ready for review" stays the human's act in the forge. The ledger is
 found up from the cwd, in a control folder beside the repo that maps it (`"path":
 "../backend-api"`), or at `USCHA_LEDGER`; none -> allow; a ledger without a readable engine ->
-block. A draft opened while red is recorded with
+block. A ledger that configures no repo is not green either: `pr-gate` exits 1 with `ok: false`, `repos: []` and a
+`reason` naming `init --add-repo`, and the hook blocks a ready PR with that reason (no ledger at all stays allow). A draft opened while red is recorded with
 `pr-opened-not-ready` and printed by `readiness` as an EXCEPTION. `doctor` reports `pr_guard:
 enforced | advisory` beside `golden_guard`. Like the golden hook it reads the call, not its effects:
 `gh api`, a script or a browser get through.
@@ -1179,7 +1206,7 @@ python qa_ledger.py exec-view --ledger QA-LEDGER.json --out build/exec [--json]
 |---|---|
 | `exec-acceptance.json` | one per criterion id: `ac`, `capability`, `area`, `status`, `criterion` |
 | `exec-capabilities.json` | the groups: `capability`, `title`, `promise`, `order` |
-| `exec-status.json` | one row from the ledger's `measured` block, `test_runs` and `release_bumps` |
+| `exec-status.json` | one row from the ledger's `measured` block, `test_runs` and `release_bumps`, plus `readinessReasons`, `evidenceCurrent` and `evidenceReason` (below) |
 | `exec-runs.json` | the repo's `test_runs`: `run`, `repo`, `at`, `status`, `minutes` |
 
 `status` is `green` (a passing testcase carries the id and no failing one), `red` (any failing or erroring testcase does),
@@ -1202,6 +1229,40 @@ A section joins the first capability whose `match` keyword is a case-insensitive
 `other`, and ids named only by a testcase are `unlisted`. With no block everything is one group, `all`. The block is checked
 by `init` and by the verb (T228 measures both): an unknown key, a duplicate or reserved id (`all`, `other`, `unlisted`) or an empty `match` is refused
 with the key named. Measured by T228 (AC-EX-01..07).
+
+**Two fields for a client-facing page (ADR-074, T228 AC-EX-08/09).** Both come from the function `readiness` itself calls for its
+completion gate; the view decides nothing and re-implements nothing.
+
+- `readinessReasons` is a list of text: exactly `completion.reasons` of `readiness --json --verbose` over the same ledger, the reasons
+  the completion floor (ADR-070) still holds open: a floor tool that never ran or ran before a code change, the static analyzers, the
+  tests, a declared corpus, an unconfirmed `origin: agent` item. An empty list means the completion gate holds no reason; it does not
+  say the score is uncapped, because the score can also be capped by other caps (open findings, an escalation) that `readiness` prints
+  and this field does not carry.
+- `evidenceCurrent` is `true` when the last witnessed `test-run` of the repo ran on the current code (the floor's tests rule: the run
+  passed and no code file changed since its tree), `false` otherwise, and `evidenceReason` says which: no witnessed run, the last run
+  failed, or code changed after `TR-n`. The JUnit files the rows were read from must also be the reports that run recorded, the same path
+  and the same bytes (`--junit` may name only those): a hand-made file, a copy under another name or an edited report leaves it `false`. With no JUnit report it is `false` ("no test report"), because every row then reads
+  `unmeasured`. With no readable ledger all three fields are `null` like every ledger field, and the reason is the `UNMEASURED` line of
+  the file's `meta`. The repo is `--repo`, else the only one the ledger names; with several and no `--repo` the two evidence fields are
+  `null` and `readinessReasons` still lists every repo's reasons.
+
+**The deck (ADR-074, T230).** The `uscha-exec-deck` skill turns the four datasets into one self-contained HTML deck, and nothing else:
+it runs `exec-view`, then `exec-deck-render.py`, then opens the file. The renderer reads only these datasets (and `language.artifacts`
+of `uscha.config.json`) and writes `reports/exec/exec-deck.html`, or `--out`.
+
+```bash
+python .claude/skills/uscha-devloop/qa_ledger.py exec-view --ledger QA-LEDGER.json --out reports/exec
+python .claude/skills/uscha-exec-deck/exec-deck-render.py [--data reports/exec] [--out reports/exec/exec-deck.html] [--config uscha.config.json] [--no-open]
+```
+
+Eight fixed slides: cover, at a glance, capabilities, the rule, what is open (12 criteria per slide; a message when none), run history
+(red runs shown), the two numbers with `readinessReasons` (always present), how to read it. When `evidenceCurrent` is not `true` every
+slide carries a "Draft: the evidence is not current" band with the reason. English and Spanish copy tables ship in the template, chosen
+by `language.artifacts` (default English; an unknown tag falls back to English with a note). The deck is deterministic (no clock),
+Python 3.8 standard library only, offline (no external resource of any kind), every dataset string HTML-escaped, and printable (with
+JavaScript off, or when printed, the slides flow one under another). A field the datasets carry as `null` reads "not measured".
+No acceptance dataset: exit 2, nothing written. Native PDF and PPTX export are not provided; the browser's "Print to PDF" is the PDF
+path.
 
 ## Witnessed static evidence (ADR-073, 2.28.0) - who ran this analyzer?
 
@@ -1281,3 +1342,92 @@ Two rules added by the ADR-073 amendment of 2026-12-07 (owner decisions). **A. T
 `static_commands` in one `warn` row; it reads only the config, and the exit code does not move. Installing an analyzer is never
 done (ADR-052). Measured by T229 (AC-SR-01..63). What stays trusted is the declared command: the engine proves "this command ran at
 this tree and wrote these bytes", never that the command analyzes anything.
+
+## Review precision (ADR-077) - which findings were wrong, per tool and per release?
+
+Uscha measures how much each review tool reports (`review yield`, ADR-062); this adds how often it was right. Two numbers, each under
+its own name, because the history only supports one of them.
+
+- **`log-step --rejected-ids ID[,ID...]`** names the findings of THIS pass the author judged wrong. Every id must appear in the pass's
+  `--findings` report (the ADR-070 format: a heading or bullet that starts with `XX-nn`); an id that does not is exit 2 and nothing is
+  written, and so is `--rejected N` with a different number of ids. `--rejected N` alone keeps working as before; its pass says how many,
+  not which, so it does not count toward precision. `--rejected-ids` on a pass with no counted findings report is exit 2 too (an empty list
+  included: there is no verdict to record). A pass whose report counts records `rejected_ids` (an empty list when nothing was
+  rejected) and `report_ids` (the ids that report names: the report file is git-ignored, so the ids precision is measured over travel on
+  the step).
+- **The verdict is narration.** It is the agent's own judgement, labelled so. A rejected gated id does NOT close its debt: the debt rule
+  (ADR-056 / ADR-060) still needs a fix, or a deferral a human confirmed. `converged` and `phase --require pr-ready` keep naming it.
+- **`qa_ledger.py review-precision [--repo R] [--json]`** is read-only. For each review tool (the `defaults.qa_tools_order` list, else the
+  three floor tools; the linters that `static-run` runs are not review tools) and each period it prints:
+  - **precision** = 1 - distinct rejected ids / distinct reported ids, over the passes that carry `rejected_ids`; `n/a` when no finding
+    was reported, `UNMEASURED` when no pass of the period carries the field. An id counts once per tool and per period, so a finding id
+    that restarts in a later pass of the same period (a second `CR-01`) is the same id: number findings uniquely within a release.
+  - **action rate** = (fixed + deferred) / reported over EVERY pass of the period, labelled `action rate`, never `precision`.
+  Periods are releases: a pass belongs to the first `release-bump` record at or after it (`release_bumps`), and the passes after the last
+  one are `current`. Every pass written before the field existed lacks it, so its period reads precision `UNMEASURED` and shows only the
+  action rate: the history never reads as a 100 % nobody measured.
+- **`readiness`** prints one advisory line, `--- review precision (current, advisory): ...`, and carries `review_precision` in `--json`,
+  only when a measured review pass is in `current`. Neither verb changes a score, a cap or an exit code.
+
+Measured by T233 (AC-PR-01..10). A human-signed verdict, a gate on precision and precision per severity are out of scope.
+
+## Architecture fitness (ADR-078) - does the declared boundary hold?
+
+`test-run` witnesses behaviour, `static-run` the analyzers, `security-scan` the secrets; `arch-run` witnesses the module boundaries a
+project declares. The engine does not parse imports and installs nothing: it runs the commands the project wrote and reads their exit
+codes, the one contract every architecture tool honours.
+
+**What you declare** (`uscha.config.json`):
+
+```json
+{"repos": [{"name": "backend-api", "path": "backend-api", "type": "maven",
+            "architecture_commands": ["mvn -B -q test -Dtest=ArchitectureTest"]}],
+ "architecture": {"timeout_s": 300}}
+```
+
+- `repos[].architecture_commands`: a nonempty list, each a string (platform shell) or a list of strings (argv), as `static_commands`. The
+  live `uscha.config.json` beside the ledger wins (only when it lists the repo), then the frozen copy. A malformed value is refused with
+  its key named.
+- `architecture.timeout_s` (default 300): bounds each command.
+
+Examples, one per stack (none is installed by the kit):
+
+| Stack | Tool | Declaration |
+|---|---|---|
+| Java | ArchUnit, run through the test runner | `"architecture_commands": ["mvn -B -q test -Dtest=ArchitectureTest"]` |
+| Python | import-linter | `"architecture_commands": ["lint-imports"]` |
+| JavaScript | dependency-cruiser | `"architecture_commands": ["npx depcruise src --config .dependency-cruiser.cjs"]` |
+
+**`qa_ledger.py arch-run --repo R [--json]`** runs every declared command in order, in the repo's `path`, whatever the earlier ones exit,
+and records each command's exit code and duration as `AR-n` in `arch_runs`.
+
+| Situation | Verdict | Exit |
+|---|---|---|
+| every command exits 0 | `HOLDS` | 0 |
+| any command exits non-zero | `BROKEN`, naming the command | 1 |
+| a command times out or cannot start (argv or a shell string; a missing tool is `could not start` on every platform, `cmd.exe` included) | `UNMEASURED`, naming the command and the cause | 2 |
+| nothing declared | UNMEASURED; nothing is written | 2 |
+
+A run with a non-zero command and a command that could not run is `BROKEN`: a measured break is never masked. `UNMEASURED` is never read
+as holding or as broken. The combined output of a run is written to `.uscha/arch/AR-n.log` beside the ledger (the directory ignores
+itself); the record keeps the path, its sha256, the exit codes and the durations, never the text, so a secret a tool prints cannot enter
+the committed ledger. A log is not a code change: it is outside the completion floor's code predicate, like `.uscha/reviews/`. A log is
+kept to 8 MiB; past that the rest is cut and the log says so with a `[the log is cut here` line.
+
+**Declared means fact.**
+
+- A `BROKEN` latest run writes a `gate:architecture` record, the plumbing `smoke-ingest` uses: it caps `readiness` at 65 and blocks
+  `converged` and `phase --require pr-ready`, each naming the command. A later `HOLDS` run clears it (latest per tool wins); an
+  `UNMEASURED` run does not.
+- A repo that declares the check and has no run, whose latest run is `UNMEASURED`, or whose `HOLDS` run is stale makes
+  `phase --require pr-ready` refuse, naming why. Stale is the completion floor's own code predicate, reused: a code path that differs
+  now from the tree the run began on. A Markdown-only change, the ledger and the engine's `.uscha` state are not code, and neither is a file
+  the declared commands themselves wrote (a report they leave in the tree is the run's own footprint, until someone edits it). A `HOLDS` run
+  is also stale when the commands declared now differ from the ones it ran (added, removed or changed), and when it was recorded with no git
+  stamp but git can be read now.
+- A repo that declares nothing reads `architecture: not declared` and is never blocked by it.
+- `readiness` prints one `--- architecture:` line per repo (`holds AR-n`, `broken AR-n: <command>`, `stale (...)`, `unmeasured (...)`,
+  `not declared`) and carries an `architecture` object per declaring repo in `--json`; the gates rollup counts the broken record like
+  any fact gate. It is NOT part of the completion floor, so a project that declares nothing is unchanged.
+
+Measured by T234 (AC-AF-01..11). The ledger holds no finding-level detail: the verdict is per command, the details are in the log file.

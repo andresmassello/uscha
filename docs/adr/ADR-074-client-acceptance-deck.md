@@ -9,10 +9,10 @@ model: not-needed -- a read-only view with no lifecycle and no gate; its two new
 ---
 # ADR-074: An executive acceptance deck -- a fixed-template skill renders the four `exec-view` datasets into one self-contained HTML deck
 
-## Status: Accepted -- decided by the owner on 2026-12-09 (an `adr-refine` interview, nine questions); not yet implemented.
+## Status: Accepted and implemented in 2.29.0 -- decided by the owner on 2026-12-09 (an `adr-refine` interview, nine questions).
 
-The criteria `AC-ED-01..11` and `AC-EX-08..09` are in `ACCEPTANCE.md` (unchecked), to be measured by T230 (the deck) and T228 (the two engine fields).
-They claim nothing the suite does not yet run (repo rule 2). Narrative for the datasets: ADR-072, amended by this ADR.
+The criteria `AC-ED-01..11` and `AC-EX-08..09` are in `ACCEPTANCE.md` (ticked), measured by T230 (the deck) and T228 (the two engine fields).
+They claim nothing the suite does not run (repo rule 2). Narrative for the datasets: ADR-072, amended by this ADR.
 
 ## Context
 

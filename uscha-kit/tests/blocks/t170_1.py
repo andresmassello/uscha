@@ -8,7 +8,7 @@ NL = chr(10)
 # the TAG, never HEAD -- in the release ritual HEAD becomes the NEW installer once X is committed.
 PREV_TAG = "v2.6.0"
 SKILLS = ("uscha-discovery", "uscha-adr-refine", "uscha-reverse-discovery", "uscha-characterize",
-          "uscha-devloop", "uscha-sysdoc", "uscha-rubric", "uscha-mirador", "uscha-status")
+          "uscha-devloop", "uscha-sysdoc", "uscha-rubric", "uscha-mirador", "uscha-status", "uscha-exec-deck")
 ORDER_NOTE = "the kit default order; your project" + chr(39) + "s risk profile may need fewer"
 BUILTIN_ROW = "code-review    builtin-assumed -- assumed, harness-provided, not measured"
 ENGRAM_MISSING = "engram (optional -- uscha does not require it): missing"
@@ -130,7 +130,7 @@ def empty_home_problems(proc, home):
     landed = (set(n for n in os.listdir(sk) if os.path.isdir(os.path.join(sk, n)))
               if os.path.isdir(sk) else set())
     if landed != set(SKILLS):
-        p.append("skills/ is not exactly the nine kit skill dirs: extra %r, missing %r"
+        p.append("skills/ is not exactly the ten kit skill dirs: extra %r, missing %r"
                  % (sorted(landed - set(SKILLS)), sorted(set(SKILLS) - landed)))
     return p
 

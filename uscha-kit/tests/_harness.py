@@ -379,6 +379,10 @@ def run_q_prof(d, *argv, eng, env, prof=None):
 
 
 QF_JSON_KEYS = ('completion', 'verdict', 'advisories', 'cap_key')
+# ADR-077 / ADR-078: readiness gains a `--- review precision` line (once reviews exist) and an always-on `--- architecture:`
+# line, and `review_precision` / `architecture` in --json; an engine from before them has neither
+QF_NEW_LINES = ('--- architecture:', '--- review precision')
+QF_JSON_KEYS = QF_JSON_KEYS + ('review_precision', 'architecture')
 
 
 def qf_norm(text):
@@ -396,7 +400,8 @@ def qf_norm(text):
         doc = json.loads(text)
     except ValueError:
         return ''.join(ln for ln in text.splitlines(True)
-                       if not ln.startswith('--- completion floor') and 'completion gate:' not in ln)
+                       if not ln.startswith('--- completion floor') and 'completion gate:' not in ln
+                       and not ln.startswith(QF_NEW_LINES))
     if isinstance(doc, dict):
         for k in QF_JSON_KEYS:
             doc.pop(k, None)

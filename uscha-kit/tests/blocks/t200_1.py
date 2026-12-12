@@ -13,6 +13,8 @@ SHIPPED = (
     ("uscha-mirador", "mirador-render.py"), ("uscha-mirador", "telemetry-extract.py"),
     ("uscha-mirador", "mirador.template.html"), ("uscha-mirador", "mirador-watch.sh"),
     ("uscha-mirador", "mirador-watch.ps1"),
+    # the renderer only: the template carries the Spanish copy table on purpose (ADR-074), so it is not scanned
+    ("uscha-exec-deck", "exec-deck-render.py"),
 )
 KIT_FILES = ("install-uscha.py", "workbench-doctor.sh", os.path.join("hooks", "guard-pr-gate.py"),
              os.path.join("hooks", "block-approved-writes.py"), os.path.join("pi", "golden-guard.js"),

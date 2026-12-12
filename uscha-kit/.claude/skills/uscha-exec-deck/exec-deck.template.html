@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<!--COPY_START
+{
+  "en": {
+    "title": "Acceptance report",
+    "nav_prev": "Previous",
+    "nav_next": "Next",
+    "not_measured": "not measured",
+    "min": "min",
+    "draft": "Draft: the evidence is not current",
+    "draft_unknown": "the datasets do not say whether the evidence is current",
+    "cover_eyebrow": "Acceptance report",
+    "cover_line": "{green} of {total} criteria proven",
+    "cover_sub": "A criterion is proven when an automated test names it and passed.",
+    "cover_date": "Test report of {date}",
+    "cover_nodate": "Report date: not measured",
+    "glance_eyebrow": "At a glance",
+    "glance_h": "How much is proven, what is not, and when it was last tested",
+    "fig_green": "criteria green: a test named each one and passed",
+    "fig_open": "criteria not green: listed in What is open",
+    "fig_run": "last test run",
+    "fig_release": "last release",
+    "caps_eyebrow": "What was promised",
+    "caps_h": "The promises, and how many criteria prove each one",
+    "rule_h": "A criterion is green only when a test names it and that test passed",
+    "rule_p": "A criterion that no test names is shown as not reported, never as green.",
+    "open_eyebrow": "What is open",
+    "open_h": "{n} criteria are not green",
+    "open_h_none": "Nothing is open",
+    "open_none": "No criteria are open.",
+    "open_page": " (page {i} of {n})",
+    "col_id": "Criterion",
+    "col_status": "Status",
+    "col_criterion": "What it promises",
+    "col_means": "What it means",
+    "col_run": "Run",
+    "col_date": "Date",
+    "col_result": "Result",
+    "col_minutes": "Duration",
+    "st_green": "Green",
+    "st_red": "Red",
+    "st_unmeasured": "Unmeasured",
+    "st_not_reported": "Not reported",
+    "st_unlisted": "Unlisted",
+    "sd_green": "A test names the criterion and passed.",
+    "sd_red": "A test names it and failed; one failure outweighs any pass.",
+    "sd_unmeasured": "Its test was skipped, or there is no test report.",
+    "sd_not_reported": "The criterion is listed, but no test names it.",
+    "sd_unlisted": "A test names it, but it is not in the list.",
+    "runs_eyebrow": "Test history",
+    "runs_h": "Recorded test runs, failed ones included",
+    "runs_none": "No test runs are recorded.",
+    "runs_sum": "{n} recorded runs: {p} passed, {f} failed. Bar height is the duration of each of the latest runs.",
+    "ready_eyebrow": "Two numbers",
+    "ready_h": "Proven behaviour and a closed-out process are different questions",
+    "ready_acc_q": "Does the system do what was promised?",
+    "ready_acc_a": "Acceptance: the criteria a passing test names, from the ledger.",
+    "ready_score_q": "Is the project's own checklist closed out?",
+    "ready_score_a": "Readiness, from the ledger.",
+    "ready_why": "It is not closed out because:",
+    "ready_none": "The completion gate holds no open reason.",
+    "read_eyebrow": "How to read this report",
+    "read_h": "Five statuses, and a view rather than a gate",
+    "read_note": "This report is a view, not a gate: it shows the evidence and approves nothing. It reads the test report as it is, so it is only as current as the test run behind it.",
+    "lang_note": "Language \"{lang}\" has no copy table here; showing English."
+  },
+  "es": {
+    "title": "Informe de aceptación",
+    "nav_prev": "Anterior",
+    "nav_next": "Siguiente",
+    "not_measured": "no medido",
+    "min": "min",
+    "draft": "Borrador: la evidencia no está vigente",
+    "draft_unknown": "los datos no dicen si la evidencia está vigente",
+    "cover_eyebrow": "Informe de aceptación",
+    "cover_line": "{green} de {total} criterios comprobados",
+    "cover_sub": "Un criterio está comprobado cuando una prueba automática lo nombra y pasó.",
+    "cover_date": "Informe de pruebas del {date}",
+    "cover_nodate": "Fecha del informe: no medida",
+    "glance_eyebrow": "De un vistazo",
+    "glance_h": "Cuánto está comprobado, qué no, y cuándo se probó por última vez",
+    "fig_green": "criterios en verde: una prueba nombró a cada uno y pasó",
+    "fig_open": "criterios que no están en verde: figuran en Qué está abierto",
+    "fig_run": "última corrida de pruebas",
+    "fig_release": "última versión",
+    "caps_eyebrow": "Qué se prometió",
+    "caps_h": "Las promesas, y cuántos criterios prueban cada una",
+    "rule_h": "Un criterio está en verde solo cuando una prueba lo nombra y esa prueba pasó",
+    "rule_p": "Un criterio que ninguna prueba nombra se muestra como no reportado, nunca como verde.",
+    "open_eyebrow": "Qué está abierto",
+    "open_h": "{n} criterios no están en verde",
+    "open_h_none": "No hay nada abierto",
+    "open_none": "No hay criterios abiertos.",
+    "open_page": " (página {i} de {n})",
+    "col_id": "Criterio",
+    "col_status": "Estado",
+    "col_criterion": "Qué promete",
+    "col_means": "Qué significa",
+    "col_run": "Corrida",
+    "col_date": "Fecha",
+    "col_result": "Resultado",
+    "col_minutes": "Duración",
+    "st_green": "Verde",
+    "st_red": "Rojo",
+    "st_unmeasured": "Sin medir",
+    "st_not_reported": "No reportado",
+    "st_unlisted": "No listado",
+    "sd_green": "Una prueba nombra el criterio y pasó.",
+    "sd_red": "Una prueba lo nombra y falló; un fallo pesa más que cualquier acierto.",
+    "sd_unmeasured": "Su prueba se omitió, o no hay informe de pruebas.",
+    "sd_not_reported": "El criterio está en la lista, pero ninguna prueba lo nombra.",
+    "sd_unlisted": "Una prueba lo nombra, pero no está en la lista.",
+    "runs_eyebrow": "Historial de pruebas",
+    "runs_h": "Corridas de pruebas registradas, también las fallidas",
+    "runs_none": "No hay corridas de pruebas registradas.",
+    "runs_sum": "{n} corridas registradas: {p} pasaron, {f} fallaron. La altura de cada barra es la duración de las últimas corridas.",
+    "ready_eyebrow": "Dos números",
+    "ready_h": "Comportamiento comprobado y proceso cerrado son preguntas distintas",
+    "ready_acc_q": "¿El sistema hace lo prometido?",
+    "ready_acc_a": "Aceptación: los criterios que nombra una prueba que pasó, según el registro.",
+    "ready_score_q": "¿Está cerrada la lista de control del propio proyecto?",
+    "ready_score_a": "Preparación (readiness), según el registro.",
+    "ready_why": "No está cerrada porque:",
+    "ready_none": "La compuerta de cierre no tiene motivos abiertos.",
+    "read_eyebrow": "Cómo leer este informe",
+    "read_h": "Cinco estados, y una vista en lugar de una compuerta",
+    "read_note": "Este informe es una vista, no una compuerta: muestra la evidencia y no aprueba nada. Lee el informe de pruebas tal como está, así que está tan vigente como la corrida de pruebas que lo respalda.",
+    "lang_note": "El idioma \"{lang}\" no tiene tabla de textos aquí; se muestra inglés."
+  }
+}
+COPY_END-->
+<style>
+:root{--dark:#0F2A30;--light:#F5F7F4;--light2:#E4EBE7;--ink:#12262B;--body:#45585C;--accent:#B83A0B;--pass:#1E7A50;--wait:#8A5A00;--waitfill:#E9B949;--onDark:#F5F7F4;--onDarkSoft:#B9CCCC;
+--u:calc(100vw / 1920);--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+html.js{--u:min(calc(100vw / 1920),calc(100vh / 1080))}
+*{box-sizing:border-box}
+html,body{margin:0;background:#1b2a2d}
+body{font-family:var(--font)}
+.slide{position:relative;display:flex;flex-direction:column;width:calc(1920 * var(--u));min-height:calc(1080 * var(--u));margin:0 auto 2px;padding:3.5em 4em 3em;font-size:calc(32 * var(--u));line-height:1.35;background:var(--light);color:var(--ink)}
+.slide h1,.slide h2,.slide h3{margin:0;letter-spacing:-0.02em;line-height:1.08}
+.slide h1{font-size:3.4em;font-weight:700;margin-top:.3em}
+.slide h2{font-size:2em;font-weight:700}
+.slide h3{font-size:1em;font-weight:700}
+.slide p{margin:0}
+.eyebrow{font-size:.75em;font-weight:600;color:var(--accent);margin:0 0 .6em !important}
+.lede{font-size:1em;color:var(--body);margin-top:.8em !important;max-width:44em}
+.note,.a,.foot{font-size:.75em;color:var(--body)}
+.foot{position:absolute;left:5.3em;bottom:2em}
+.pos{position:absolute;right:2.7em;bottom:1.1em;font-size:.55em;color:var(--body)}
+.nm{color:var(--wait);font-style:italic}
+.draft-band{background:var(--accent);color:#FBF6F2;font-size:.7em;padding:.5em 1em;border-radius:.4em;margin:0 0 1.4em !important}
+[data-theme=dark]{background:var(--dark);color:var(--onDark)}
+[data-theme=dark] .note,[data-theme=dark] .foot,[data-theme=dark] .lede,[data-theme=dark] .pos{color:var(--onDarkSoft)}
+[data-theme=dark] .eyebrow{color:#F2A27E}
+[data-theme=accent]{background:var(--accent);color:#FBF6F2;justify-content:center}
+[data-theme=accent] .lede,[data-theme=accent] .pos{color:#FBE3D6}
+[data-theme=accent] .draft-band{background:var(--dark)}
+[data-kind=cover] .big{font-size:1.25em;line-height:1.2;margin-top:1em;max-width:30em}
+[data-kind=cover] .rule{height:.2em;width:7em;background:#F2A27E;margin-top:1.6em}
+.figs{display:grid;grid-template-columns:repeat(4,1fr);gap:.9em;margin-top:2em}
+.fig{background:#fff;border:2px solid var(--light2);border-radius:.6em;padding:1.1em 1em}
+.fig .num{font-size:2.2em;line-height:1;font-weight:700;overflow-wrap:anywhere}
+.num.ok{color:var(--pass)}
+.num.wait{color:var(--wait)}
+.fig .lab{font-size:.75em;color:var(--body);margin-top:.5em}
+.caps{display:flex;flex-direction:column;gap:.6em;margin-top:1.2em}
+.cap{display:grid;grid-template-columns:1fr 17em;gap:1.2em;align-items:center;padding-bottom:.6em;border-bottom:2px solid var(--light2)}
+.cap .what{font-size:.75em;color:var(--body);margin-top:.2em}
+.bar{display:flex;align-items:center;gap:.6em}
+.track{flex:1;height:.9em;background:var(--light2);border-radius:.45em;display:flex;overflow:hidden}
+.fill{background:var(--pass)}
+.fillred{background:var(--accent)}
+.fillwait{background:var(--waitfill)}
+.count{font-size:1em;font-weight:700;min-width:3.2em;text-align:right}
+.split{display:grid;grid-template-columns:1fr 1.3fr;gap:1.2em;margin-top:1.6em}
+.card{background:#fff;border:2px solid var(--light2);border-radius:.6em;padding:1.2em}
+.card .num{font-size:3em;line-height:1;font-weight:700}
+.card .q{font-weight:600;margin-top:.5em}
+.card .a{margin-top:.4em}
+.card ul{margin:.4em 0 0;padding-left:1.2em;font-size:.75em;color:var(--body)}
+.card li{margin-bottom:.3em}
+.status{border-collapse:collapse;width:100%;margin-top:1em;font-size:.75em}
+.status th{text-align:left;font-size:1em;color:var(--body);padding:0 .8em .4em 0;border-bottom:2px solid currentColor}
+.status td{padding:.35em .8em .35em 0;border-bottom:2px solid var(--light2);vertical-align:top}
+[data-theme=dark] .status td{border-bottom-color:#2C4A50}
+[data-theme=dark] .status th{color:var(--onDarkSoft)}
+.status .name{font-weight:600;white-space:nowrap}
+.open td{padding:.22em .8em .22em 0;font-size:.85em}
+.area{display:inline;margin-left:.9em;font-weight:400;font-size:.75em;color:var(--body)}
+.status+.note{margin-top:1em}
+.chip{display:inline-block;padding:.05em .6em;border-radius:1em;font-size:.85em;font-weight:600;background:var(--light2);color:var(--ink);white-space:nowrap}
+.chip.green{background:#D6EBDF;color:var(--pass)}
+.chip.red{background:#FBEDE6;color:var(--accent)}
+.chip.unmeasured,.chip.not-reported,.chip.unlisted{background:#FBF0D3;color:var(--wait)}
+.page{margin-left:.5em;color:var(--body)}
+.chart{display:flex;align-items:flex-end;gap:.2em;height:4.2em;margin:.8em 0 .4em;border-bottom:2px solid var(--ink)}
+.rbar{flex:1 1 0;max-width:2.4em;min-height:2px}
+.slide h2+.note{margin-top:.6em}
+.rbar.pass{background:var(--pass)}
+.rbar.fail{background:#FBEDE6;border:2px solid var(--accent)}
+.lang-note{font-size:.6em;color:var(--onDarkSoft);margin-top:.8em !important}
+.nav{display:none}
+html.js .slide{display:none;margin-bottom:0}
+html.js .slide.on{display:flex}
+html.js body{min-height:100vh;display:flex;align-items:center;justify-content:center}
+html.js .nav{display:flex;position:fixed;left:1em;bottom:.6em;gap:.5em;z-index:5}
+.nav button{font:inherit;font-size:14px;padding:.3em .9em;border:1px solid #8aa;background:#F5F7F4;color:#12262B;border-radius:6px;cursor:pointer}
+@page{size:1920px 1080px;margin:0}
+@media print{
+  html,body{background:#fff}
+  html.js .slide,.slide{display:flex !important;page-break-after:always;break-after:page;margin:0}
+  .nav,html.js .nav{display:none !important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+{{slides}}
+<nav class="nav"><button type="button" id="prev">{{prev}}</button><button type="button" id="next">{{next}}</button></nav>
+<script>
+(function(){
+  var d=document,s=[].slice.call(d.querySelectorAll('.slide')),i=0;
+  if(!s.length){return;}
+  d.documentElement.className+=' js';
+  function show(n){
+    i=Math.max(0,Math.min(s.length-1,n));
+    s.forEach(function(e,k){e.classList.toggle('on',k===i);});
+  }
+  d.getElementById('prev').addEventListener('click',function(){show(i-1);});
+  d.getElementById('next').addEventListener('click',function(){show(i+1);});
+  d.addEventListener('keydown',function(e){
+    var k=e.key;
+    if(k==='ArrowRight'||k==='PageDown'||k===' '){e.preventDefault();show(i+1);}
+    else if(k==='ArrowLeft'||k==='PageUp'){e.preventDefault();show(i-1);}
+    else if(k==='Home'){show(0);}
+    else if(k==='End'){show(s.length-1);}
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

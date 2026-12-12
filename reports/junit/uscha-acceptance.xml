@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="906" failures="0" errors="0" skipped="1" timestamp="2026-12-08T23:51:56.603477Z">
+<testsuite name="uscha-acceptance" tests="974" failures="0" errors="0" skipped="3" timestamp="2026-12-12T21:24:06.341872Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -57,6 +57,7 @@
   <testcase classname="uscha.acceptance" name="AC-GM-07_goldencov">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-GM-08_goldencov">
+    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-EP-01_evidence-origin">
   </testcase>
@@ -1642,6 +1643,7 @@
   <testcase classname="uscha.acceptance" name="AC-SEC-32_hygiene-batch">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-07_engine-temp-hygiene">
+    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-08_engine-temp-hygiene">
   </testcase>
@@ -1672,6 +1674,10 @@
   <testcase classname="uscha.acceptance" name="AC-EX-06_exec-view">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-EX-07_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-08_exec-view">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EX-09_exec-view">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SR-01_static-run">
   </testcase>
@@ -1798,6 +1804,138 @@
   <testcase classname="uscha.acceptance" name="AC-SR-62_static-run">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SR-63_static-run">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-01_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-02_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-03_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-04_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-05_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-06_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-07_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-08_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-09_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-10_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-ED-11_exec-deck">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-01_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-02_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-03_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-04_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-05_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-06_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-07_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-08_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-09_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-10_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-11_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-TF-12_tlc-fetch">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-01_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-02_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-03_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-04_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-05_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-06_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-07_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-08_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-09_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KL-10_ritual-limits">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-01_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-02_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-03_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-04_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-05_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-06_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-07_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-08_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-09_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-PR-10_review-precision">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-01_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-02_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-03_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-04_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-05_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-06_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-07_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-08_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-09_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-10_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-AF-11_architecture-fitness">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-01_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-02_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-03_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-04_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-05_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-06_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-07_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-08_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-09_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-10_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-11_skills-eval">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-SE-12_skills-eval">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
   </testcase>

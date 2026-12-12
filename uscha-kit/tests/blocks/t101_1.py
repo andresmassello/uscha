@@ -27,7 +27,7 @@ ext = os.path.isfile(os.path.join(kit, "pi", "golden-guard.js"))  # the extensio
 # `all` lists pi; `both` does not (legacy)
 spec = importlib.util.spec_from_file_location("iu", os.path.join(kit, "install-uscha.py"))
 iu = importlib.util.module_from_spec(spec); spec.loader.exec_module(iu)
-ok = (present == 9 and marker and healthy is True and unhealthy is False
+ok = (present == 10 and marker and healthy is True and unhealthy is False
       and pi_guard == "advisory" and cl_guard == "enforced" and ext
       # scoped to pi: `all` must INCLUDE it, `both` must not. Pinning the whole list here made
       # this test break every time a target was added -- that roster is T107's subject (1.53.0).

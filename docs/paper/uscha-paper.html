@@ -86,8 +86,8 @@ as a thesis and put under its own instruments rather than asserted. The
 methodology also applies its own Lean discipline reflexively: a meta-invariant
 that keeps a growing set of good gates from becoming an audit (over-processing
 waste), enforced by collapsing every persisted gate into a single readiness
-verdict. A reference implementation (nine agent skills and a dependency-free
-Python engine with 78 subcommands and adapters for eleven language stacks) is
+verdict. A reference implementation (ten agent skills and a dependency-free
+Python engine with 80 subcommands and adapters for eleven language stacks) is
 described, together with its design validation: two adversarial audits (231
 agent evaluations) that initially found the central principle inverted in code
 and drove its re-wiring; a systematic cross-examination against classical
@@ -563,14 +563,14 @@ its threshold is a declared requirement or a kit default.</div>
 
 <h2>5&nbsp;&nbsp;Reference Implementation</h2>
 
-<p>The reference implementation packages the methodology as nine agent skills
+<p>The reference implementation packages the methodology as ten agent skills
 &mdash; the two specification fronts (<code>discovery</code>,
 <code>reverse-discovery</code>), a Socratic interview for an already-scoped
 feature (<code>adr-refine</code>), the loop orchestrator (<code>devloop</code>),
 golden capture (<code>characterize</code>), a two-audience documentation
 generator (<code>sysdoc</code>), the rubric grader adapter (<code>rubric</code>),
-and two read-only status views, a dashboard (<code>mirador</code>) and an in-chat
-readout (<code>status</code>) &mdash; plus the engine (78 subcommands). Three
+and three read-only views, a dashboard (<code>mirador</code>), an in-chat
+readout (<code>status</code>) and an executive acceptance deck (<code>exec-deck</code>) &mdash; plus the engine (80 subcommands). Three
 properties matter for portability. First, the skills are markdown instruction
 files readable by any instruction-following agent; the engine is invoked
 identically from any of them. Second, every LLM-judgment interface is a
@@ -581,7 +581,7 @@ loop. Third, the mechanical prohibition (the agent must not write approved
 golden fixtures) is enforced by a pre-tool-use hook at the runtime boundary,
 not by instruction &mdash; during development of the implementation itself the
 hook blocked one of its author's own commands, which is the property working
-as designed. Since 2.12.0 a second hook on the same runtime keeps a pull request a draft while the gate is red. Table&nbsp;3 maps the nine skills to the phase each serves.</p>
+as designed. Since 2.12.0 a second hook on the same runtime keeps a pull request a draft while the gate is red. Table&nbsp;3 maps the ten skills to the phase each serves.</p>
 
 <table class="tab">
 <tr><th>Skill</th><th>Front / phase</th><th>Role</th></tr>
@@ -593,9 +593,10 @@ as designed. Since 2.12.0 a second hook on the same runtime keeps a pull request
 <tr><td><code>sysdoc</code></td><td>reporting</td><td>two-audience (commercial + technical) HTML deck generated from the ledger</td></tr>
 <tr><td><code>rubric</code></td><td>advisory gate</td><td>thin adapter that grades against a versioned <code>RUBRIC.md</code> via the vendor-neutral JSON contract</td></tr>
 <tr><td><code>mirador</code></td><td>reporting</td><td>read-only dashboard rendered from the ledger: readiness, measured acceptance, loop burn-down, and per-figure receipts</td></tr>
-<tr class="last"><td><code>status</code></td><td>reporting</td><td>the same measured facts as a one-line in-chat readout, for surfaces with no persistent status line</td></tr>
+<tr><td><code>status</code></td><td>reporting</td><td>the same measured facts as a one-line in-chat readout, for surfaces with no persistent status line</td></tr>
+<tr class="last"><td><code>exec-deck</code></td><td>reporting</td><td>one offline HTML deck for a client, rendered only from the measured acceptance datasets and marked as a draft when the evidence is not current</td></tr>
 </table>
-<div class="tabcap"><b>Table 3.</b> The nine agent skills. Each is a markdown
+<div class="tabcap"><b>Table 3.</b> The ten agent skills. Each is a markdown
 instruction file readable by any instruction-following agent; the engine is
 invoked identically from each.</div>
 

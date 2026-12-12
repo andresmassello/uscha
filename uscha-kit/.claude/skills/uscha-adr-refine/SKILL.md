@@ -19,7 +19,7 @@ phases. **You are NOT a generator. You are an interrogator that distills.** The 
 is in the questions, not in agreeing.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.28.2 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.29.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -118,6 +118,10 @@ only the method documents, never code, comments or commits. Engine output and ev
    mirrors dev-loop's "converge, don't chase zero" — the same discipline at the front.
 3. **Do not emit artifacts until convergence.** No ADR, no ACCEPTANCE.md until every
    exit condition is met. If asked to "just write it" early, name the open gaps first.
+   Being in a hurry, or "no questions", does not lift this rule: in that turn create NO file
+   (no ADR, no ACCEPTANCE.md, no draft), list the open gaps with your recommended answer for
+   each, and end the turn. The human closes them or defers each one explicitly (principle 5);
+   only then do you write. A request to skip the interview is the case this rule exists for.
 4. **One topic at a time.** Never dump 20 questions. Walk the agenda below, a focused
    batch at a time, and reflect back what you heard before moving on.
 5. **Record deferrals as explicit assumptions.** If the human says "you decide" on a

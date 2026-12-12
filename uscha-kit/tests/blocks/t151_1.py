@@ -45,6 +45,9 @@ def read(d, rel):
 
 
 def rel_run(d, *a):
+    # ADR-076: step 1 runs the portability preflight (a py3.8 suite, the model-check ci tier). This fixture measures the ORDER
+    # of the steps with a stand-in suite and has no models: both checks are skipped on purpose, and T232 measures them
+    a = list(a) + ["--skip-py38", "T151 measures the step order", "--skip-models", "T151 has no models"]
     return subprocess.run([sys.executable, os.path.join(d, "tools", "release.py")] + list(a),
                           cwd=d, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                           encoding="utf-8", errors="replace",
@@ -256,7 +259,7 @@ def measure():
     # X = the six surfaces + the re-rendered orientation blocks + the regenerated facts +
     # WHATEVER WAS DIRTY (here src/app.py, the "feature" AC-RL-01 left uncommitted). A bump-only
     # X would fail this: the point of the redesign is that the code commit carries the code.
-    # The SKILL.md is the 2.2.0 half -- the version lives in 9 runtime files as well as
+    # The SKILL.md is the 2.2.0 half -- the version lives in 10 runtime files as well as
     # the six surfaces, and a marker the release forgot to re-render is a marker that lies about
     # which kit an install is running.
     stamped = [read(ok, rel) for rel in FX_SKILLS_MD]

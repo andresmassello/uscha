@@ -6,10 +6,10 @@ model: not-needed -- the fetch has one invariant, that the destination never hol
 ---
 # ADR-075: TLC reachable on a client install -- `model-check --fetch-tlc` downloads the pinned jar into a default location the engine finds, and `doctor` says how
 
-## Status: Accepted -- decided by the owner on 2026-12-09 (an `adr-refine` interview, six questions); not yet implemented.
+## Status: Accepted and implemented in 2.29.0 -- decided by the owner on 2026-12-09 (an `adr-refine` interview, six questions).
 
-The criteria `AC-TF-01..12` are in `ACCEPTANCE.md` (unchecked), to be measured by T231.
-They claim nothing the suite does not yet run (repo rule 2). The pin itself (TLC v1.7.4 and its sha256) is ADR-061's and is unchanged; ADR-061 is amended by this ADR.
+The criteria `AC-TF-01..12` are in `ACCEPTANCE.md` (ticked), measured by T231.
+They claim nothing the suite does not run (repo rule 2). The pin itself (TLC v1.7.4 and its sha256) is ADR-061's and is unchanged; ADR-061 is amended by this ADR.
 
 ## Context
 
@@ -31,8 +31,9 @@ Options considered for how the jar gets there:
    - downloads ONLY the pinned URL (`_MK_TLC_URL`), over https only;
    - verifies the sha256 BEFORE placing the file: it downloads to a temp file in the destination directory, verifies, then renames atomically;
    - is run only by a human: never by the suite, CI or another verb, and `model-check --run` never fetches implicitly;
-   - in tests, has its source replaced by a local file and the pin replaced by the existing `model_check.jar_sha256` override, so the suite never
-     reaches the network.
+   - in tests, has its network opener replaced: `_mk_fetch_tlc` takes the opener as an argument, so T231 injects one that serves local bytes,
+     times out, fails or redirects, and the real opener (`_mk_open_pinned`, which takes no argument and opens only the pinned URL) is replaced by a
+     guard that counts calls and must count zero. No env var or config key changes the URL, so the suite never reaches the network.
    Rejected: B above.
 2. **Location and lookup.** The default location is `~/.uscha/tlc/1.7.4/tla2tools.jar`, a folder per version, so a future pin bump never collides with
    or "mismatches" the old jar. `model-check --run` looks up `--jar`, then `model_check.jar`, then the default location: the explicit always wins, and
@@ -97,8 +98,8 @@ ADR-061 (the pin and `model-check`, amended by this ADR) and ADR-052 (the instal
   `doctor` row), `uscha-kit/REFERENCE.md`, `docs/adr/INDEX.md`, `ACCEPTANCE.md`, a new suite block T231, the changelog.
 - Patterns: the existing `_MK_TLC_*` constants and the `model_check.jar_sha256` override; the sha check `--run` already performs; the ADR-052
   reporting style for `doctor`.
-- Tests: RED first, one case per criterion. T231 replaces the source with a local file and the pin with the `jar_sha256` override, so no case reaches
-  the network; a source scan measures the single network entry point.
+- Tests: RED first, one case per criterion. T231 injects the opener (local bytes, a timeout, a failure, a redirect) and guards the real one, so no
+  case reaches the network; a source scan measures the single network entry point.
 
 ## Verification
 

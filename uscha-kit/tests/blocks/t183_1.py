@@ -119,6 +119,10 @@ def dproject(out, strip_lang):
             if t.startswith("[ !] static_commands not declared for:"):
                 skip_detail = True
                 continue
+            # ADR-075 adds one always-shown advisory row (title + detail): java and the pinned TLC jar
+            if t.startswith("[OK] model checking (optional):"):
+                skip_detail = True
+                continue
             kept.append(l)
         lines = kept
     i = next((k for k, l in enumerate(lines) if "[OK] project:" in l), None)

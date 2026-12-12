@@ -1,4 +1,4 @@
-import contextlib, importlib.util, io, json, os, shlex, shutil, subprocess, sys, tempfile, time
+import contextlib, importlib.util, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
 from pathlib import PureWindowsPath
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
@@ -200,6 +200,34 @@ def case20():
     return True, "error check + the other checks + exit 1; the base printed only the refusal"
 
 
+MK_ROW = "model checking (optional):"
+
+
+def drop_mk_row(text, as_json):
+    """ADR-075 adds one advisory `ok` row to every doctor readout (java + the pinned TLC jar). Remove it, and the one it adds to
+    the ok count, so the rest of the readout is still compared byte for byte with the base engine."""
+    if as_json:
+        doc = json.loads(text)
+        kept = [c for c in doc.get("checks", []) if not str(c.get("title", "")).startswith(MK_ROW)]
+        doc["ok"] = doc.get("ok", 0) - (len(doc.get("checks", [])) - len(kept))
+        doc["checks"] = kept
+        return json.dumps(doc, indent=2, ensure_ascii=False)
+    out, skip, gone = [], False, 0
+    for ln in text.split(chr(10)):
+        if skip and ln.startswith("       "):
+            skip = False
+            continue
+        skip = False
+        if ln.strip().startswith("[OK] " + MK_ROW):
+            skip, gone = True, gone + 1
+            continue
+        m = re.match(r"^RESULT: (\d+) ok", ln)
+        if m and gone:
+            ln = "RESULT: %d ok" % (int(m.group(1)) - gone) + ln[m.end():]
+        out.append(ln)
+    return chr(10).join(out)
+
+
 def case21():
     if OLD is None:
         return None, "the base engine is not in git: the comparison is UNMEASURED"
@@ -221,6 +249,12 @@ def case21():
             tempfile.tempdir = saved_td
         # the base engine (1ca9649) still printed this one title in Spanish; T200 made it English
         oo = oo.replace("QA tools no instaladas", "QA tools not installed")
+        # ADR-074 registers a tenth skill: a COMPLETE skill set reads alike whatever its size (a partial one, n/m, still differs)
+        on, oo = (re.sub(r"skills (\d+)/\1 next to the engine", "skills all next to the engine", x) for x in (on, oo))
+        on = on.replace("uscha-status, uscha-exec-deck", "uscha-status")   # ...and its name closes the detail list
+        on = drop_mk_row(on, bool(extra))         # ADR-075: the one always-shown row the base engine does not have
+        if extra:                                 # both sides re-dumped alike, so only content is compared
+            oo = json.dumps(json.loads(oo), indent=2, ensure_ascii=False)
         if (cn, norm(on, pairs_new), en) != (co, norm(oo, pairs_old), eo):
             return False, "a healthy config with no registered hook reads differently (%s): exit %s vs %s" % (
                 "json" if extra else "text", cn, co)

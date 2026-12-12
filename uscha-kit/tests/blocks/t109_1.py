@@ -1,6 +1,6 @@
 import io, os, sys
 kit = sys.argv[1]
-READOUT = {"mirador", "status"}
+READOUT = {"mirador", "status", "exec-deck"}
 LABELS = ("START]", "Method:", "Here:", "Output:", "Next:", "Stop:")
 bad = []
 for tree in (os.path.join(".claude", "skills"),):

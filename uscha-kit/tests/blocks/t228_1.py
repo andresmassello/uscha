@@ -2,7 +2,7 @@ import io, json, os, re, subprocess, sys, tempfile
 kit = os.path.abspath(sys.argv[1])
 root = os.path.dirname(kit)
 sys.path.insert(0, os.path.join(kit, "tests"))
-from _harness import sidecar, run_engine
+from _harness import sidecar, run_engine, run_q
 import _suite_tmp as st
 ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 NL = chr(10)
@@ -343,8 +343,154 @@ def case07():
     return not p, "; ".join(p[:3]) or "REFERENCE names the verb and the key; the ADR carries its model decision and is indexed"
 
 
+# ADR-074 (AC-EX-08/09): the two engine fields the deck reads. They are measured against `readiness` itself over a real
+# throw-away git repo with a witnessed test-run, never against a constant.
+HOME_ISO = tempfile.mkdtemp(prefix="uscha-ex-home-")
+TMPS.append(HOME_ISO)
+ENV = dict(os.environ, HOME=HOME_ISO, USERPROFILE=HOME_ISO, PYTHONIOENCODING="utf-8")
+for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "USCHA_JOBS", "USCHA_LEDGER", "USCHA_QA_LEDGER", "GIT_DIR", "GIT_WORK_TREE",
+           "USCHA_READINESS_CAP_ONLY"):
+    ENV.pop(_k, None)
+XPY = sys.executable.replace(chr(92), "/")
+RUN_PY = ("import os" + NL
+          + "os.makedirs('reports', exist_ok=True)" + NL
+          + "open(os.path.join('reports', 'junit.xml'), 'w').write('<testsuite tests=\"1\" failures=\"0\" "
+          + "timestamp=\"2026-01-02T03:04:05Z\"><testcase name=\"AC-AA-01_it_works\"/></testsuite>')" + NL)
+
+
+def gitrepo(test_run=True):
+    """A real git repo, a config naming a test command, an initialised ledger and (optionally) one witnessed test-run."""
+    d = tmp()
+    files = {"a.py": "v = 0" + NL, "run.py": RUN_PY, ".gitignore": "__pycache__/" + NL + "reports/copy.xml" + NL + "reports/hand-made.xml" + NL,
+             "ACCEPTANCE.md": "# Acceptance" + NL + "- [ ] AC-AA-01 - it works" + NL}
+    for name, body in files.items():
+        write(os.path.join(d, name), body)
+    cfg = {"version": "1.0.0", "project": "backend-api",
+           "defaults": {"test_command_python": [XPY, "run.py"], "acceptance_file": "ACCEPTANCE.md"},
+           "repos": [{"name": "api", "path": ".", "type": "python"}], "integration": {"enabled": False}}
+    write(os.path.join(d, "uscha.config.json"), json.dumps(cfg, indent=2) + NL)
+    for argv in (["git", "init", "-q"], ["git", "config", "user.email", "t@t"], ["git", "config", "user.name", "t"],
+                 ["git", "config", "core.autocrlf", "false"], ["git", "add", "-A"], ["git", "commit", "-qm", "base"]):
+        subprocess.run(argv, cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENV)
+    r = run_q(d, "init", "--config", "uscha.config.json", eng=ENG, env=ENV)
+    assert r.returncode == 0, r.stdout + r.stderr
+    if test_run:
+        r = run_q(d, "test-run", "--repo", "api", eng=ENG, env=ENV)
+        assert r.returncode == 0, r.stdout + r.stderr
+    return d
+
+
+def xview(d):
+    """exec-view over the repo, returning (the datasets' status row, the process)"""
+    out = os.path.join(tmp(), "o")
+    r = run_q(d, "exec-view", "--ledger", "QA-LEDGER.json", "--out", out, "--junit", "reports/junit.xml", "--json",
+              eng=ENG, env=ENV)
+    row = jload(os.path.join(out, "exec-status.json"))["rows"][0] if r.returncode == 0 else None
+    return row, r
+
+
+def readiness(d):
+    r = run_q(d, "readiness", "--ledger", "QA-LEDGER.json", "--json", "--verbose", eng=ENG, env=ENV)
+    return json.loads(r.stdout), r
+
+
+def case08():
+    """readinessReasons is the list `readiness` itself prints (completion.reasons of --json --verbose); null without a ledger"""
+    p = []
+    d = gitrepo(test_run=True)
+    row, r = xview(d)
+    if row is None:
+        return False, "exec-view exit %r: %s" % (r.returncode, (r.stdout + r.stderr)[-200:])
+    rd, rr = readiness(d)
+    want = (rd.get("completion") or {}).get("reasons")
+    got = row.get("readinessReasons")
+    if not want:
+        return False, "the fixture is expected to have open completion reasons, readiness printed %r (exit %r)" % (want, rr.returncode)
+    if got != want:
+        p.append("readinessReasons %r != readiness %r" % (got, want))
+    if not (isinstance(got, list) and all(isinstance(x, str) for x in got)):
+        p.append("readinessReasons is not a list of strings: %r" % (got,))
+    # no ledger at all: the field is null, never an invented empty list
+    d2 = fixture(ledger=False)
+    out2 = os.path.join(tmp(), "o")
+    r2 = view(d2, out2)
+    s2 = rows_of(out2, "exec-status.json")[0] if r2.returncode == 0 else {}
+    if r2.returncode != 0 or "readinessReasons" not in s2 or s2["readinessReasons"] is not None:
+        p.append("no ledger: readinessReasons %r (exit %r)" % (s2.get("readinessReasons", "<absent>"), r2.returncode))
+    if os.path.isfile(os.path.join(kit, "REFERENCE.md")):
+        ref = read(os.path.join(kit, "REFERENCE.md"))
+        if "readinessReasons" not in ref:
+            p.append("REFERENCE.md does not document readinessReasons")
+    return not p, "; ".join(p[:3]) or "readinessReasons equals readiness's completion.reasons over a real repo; null without a ledger; documented"
+
+
+def case09():
+    """evidenceCurrent follows the completion floor's tests rule: true after a test-run, false after a source edit, false with no run"""
+    p = []
+    d = gitrepo(test_run=True)
+    row, r = xview(d)
+    rd, _rr = readiness(d)
+    st = (((rd.get("completion") or {}).get("repos") or {}).get("api") or {}).get("tests") or {}
+    if row is None:
+        return False, "exec-view exit %r: %s" % (r.returncode, (r.stdout + r.stderr)[-200:])
+    if st.get("state") != "green":
+        return False, "the fixture is expected to have green tests on the final code, readiness says %r" % (st,)
+    if row.get("evidenceCurrent") is not True or not isinstance(row.get("evidenceReason"), str):
+        p.append("right after a test-run: %r / %r" % (row.get("evidenceCurrent"), row.get("evidenceReason")))
+    write(os.path.join(d, "a.py"), "v = 1" + NL)                 # a source edit after the run
+    row2, _r2 = xview(d)
+    rd2, _ = readiness(d)
+    st2 = (((rd2.get("completion") or {}).get("repos") or {}).get("api") or {}).get("tests") or {}
+    if st2.get("state") == "green":
+        return False, "the fixture edit did not make the tests older for readiness: %r" % (st2,)
+    reason2 = (row2 or {}).get("evidenceReason")
+    if (row2 or {}).get("evidenceCurrent") is not False or reason2 != st2.get("reason"):
+        p.append("after a source edit: %r / %r, readiness says %r" % ((row2 or {}).get("evidenceCurrent"), reason2, st2.get("reason")))
+    d3 = gitrepo(test_run=False)
+    write(os.path.join(d3, "reports", "junit.xml"), "<testsuite><testcase name=\"AC-AA-01_t\"/></testsuite>")   # a report, but no witnessed run
+    row3, _r3 = xview(d3)
+    rd3, _ = readiness(d3)
+    st3 = (((rd3.get("completion") or {}).get("repos") or {}).get("api") or {}).get("tests") or {}
+    if (row3 or {}).get("evidenceCurrent") is not False or (row3 or {}).get("evidenceReason") != st3.get("reason") \
+            or "no witnessed test-run" not in str((row3 or {}).get("evidenceReason")):
+        p.append("no run: %r / %r, readiness says %r" % ((row3 or {}).get("evidenceCurrent"), (row3 or {}).get("evidenceReason"), st3.get("reason")))
+    # a ledger that does not exist: the fields are null like every ledger field, and the dataset's meta says why (UNMEASURED)
+    d4 = fixture(ledger=False)
+    out4 = os.path.join(tmp(), "o")
+    r4 = view(d4, out4)
+    s4 = rows_of(out4, "exec-status.json")[0] if r4.returncode == 0 else {}
+    meta4 = jload(os.path.join(out4, "exec-status.json")).get("meta") if r4.returncode == 0 else []
+    if s4.get("evidenceCurrent", "<absent>") is not None or s4.get("evidenceReason", "<absent>") is not None             or not any(m.get("label") == "UNMEASURED" and m.get("value") for m in meta4 or []):
+        p.append("no ledger: %r / %r, meta %r" % (s4.get("evidenceCurrent", "<absent>"), s4.get("evidenceReason", "<absent>"), meta4))
+    # no JUnit report: the rows are all unmeasured, so the evidence is not current whatever the ledger says
+    d5 = gitrepo(test_run=True)
+    out5 = os.path.join(tmp(), "o")
+    r5 = run_q(d5, "exec-view", "--ledger", "QA-LEDGER.json", "--out", out5, "--json", eng=ENG, env=ENV)
+    s5 = rows_of(out5, "exec-status.json")[0] if r5.returncode == 0 else {}
+    if s5.get("evidenceCurrent") is not False or "no test report" not in str(s5.get("evidenceReason")):
+        p.append("no JUnit report: %r / %r" % (s5.get("evidenceCurrent"), s5.get("evidenceReason")))
+    # JD-01: the rows must be read from the very report the witnessed run recorded (same path, same bytes). A hand-made file, a copy
+    # of the report under another name and an edited report each leave the evidence NOT current, with a reason naming the file.
+    d6 = gitrepo(test_run=True)
+    good = read(os.path.join(d6, "reports", "junit.xml"))
+    write(os.path.join(d6, "reports", "hand-made.xml"), good.replace("AC-AA-01_it_works", "AC-AA-01_forged"))
+    write(os.path.join(d6, "reports", "copy.xml"), good)
+    for rel, what in (("reports/hand-made.xml", "a hand-made report"), ("reports/copy.xml", "a copy of the recorded report under another path")):
+        out6 = os.path.join(tmp(), "o")
+        r6 = run_q(d6, "exec-view", "--ledger", "QA-LEDGER.json", "--out", out6, "--junit", rel, "--json", eng=ENG, env=ENV)
+        s6 = rows_of(out6, "exec-status.json")[0] if r6.returncode == 0 else {}
+        if s6.get("evidenceCurrent") is not False or os.path.basename(rel) not in str(s6.get("evidenceReason")):
+            p.append("%s: evidenceCurrent %r / %r (exit %r)" % (what, s6.get("evidenceCurrent"), s6.get("evidenceReason"), r6.returncode))
+    write(os.path.join(d6, "reports", "junit.xml"), good.replace("AC-AA-01_it_works", "AC-AA-01_edited"))
+    row6, r6 = xview(d6)
+    if (row6 or {}).get("evidenceCurrent") is not False:
+        p.append("an edited report: evidenceCurrent %r / %r" % ((row6 or {}).get("evidenceCurrent"), (row6 or {}).get("evidenceReason")))
+    return not p, "; ".join(p[:3]) or "evidenceCurrent is true after a test-run on the recorded report, false after an edit and with no run, false for a hand-made, copied or edited report, null without a ledger (the reason stays in meta), false without a report"
+
+
 for ac, fn in (("AC-EX-01", case01), ("AC-EX-02", case02), ("AC-EX-03", case03), ("AC-EX-04", case04),
-               ("AC-EX-05", case05), ("AC-EX-06", case06), ("AC-EX-07", case07)):
+               ("AC-EX-05", case05), ("AC-EX-06", case06), ("AC-EX-07", case07), ("AC-EX-08", case08),
+               ("AC-EX-09", case09)):
     try:
         v, w = fn()
     except Exception as exc:                     # a broken case is RED, never a silent pass
