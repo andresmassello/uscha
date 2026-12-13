@@ -75,4 +75,4 @@ findings, 0 gated, both about a sentence of this file, corrected. The deferred o
 - Fifty ADRs written before 2.22 name `qa_ledger.py` and not the file that holds the implementation in `governs`. They were left as they are: editing them
   would date them today, and `spec-drift` would read 37 stale documents as clean.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 530 checks · 0 fail; acceptance 989/991.
