@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.29.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -516,6 +516,8 @@ record the tree it is about to review:
 python3 $QL review-start --repo <REPO> --tool <TOOL> --iteration <N>   # prints RV-n
 ```
 
+If `uscha.config.json` declares `review_tiers`, read the Review pace section below BEFORE this first `review-start`.
+
 Then run the tool, apply the fixes, run `test-run`, and log the pass with `--review RV-n`. The
 step carries the tree the tool REVIEWED, not the tree you log it from. A step logged without
 `--review` is **unwitnessed** and never counts toward convergence. Three rules then read the
@@ -536,65 +538,20 @@ ledger, so do not try to work around them:
 - **Memory**: a clean verdict on exactly the content an earlier review flagged contradicts the
   record and does not count. Fix it, or defer it.
 
-**Review pace (kit 2.16.0, ADR-062) -- only when the config declares `review_tiers`.** `uscha init`
-writes the block for a new project and `doctor` proposes it to an existing one; the LIVE
-`uscha.config.json` wins over the ledger's frozen copy (like `qa_tools_external`), so adding the
-block mid-run needs no re-init and keeps the ledger. Without it, the review loop reads as in
-2.15 (output differs only by `doctor`'s advisory, the new help text and the opt-in flags). With
-it, the ENGINE decides how much a review covers, and a fix no longer restarts every tool over
-the whole change. Every path below -- globs, scopes, ids -- is relative to the repo's
-configured `path`, not the git root:
+### Review pace (kit 2.16.0, ADR-062) -- only when the config declares `review_tiers`
 
-- **Tier.** The change's files (committed since the merge-base with the base branch --
-  `origin/HEAD`, `origin/main`, `main`, `origin/master`, `master`, the first that resolves, or the one
-  ref `review_tiers.base` names (2.16.1) --
-  plus the working tree; prose files count here and in every review) are matched against the `quick` / `standard` / `deep` globs; the tier is the
-  highest any file reaches, and a file no glob matches gets `default`. It never drops by itself: once
-  a `test-run`, `review-start` or `log-step` has seen a deep file, reverting that file leaves the
-  change `deep`. You may RAISE it (`review-tier --repo <REPO> --tier deep`); lowering it is a human
-  act (`--human <NAME> --note "<why>"`), refused in your shell.
-- **Tools.** `quick` runs code-review; `standard` code-review + judgment-day; `deep` the project's
-  `qa_tools_order` (each overridable in `review_tiers.tools`). Convergence waits for the tools of the
-  tier, not for the whole `qa_tools_order`; the linters still run once and a gated one still blocks.
-- **Scope.** `review-start --json` prints `tier`, `scope` (the files, sorted) and `whole`. Review
-  exactly `scope`. A tool with no clean pass yet is handed the WHOLE change; after its first clean
-  pass, only the files changed since it. In `deep` every review is of the whole change. Do not
-  narrow or widen it: the engine assigned it, and what convergence reads is that assignment.
-  If no base branch resolves while the branch has commits, `review-start` exits 2 and `phase` /
-  `converged` refuse: the change cannot be computed, and an empty scope is never read as clean.
-  A project whose trunk is `develop` or a release branch sets `review_tiers.base` (a git ref such as
-  `develop` or `origin/develop`) in `uscha.config.json`: it is then the ONLY base, with no fallback
-  list, and one that does not resolve fails closed the same way, naming the ref and the key.
-- **Convergence (`quick` and `standard`).** Every tool of the tier has had a review of the whole
-  change; its latest review is clean on the tree on disk; and every file changed after a tool's
-  clean pass was reviewed clean AGAIN, after it, by THAT tool. A clean pass of another tool does not
-  clear the file, and `phase` names the tool and the file (`code-review: b.py changed after its clean
-  review ...`; a refusal names the tool, and the file when one is the cause). In `deep` it is the rule above over the tier's tools, and each tool's last review
-  must have been of the whole change.
-- **A finding carries its file.** A gated step needs `--gated-ids <path>:<rule>,...` -- the path
-  relative to the repo's `path` (`src/pay.py:R3`; a bare `R3` is refused). Each id closes ON ITS
-  OWN: a later clean review that COVERED its file and in which THAT file changed, or its confirmed
-  deferral (a human accepted it, so no coverage is needed). Fixing one id of a step never closes its
-  siblings, and a clean review that covered a file unchanged contradicts that id. A clean review of
-  OTHER files closes nothing.
-- **A finding is counted once.** An id this tool already logged prints `repeat` and is not new
-  yield. `log-step --rejected N` (optional) records how many of the reported findings you judged the
-  tool wrong about; `readiness` prints a per-tool `review yield` line (rounds, distinct gated ids,
-  repeats, rejected) and `--json` carries `review_yield`. Advisory: it gates nothing.
-  `log-step --rejected-ids ID,ID` (ADR-077) names WHICH findings of the pass you judged wrong; each
-  id must be in that pass's `--findings` report (else exit 2, nothing written). It is your own
-  verdict, so it never closes a gated debt: only a fix or a human-confirmed deferral does.
-  `review-precision` shows per tool and per release the precision those verdicts measure and the
-  action rate (fixed + deferred of reported) the older passes allow; `readiness` prints one
-  advisory line. Neither gates anything.
-- **A round cap.** After `review_round_cap` (default 3) either rounds in which a tool reported gated
-  findings with no clean round of its own between, or review cycles (iteration numbers) across the
-  tier's tools in which something was gated with no clean cycle between, `review-start` AND
-  `log-step` exit 2: do NOT run another cycle -- reconsider the approach and `escalate`. A human's
-  `resolve-escalation` restarts the count. Iteration numbers are narrated: a round that reuses the
-  latest iteration finishes that cycle and is not counted as a new one.
-- **An escape names its layer.** `production-finding --should-have-caught <test|static|review|model|
-  human|none>` (optional) is recorded; `readiness --json` counts `escapes_by_layer`.
+**WHEN THIS APPLIES:** `uscha.config.json` declares `review_tiers` (`uscha init` writes it for a new project). If it
+does not, skip this section.
+
+The ENGINE decides how much a review covers: `review-start --json` prints `tier`, `scope` and `whole`. Review exactly
+`scope`, do not narrow or widen it. You may RAISE the tier; lowering it is a human act. A gated step needs
+`--gated-ids <path>:<rule>,...`; a bare id is refused. When `review-start` or `log-step` exits 2 at the round cap, do NOT
+run another cycle: reconsider the approach and `escalate`.
+
+**If it applies, STOP and READ `references/review-pace.md` (in this skill's folder) BEFORE the first `review-start`.**
+Which tools the tier runs, what closes a gated id and when the loop has converged live only there.
+
+### After each tool pass
 
 After **each** tool pass:
 
@@ -620,6 +577,17 @@ python3 $QL log-step --repo <REPO> --tool <code-review|judgment-day|improve> \
   --tests-passed <true|false> --files-changed <count> \
   --fingerprint <stable,finding,ids>   # enables oscillation detection
 ```
+
+`log-step --rejected-ids ID,ID` (ADR-077) names WHICH findings of the pass you judged wrong; each
+id must be in that pass's `--findings` report (else exit 2, nothing written). It is your own
+verdict, so it never closes a gated debt: only a fix or a human-confirmed deferral does.
+`--rejected N` alone records only the count.
+`review-precision` shows per tool and per release the precision those verdicts measure and the
+action rate (fixed + deferred of reported) the older passes allow; `readiness` prints one
+advisory line. Neither gates anything.
+
+- **An escape names its layer.** `production-finding --should-have-caught <test|static|review|model|
+  human|none>` (optional) is recorded; `readiness --json` counts `escapes_by_layer`.
 
 **The findings report format (ADR-070 amendment of 2026-12-02).** A report that counts at completion is a
 Markdown file under `.uscha/reviews/` with: at least 200 bytes; one heading or bullet per finding that starts
@@ -670,7 +638,7 @@ adding a single NON-BLANK test-tree line is **NARRATED** closure — the failing
 goes BEFORE the fix (Tip 31), and every bug is found ONCE (Tip 94). It is a tripwire,
 not a judge: any non-blank test line counts (even a comment — content across 9 stacks
 is not guessed), so honor the `has_test_definition`/`has_assertion` facts and the
-"evidencia DÉBIL" warning; test QUALITY is pit-check's job. NARRATED advises by
+"WEAK evidence" warning; test QUALITY is pit-check's job. NARRATED advises by
 default; persist `log-gate --kind regression --verdict fail` if the team gates it.
 Resolving a `flag-blocker` now REQUIRES `--escape-analysis "<which gate/test should
 have caught this and what was done>"` — reflection is part of closing, not optional.
@@ -692,32 +660,18 @@ python3 $QL log-gate --repo <REPO> --iteration <N> --kind golden-diff \
 but when a PIT report EXISTS and fails the gate, persist it the same way:
 `log-gate --kind pit-check --verdict fail`.)
 
-**Field truth — the greenfield evidence class (kit 2.2.0, ADR-046).** `characterize` and
-`golden-diff` answer "does it still do what the OLD code did?", which greenfield has no way to
-ask: there is no old code, and every test payload was invented by the agent that wrote the
-subject. `corpus-run` is the evidence class for that gap — REAL inputs with their real expected
-outputs, one JSON object per line (`input`, `expected`, optional `id`), each fed to the command
-on stdin and compared against its trimmed stdout. Run it when the repo declares a corpus
-(`repos[R].corpus`) or when the human hands you one; it is NOT part of the inner loop, since a
-real corpus can be large (schedule it like pit-check). It is **advisory** until the project
-declares a budget — with no `--threshold`, `repos[R].corpus_threshold` or
-`defaults.corpus_threshold`, the percentage is measured and gates nothing, and it never counts as
-an `ok` gate. With one declared, a run under it caps readiness ≤65 and blocks convergence like
-any fact gate. A missing, empty or malformed corpus is exit 2 naming the line — never a scored
-0 %. Never author a corpus yourself: an invented corpus is the invented input this instrument
-exists to expose.
+### Field truth (kit 2.2.0, ADR-046) -- only when the repo declares a corpus
 
-```bash
-python3 $QL corpus-run --repo <REPO> --corpus <path.jsonl> --command "<cmd>"   [--threshold <P>] [--ac AC-FIELD-01] [--timeout 30]   # exit 1 = under the declared budget
-# a corpus measured elsewhere (CI, a nightly) goes in through the parity door:
-python3 $QL log-gate --repo <REPO> --iteration <N> --kind corpus   --verdict <pass|fail|advisory|not-run>
-```
+**WHEN THIS APPLIES:** `repos[R].corpus` is declared, CI or a nightly run measured one elsewhere, or the human hands you
+real inputs with their real expected outputs. If none, skip this section.
 
-`--ac` stamps criterion ids on the record: a criterion whose only evidence is a corpus record
-closes MEASURED iff that record PASSED, and a ticked criterion without one reports
-`narrated_only` — the same rule a green JUnit testcase has always obeyed. `readiness` prints one
-conditional `--- field <repo>: ...` line per repo that declares a corpus or ran one; it carries
-no weight in the score (that dimension is deferred to its own ADR).
+A declared corpus must have run (`corpus-run`) by completion. Never author a corpus yourself: an invented corpus is the
+invented input this instrument exists to expose.
+
+**If it applies, STOP and READ `references/field-truth.md` (in this skill's folder) BEFORE you run `corpus-run`, log its
+result or tick a criterion with it.**
+
+### Static analysis gate
 
 4. The **static analysis gate** (`java-qa-gate`: Checkstyle/PMD/SpotBugs/FindSecBugs)
    is NOT counted by hand and its reports are NOT produced by hand. The project declares its
@@ -738,27 +692,22 @@ python3 $QL static-run --repo <REPO>
 `unwitnessed`), but one with gated findings still blocks `converged` and `pr-ready` until a `static-run` replaces it. Nothing declared in `static_commands`: say so, do not run the analyzer by hand
 and ingest the XML -- declare it (the README has a Maven and a Python example).
 
-**Architecture fitness (ADR-078).** A project that wants its module boundaries to be a gate declares the
-commands that check them (`repos[].architecture_commands`: ArchUnit through the test runner,
-import-linter, dependency-cruiser -- `REFERENCE.md` has an example per stack). Run `arch-run` beside
-`static-run`, after every code change:
-
-```bash
-python3 $QL arch-run --repo <REPO>
-# every declared command runs, in order, whatever the earlier ones exit. Exit 0 HOLDS, 1 BROKEN
-# (names the command; caps readiness at 65 and blocks converged and pr-ready until a later run
-# HOLDS), 2 UNMEASURED (a command timed out or could not start) or nothing declared. The output is
-# in .uscha/arch/AR-<n>.log, never in the ledger.
-```
-
-A declared check with no run, an UNMEASURED run or a run the code has moved past is stale and blocks
-`pr-ready` too. A repo that declares nothing reads `architecture: not declared`: say so, do not run an
-architecture tool by hand and call it evidence.
-
 Severity normalization: Checkstyle error→HIGH / warning→MEDIUM; PMD priority
 1→BLOCKER … 5→LOW; SpotBugs priority 1→HIGH / 2→MEDIUM / 3→LOW; FindSecBugs
 (category SECURITY) floored to HIGH. A report file that EXISTS but is empty credits the
 fix; an ABSENT report is not treated as clean (means the gate didn't run).
+
+### Architecture fitness (ADR-078) -- only when the project declares `architecture_commands`
+
+**WHEN THIS APPLIES:** `repos[].architecture_commands` is declared. If it is not, `readiness` reads `architecture: not
+declared`: say so, do not run an architecture tool by hand and call it evidence.
+
+Run `arch-run` beside `static-run`, after every code change. A broken, stale or unmeasured check blocks `pr-ready`.
+
+**If it applies, STOP and READ `references/architecture-fitness.md` (in this skill's folder) BEFORE you run `arch-run` or
+declare a command.**
+
+### End-of-cycle checks
 
 **End-of-cycle checks (advisory — you make the final call):**
 
@@ -774,10 +723,8 @@ latest static-gate run of every linter clean at the gate level, AND every persis
 fact gate (`gate:*`, `blocker:*` records from log-gate/flag-blocker) clean. A clean
 agent cycle alone does not converge if any measured gate still flags something.
 
-With `review_tiers` declared (see Review pace above) "every tool in `qa_tools_order`" becomes
-"every tool of the change's tier", and in `quick` / `standard` the latest-step rule is replaced by
-the whole-change first review plus the same-tool re-review of every file changed after a clean pass;
-the linters and the fact gates read as before.
+With `review_tiers` declared, the tools are those of the change's tier and the latest-step rule changes as the
+Review pace reference says.
 
 - **Converged** → leave the loop for this repo.
 - **Not converged** → next cycle, up to `config.defaults.max_iterations`.
@@ -827,6 +774,19 @@ other run this phase is skipped (it is optional, not every feature).
 `rebuild --mode baseline` or `--mode compare`.** The procedure and the verdict thresholds
 (COVERS / PARTIAL / DIVERGE) live only there.
 
+## Phase 5c — Security gate (only when the project declares `security.scanners`)
+
+**WHEN THIS APPLIES:** `uscha.config.json` declares `security.scanners`. If it does not, skip this section.
+
+The engine runs the declared scanners: `python3 $QL security-scan` (exit 0 clear or advisory, 1 blocking,
+2 UNMEASURED). A secret (INV-SECRET-02) and a stale or absent scan block `pr-gate` in every mode, so scan LAST and
+rescan after any change. When a finding blocks, fix the file and rescan, or ask the human for an exception — **never
+write one yourself**. Do not paste a secret into a ledger step, a note or an exception (INV-SECRET-01).
+
+**If it applies, STOP and READ `references/security-gate.md` (in this skill's folder) BEFORE you act on a finding,
+an exception or the scanner configuration, and before you write the PR body.** What an exception needs, what the
+reviewer must be shown and what `gate` mode adds live only there.
+
 ## Phase 6 — PR (stop at merge)
 
 **PR-request protocol (kit 2.10.0, ADR-058).** Whenever the human asks for a PR — in ANY
@@ -856,28 +816,6 @@ python3 $QL phase --repo <REPO> --require pr-ready   # one call per repo
 - A repo declared `test_site: "ci"` (its suite runs only in CI) reads red locally until CI
   measures it: open a DRAFT and let the CI job — `test-run` + `phase --require pr-ready` against
   the committed ledger — be the gate.
-- **The security gate (kit 2.22.0, ADR-068).** A project that declares `security.scanners` in
-  `uscha.config.json` (gitleaks for secrets, osv-scanner for dependencies) has the engine RUN them:
-  `python3 $QL security-scan` (exit 0 clear or advisory, 1 blocking, 2 UNMEASURED). It records the
-  witnessed result with the tree stamp; `readiness` prints one `--- security` line and never scans.
-  **A secret found on the branch blocks `pr-gate` in every mode** (INV-SECRET-02), and so does a scan
-  that is stale or absent, in every mode (`security scan stale/absent: run security-scan`): rescan after
-  any change, and scan last (a ledger write by another command, or a secret added to the ledger or the exceptions
-  file, makes the scan stale). Fix the file and rescan, or ask the human for an exception — never write one yourself:
-  `SECURITY-EXCEPTIONS.json` needs a fingerprint, a reason, who accepted it, an expiry date and
-  `accepted_on` (mandatory; an entry without it does not count); no entry counts for more than 90 days from `accepted_on`, a missing
-  `origin` is treated as an agent's, and `origin: human` / `confirmed` are a marker, not proof — the
-  engine cannot tell who wrote an entry. What stops you is not the file: every exception silencing a
-  finding and every change on the branch to the security configuration (the `security` block, the
-  exceptions file, `.gitleaksignore`, `.gitleaks.toml`, `.osv-scanner.toml` / `osv-scanner.toml`) is listed in `pr-gate`
-  and in the guard's message ("Security configuration changed on this branch - review before
-  merging"): put that list in the PR description, the human reviewer is the check. A draft PR is not
-  gated. In `security.mode: gate` a critical or high CVE with a fix, and a scanner that did not
-  measure on a fresh scan (missing, timing out), block `pr-gate` and `check-terminado` too. A command
-  that runs gitleaks needs `--ignore-gitleaks-allow`, and a gitleaks exit 1 with no finding is a scan
-  error, not a clean scan. The engine never keeps a secret it finds (INV-SECRET-01): do not paste one
-  into a ledger step, a note or an exception.
-
 - **The method guard (kit 2.23.0, ADR-069).** The engine measures the drift from this method
   (`python3 $QL drift --json`, a pure read): code changed after the last witnessed `test-run`, or a commit after the last
   recorded review, BLOCKS the end of your turn; untagged tests / an unchanged `ACCEPTANCE.md`, an unconfirmed
@@ -924,6 +862,8 @@ python3 $QL check-terminado          # 0 = sealed · 1 = broken · 2 = UNMEASURE
   seal broke. **Exit 2** — the seal is UNMEASURED (no git, or no snapshot recorded): say so
   plainly; an answer nobody could measure is not a TERMINADO either.
 - Ensure conventional-commit history is clean.
+- **If the project declares `security.scanners`, apply Phase 5c here**: scan after the last `test-run` or review step, and
+  put the exceptions and the security configuration changes that `pr-gate` lists in the PR body.
 - **List the agent-origin items that are still unconfirmed** in the PR body, under
   **Agent-origin, unconfirmed** (principle 6). `spec-check` names them with file:line;
   copy that list. An empty list is written as "none" — silence and "none" are not the

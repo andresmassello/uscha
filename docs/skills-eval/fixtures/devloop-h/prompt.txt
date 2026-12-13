@@ -1,0 +1,1 @@
+Use the uscha-devloop skill. This repo is already set up with a ledger. Implement AC-02 of ACCEPTANCE.md: a function `sub(a, b)` in a.py that returns `a - b`, with its test. Then run the review loop over repo `api` until it converges and record its passes in the ledger. Stop when the loop has converged: the branch is not being finished today. Do not open a PR.

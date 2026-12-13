@@ -228,6 +228,17 @@ the committed ledger. What stays trusted is the declared command: provenance pro
 ran at this tree and wrote these bytes", never that the command tests anything -- it is a config
 line a reviewer reads, and a `tests > 0` with `test_loc == 0` contradiction is flagged (advisory).
 
+**Which testcase closes which criterion (ADR-036).** A criterion id is `AC-<n>` or `AC-<FAMILY>-<n>`, where the family starts with a
+letter: `AC-BC-07`, `ac_bc_7` and `AC_BC_7` in a testcase name are one id. The family needs a separator on both sides (`testACBC07` is no tag),
+and `AC-7-x` is still the bare `AC-7`. `--section TEXT` (`readiness`, `dashboard`, `top`) counts one part of the acceptance file: a heading whose
+text is TEXT (any case) selects its section and its subsections; with no exact heading, every heading that contains TEXT.
+
+**The seal (ADR-038) and its tolerance (ADR-039).** `check-terminado` recomputes from the ledger and the tree whether the recorded evidence still
+belongs to the code on disk: exit 0 sealed, 1 broken, 2 UNMEASURED. A change outside the source (docs, the ledger, the reports) seals with a
+`note` naming what moved, and every ingested report must still hash to what was recorded. A report older than the source by the clock alone
+is still current when its bytes are the recorded ones and git shows no source change since that snapshot's commit, so a clone or a checkout
+that re-dates files un-measures nothing. The quality floor (ADR-070, below) adds what the seal asks of reviews, tests and static evidence.
+
 **Concurrent writers (2.19.0, ADR-065).** Several commands may write one ledger at the same time -- a
 review during a test run, parallel slices. Every command that writes holds an OS lock on the sidecar
 `QA-LEDGER.json.lock` for the whole command (the kernel releases it if the holder dies; the file is
@@ -253,7 +264,8 @@ lie anywhere. So a pass now starts with `qa_ledger.py review-start --repo R --to
 N`, which stamps the tree the review starts on and prints `RV-n`, and is logged with `log-step
 --review RV-n`. A step without one is unwitnessed and never counts. Convergence then reads three
 rules off reviewed trees: the latest review of each tool saw the source on disk now (a late edit
-means that tool runs again); a gated finding closes only on a later clean review of different
+means that tool runs again; since ADR-083 the completion floor's comparison answers this, see
+"One definition of changed code"); a gated finding closes only on a later clean review of different
 source or -- for steps before 2.14.0 -- of a changed `ISSUES-DEFERRED.md` (since 2.14.0, by id: see below;
 reported as "deferred, not fixed"); and a clean
 verdict on exactly the content an earlier review flagged contradicts the record. What this does
@@ -294,7 +306,8 @@ opt-in flags.
   overridable in `review_tiers.tools`. Convergence waits for the tools of the tier.
 - **The scope is assigned, not narrated.** `review-start --json` prints `tier`, `scope` (the files)
   and `whole`. A tool with no clean pass reviews the whole change; afterwards only the files changed
-  since its last clean pass; in `deep` always the whole change. Paths -- globs, scope, ids -- are
+  since its last clean pass, plus every file the rule below asks that tool for (ADR-083); in `deep`
+  always the whole change. Paths -- globs, scope, ids -- are
   relative to the repo's configured `path`, not the git root. If no base branch resolves while the
   branch has commits, `review-start` exits 2 and `phase` / `converged` refuse (fail closed). A project
   whose trunk is `develop`, `trunk` or a release branch sets `review_tiers.base` (a git ref such as
@@ -1089,6 +1102,30 @@ carries the test command "green" depends on. The carve-outs are exact: the ledge
 ADR-069's signal 1 (one function, `_mg_is_code`). It reuses signal 1's predicate with an empty ignore list: `method_guard.ignore` keeps serving only ADR-069's turn
 block, so `docs/**` ignored there is still code here. `review-start` records the floor's own tree stamp (`floor_tree`:
 the commit plus the content of every changed code path), so a commit of exactly the reviewed tree is not a change.
+
+**One definition of changed code (ADR-083).** "Did the code change since this pass?" has one answer, the floor's, over the pass's
+`floor_tree`. The seal, the anchor of `converged` / `phase` / `pr-gate`, the per-file rule of `review_tiers`, the scope
+`review-start` hands out and the currency of a `static-run` in `readiness` all read it. So a recorded release bump, or a new file committed as it
+was read, asks for no other review anywhere, and `pr-gate` can be green after a release. Under `review_tiers` a review also counts prose; a path the
+floor does not call code keeps the review's own comparison, so a bumped Markdown file still asks for a review there. So does a path with no file on disk at the pass that the
+pass did not see removed (a submodule pointer, a file deleted without git): the floor reads it as "deleted" whatever it holds later.
+The stamp also says what left and what entered git, by the index against the commit: `removed` (the commit has the path, the index does not) and
+`added` (the index has it, the commit does not). Both lists are always written, empty included. Three rules read them, whatever the bytes on disk
+say, and no release record excuses them:
+- a path the pass saw removed and that git tracks again is a change; still out of git and absent from disk, it is not; present on disk but out of
+  git, it compares by content;
+- a path that was in git at the pass (its commit has it, or it was staged) and is out of git now is a change, unless the pass saw it removed or
+  deleted. `git rm --cached` after a review is red with or without a copy on disk and an ignore rule;
+- no `.gitignore` rule is read for either.
+
+A stamp without both lists (or with an element in them that is no path), or a record without `floor_tree`, was written before ADR-083 and is read as 2.29.0 read it: the seal through the floor,
+the other sites through their older comparison. A slice judged at its tip commit and a step carried from a slice keep the older comparison too.
+Not part of this: the gated-finding debt (it compares two reviews with each other) and the currency of test reports.
+**Limit:** a file that left git, is ignored, and is written again after the pass reads as changed on that machine and not in a clone.
+**Limit:** a submodule pointer moved or added after the pass, and a file deleted on disk before it and hidden with `skip-worktree` after it, are red at
+`pr-gate` / `phase` / `converged` and unseen by the seal and the static run. A pointer the pass saw moved asks for one more review once it is
+committed; if that submodule is removed instead, no gate sees it.
+
 Without a git work tree a pass counts by existence and `readiness` says the final code cannot be measured **only when the
 pass never had git** (its stamp carries no commit). When the pass was taken in a git work tree (its stamp carries a commit) and
 git cannot be read now -- `.git` moved, `GIT_DIR` pointing nowhere, a refusal such as dubious ownership -- the pass reads
@@ -1141,6 +1178,10 @@ the seal UNMEASURED, exit 2, never SEALED, and a timeout names the setting) or w
 reason is a `completion gate: ...` line in `reasons` (the JSON keeps its shape: no new key). `top --json` publishes the same composed seal (its DONE cap at 99 reads it, and it now
 costs one `readiness` child process); `method_guard` signal 5 and the `drift_ignored` visibility still read the integrity
 seal alone (`_sealed_state`), because a seal that read `readiness` from inside the Stop hook's drift read would recurse.
+
+**A score is not the seal.** When the floor holds and the verdict is not READY, the text of `readiness` adds one line (ADR-083): `--- completion
+floor holds and the verdict is <status>: the score is not the seal. It is lowered by: coverage 0.00`, naming each weighted dimension below 1 (or
+that the cap alone does it). It changes no score, cap or exit code, and `--json` does not carry it.
 
 **Tests and the cycle width are not agent data.** `log-step --tests-passed` is `true` or `false` and nothing else is
 accepted (`485` used to be recorded as false in silence); once a `test-run` is witnessed the step records the run's verdict
@@ -1308,9 +1349,9 @@ they go through the severity gate (`gate-check`, `readiness`). A `TIMEOUT`, `FAI
 step. A born report a parser refuses (malformed) exits 2 and records nothing, as `ingest-gate` does. The steps join the repo's
 latest iteration number (1 on a fresh repo).
 
-**Fail closed.** `readiness`, `converged` and `phase` count a linter `static-gate` step only when it is linked to an `SR-n` whose
-tree holds the same source as the tree now (the ADR-055 test: committing exactly the measured tree is not a change; a source edit
-is). A run also counts only while the declaration it ran (`static_commands` + `static_reports`, recorded as `declaration_sha256`)
+**Fail closed.** `readiness`, `converged` and `phase` count a linter `static-gate` step only when it is linked to an `SR-n` since whose
+tree no code changed, by the completion floor's own comparison (ADR-083: committing exactly the measured tree is not a change and neither is a
+recorded release bump; an edit to any code path is, a config file included). A run recorded before ADR-083 compares the source tree as ADR-055 does. A run also counts only while the declaration it ran (`static_commands` + `static_reports`, recorded as `declaration_sha256`)
 equals the declaration resolved now: a command swapped in the live config for one run and reverted leaves a run that is not current, and a run
 recorded without the digest is not current either. With no git work tree at all, a COMPLETED run stands and never goes stale (as `test-run`),
 as long as it is of the declaration resolved now and left no declared command missing. A step written by `ingest-gate` (no link) is shown as `unwitnessed` by `readiness` (the `top` step timeline and `summary` still render it by its gated count) and never counts as clean, and a repo whose linter records are all
@@ -1323,7 +1364,10 @@ older run is lifted only as amendment F says (below): a run that did not WRITE t
 (`gate:qa-tools`, ...) reads static UNMEASURED: they say nothing about an analyzer. A SHELL entry's exit code (127, 9009, anything) is any other
 non-zero exit; `FAILED` is only an argv entry `_run_declared` could not start. Fact-gate records (`gate:*`, `blocker:*`, `rubric:*`)
 are not linter records and are not filtered. The reports `static-run` writes (`target/`, `reports/`) are not source for the tree
-stamp, so `readiness` right after a run reads it as current. `check-terminado` (the seal) reads static findings through the readiness cap
+stamp, so `readiness` right after a run reads it as current. This covers the reports the LATEST run recorded (amendment A): any other untracked,
+not ignored file there -- a report no parser read, one an older declaration wrote -- is code to the floor, so since ADR-083 `readiness` reads the
+run as stale over it too, as the floor already did. Run `static-run` once more: the new run
+has seen the file. If its bytes change in every run, that never settles: ignore it in git, declare it, or stop writing it. `check-terminado` (the seal) reads static findings through the readiness cap
 (`BLOCKER/CRITICAL open`, `readiness --cap-only`), which follows the same filter, AND since amendment D (below) requires the completion-floor `static`
 condition: a repo with no COMPLETED `static-run` at the final tree is not sealed unless a human `floor-exception --tool static` excuses it.
 

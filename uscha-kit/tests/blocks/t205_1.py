@@ -700,7 +700,7 @@ def case21():
          ("Amendment", "2026-11-30", "marker, not proof", "empty-results report", "ignore-gitleaks-allow", "draft")),
         (("docs", "security-gate", "SPEC.md"), ("empty-results report", "ignore-gitleaks-allow", "salt", "AC-SEC-21")),
         (("uscha-kit", "REFERENCE.md"), ("stale/absent", "salt", "accepted_on", "marker, not proof", "draft", "changed on this branch")),
-        (("uscha-kit", ".claude", "skills", "uscha-devloop", "SKILL.md"), ("stale/absent", "marker, not proof")),
+        (("uscha-kit", ".claude", "skills", "uscha-devloop", "references", "security-gate.md"), ("stale/absent", "marker, not proof")),
         (("uscha-kit", "README.md"), ("security-scan",)),
         (("uscha-kit", "CHANGELOG-2.22.0.md"), ("empty-results report", "stale/absent", "persistent", "scrypt", "draft")),
     )

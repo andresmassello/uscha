@@ -3566,6 +3566,64 @@ class _Witness(object):
             self._moved[key] = moved
         return self._moved[key]
 
+    def since_floor(self, stamp):
+        """The code paths the completion floor sees moved between a pass's `floor_tree` and the tree now ([] = none), or None (cannot
+        tell): `_qf_moved`, the one comparison (ADR-083). One memo per command while a read scope is open, else per witness; never
+        the completion floor's own, whose notes are the release excuses readiness lists."""
+        if getattr(self, "_floor_memo", None) is None:
+            self._floor_memo = _scope_memo(("floor-since",), dict, lambda v: v)
+        return _qf_moved(self.ledger, _LAST_LEDGER_PATH, self.name, stamp, self._floor_memo)[0]
+
+    def floor_sure(self, stamp, paths):
+        """The first of `paths` (as git names them, found by an older comparison) that the floor is bound to call moved since `stamp`,
+        or None: it is code, its bytes are not the stamp's, no release record names it and the pass did not see it removed. A caller that
+        only asks WHETHER something moved stops here and saves the floor's listing of the tree."""
+        if not paths:
+            return None
+        work = _repo_git_toplevel(self.path)
+        bumps = _qf_bumps(self.ledger, _LAST_LEDGER_PATH, work, {})
+        for p in paths:
+            if self.is_code(p) and p not in bumps and p not in stamp["removed"] and _stamp_blob(self.path, stamp, p) != (
+                    _hash_files(work, [p], len(stamp["commit"])) or {}).get(p):
+                return p
+        return None
+
+    def is_code(self, p):
+        if getattr(self, "_is_code", None) is None:
+            self._is_code = _qf_code_rule(self.ledger, _LAST_LEDGER_PATH, self.name, self.path, _repo_git_toplevel(self.path))
+        return self._is_code(p)
+
+    def since(self, step, now, first=False):
+        """The paths that changed between what the review of `step` saw and `now`, THE TREE NOW (its review stamp), or None. The
+        completion floor answers (ADR-083 decision 1); a path the review counts and the floor does not call code, or cannot see
+        move (`floor_blind`), keeps `between`.
+        So does a whole comparison the floor cannot make: a slice judged at its tip commit, a step with no review record (carried from
+        a slice), a review whose `floor_tree` is absent or carries no marks (decision 4).
+
+        `first`: the caller asks WHETHER something moved and names one path (`floor_sure`)."""
+        moved = self.between(step["reviewed"].get("tree"), now)
+        stamp = next((r.get("floor_tree") for r in self.ledger.get(REVIEWS_KEY) or [] if isinstance(r, dict)
+                      and r.get("id") == step.get("review") and r.get("repo") == self.name), None) if step.get("review") else None
+        if moved is None or not _qf_marked(stamp) or _wit_tip(self.path):
+            return moved
+        # `between` named its paths inside the repo's prefix (ADR-062); the floor names them as git does
+        prefix = _repo_prefix(self.path) if _PATH_IDS[0] else ""
+        pre = prefix + "/" if prefix else ""
+        sure = self.floor_sure(stamp, [pre + p for p in moved]) if first else None
+        if sure:
+            return _strip_prefix([sure], prefix)
+        # the seal asks its `readiness --cap-only` child only once the floor holds: nothing it would call moved has moved
+        code = [] if _FLOOR_HELD[0] else self.since_floor(stamp)
+        if code is None:
+            return None
+        return sorted(set(_strip_prefix(code, prefix)) | set(p for p in moved if not self.is_code(pre + p) or self.floor_blind(stamp, pre + p)))
+
+    def floor_blind(self, stamp, p):
+        """Is `p` a path the floor's comparison cannot see move: no file at the pass ("deleted": a submodule, a file gone from disk only),
+        not a removal the pass saw, and no file now? The floor reads both as "deleted", whatever git holds there, so `between` keeps it."""
+        return (p not in stamp["removed"] and not os.path.isfile(os.path.join(self._work, p))
+                and _stamp_blob(self.path, stamp, p) == "deleted")
+
     def rnow(self):
         """The review stamp of the tree now, taken once per read."""
         if getattr(self, "_rnow", False) is False:
@@ -3776,6 +3834,11 @@ _DEFERS_BODY_PATH = re.compile(
 # set when a ledger is loaded (or peeked) whose effective config declares review_tiers: under it
 # finding ids may carry a path AND a review's tree counts prose (ADR-062)
 _PATH_IDS = [False]
+# this process is the seal's `readiness --json --cap-only` child: its caller has just found that the completion floor holds, and the
+# child does not compute it again (ADR-070, ADR-083) for the two things the floor judged: the last review of a tool and the newest
+# static run. Over a stale pass under a human exception this can only raise the raw score, so show a cap, never hide one. Set per
+# command by `main`.
+_FLOOR_HELD = [False]
 CONFIRMATIONS_KEY = "deferral_confirmations"
 
 
@@ -4315,7 +4378,8 @@ def _covers(reviewed, files):
 def _assign_scope(node, tool, tier_rec, wit, tree):
     """(scope, whole): the files this review is handed. The whole change while the tool has no
     clean pass (and always in `deep`); afterwards the files changed since its last clean pass, so
-    a fix is reviewed on its diff. Assigned here, never narrated (the scope CoverFix and C2 read)."""
+    a fix is reviewed on its diff, and every file SameTool asks for (ADR-083: an older clean pass can
+    ask for a file the last one never recorded). Assigned here, never narrated (the scope CoverFix and C2 read)."""
     whole_files = list(wit.changed() or [])
     clean = [s for s in node["iterations"]
              if s.get("category", "agent") == "agent" and s.get("tool") == tool
@@ -4323,10 +4387,12 @@ def _assign_scope(node, tool, tier_rec, wit, tree):
              and not s.get("unverified")]
     if tier_rec["tier"] == "deep" or not clean:
         return whole_files, True
-    moved = wit.between(clean[-1]["reviewed"].get("tree"), tree)
+    moved = wit.since(clean[-1], tree)
     if moved is None:
         return whole_files, True
-    return sorted(moved), False
+    asked = _same_tool_stale([s for s in node["iterations"] if s.get("category", "agent") == "agent" and s.get("tool") == tool
+                              and isinstance(s.get("reviewed"), dict)], wit, tree)[0]
+    return sorted(set(moved) | set(asked)), False
 
 
 def _round_cap_refusal(ledger, node, repo, tool, iteration, rt, tools, what):
@@ -4517,7 +4583,7 @@ def _review_verdicts(agent, cycle_tools, wit, tiers=None):
         # Anchor: the latest review of this tool saw the content on disk now -- source AND the
         # deferral file (deleting a deferral after it closed a debt un-defers the finding)
         now = wit.rnow()
-        moved = wit.between(latest["reviewed"].get("tree"), now)
+        moved = wit.since(latest, now, first=True)
         if moved is None and now is not None:
             reasons.append("%s: the last review (%s, step #%s) recorded no comparable tree "
                            "-- run the review again" % (t, latest.get("review"), latest.get("n")))
@@ -4728,6 +4794,36 @@ def _review_verdicts(agent, cycle_tools, wit, tiers=None):
     return reasons, info
 
 
+def _same_tool_stale(wsteps, wit, now):
+    """(files, first step): ADR-062's SameTool over one tool's witnessed steps -- the files changed after a clean pass of the tool
+    and not reviewed clean again, after it, by a step whose scope held them. The gate asks for them and `_assign_scope` hands them out."""
+    stale, first = [], None
+    # 2.20.1: each clean step is compared with the tree now ONCE (scope and moved as sets), and a
+    # file is cleared by "the last step that re-reviewed it clean", not by a scan of every later one
+    clean = [(k, c) for k, c in enumerate(wsteps) if (c.get("gated_reported") or 0) == 0]
+    moved_of = {k: wit.since(c, now) for k, c in clean}
+    last_ok, seen_f = {}, set()
+    for k, c in clean:
+        seen_f.update(moved_of[k] or [])
+    for k, d in clean:
+        scope, mv = d["reviewed"].get("scope"), moved_of[k]
+        if mv is None:
+            continue
+        # strings only: a path never equals a non-string element, and a hand-edited unhashable one
+        # must not turn a verdict into a traceback (the old list scan tolerated it)
+        scope = {s for s in scope if isinstance(s, str)} if isinstance(scope, list) else None
+        mv = set(mv)
+        for f in seen_f:
+            if (scope is None or f in scope) and f not in mv:
+                last_ok[f] = k
+    for k, c in clean:
+        for f in moved_of[k] or []:
+            if not last_ok.get(f, -1) > k and f not in stale:
+                stale.append(f)
+                first = first or c
+    return stale, first
+
+
 def _tier_verdicts(agent, tiers, wit):
     """ADR-062: what a tier adds to convergence, read off the reviewed trees and the scopes the
     engine assigned. Names the tool and the file in every reason.
@@ -4758,30 +4854,7 @@ def _tier_verdicts(agent, tiers, wit):
                            "covers everything; later ones only the diff (ADR-062)" % t)
         if not isinstance(now, dict):
             continue
-        stale, first = [], None
-        # 2.20.1: each clean step is compared with the tree now ONCE (scope and moved as sets), and a
-        # file is cleared by "the last step that re-reviewed it clean", not by a scan of every later one
-        clean = [(k, c) for k, c in enumerate(wsteps) if (c.get("gated_reported") or 0) == 0]
-        moved_of = {k: wit.between(c["reviewed"].get("tree"), now) for k, c in clean}
-        last_ok, seen_f = {}, set()
-        for k, c in clean:
-            seen_f.update(moved_of[k] or [])
-        for k, d in clean:
-            scope, mv = d["reviewed"].get("scope"), moved_of[k]
-            if mv is None:
-                continue
-            # strings only: a path never equals a non-string element, and a hand-edited unhashable one
-            # must not turn a verdict into a traceback (the old list scan tolerated it)
-            scope = {s for s in scope if isinstance(s, str)} if isinstance(scope, list) else None
-            mv = set(mv)
-            for f in seen_f:
-                if (scope is None or f in scope) and f not in mv:
-                    last_ok[f] = k
-        for k, c in clean:
-            for f in moved_of[k] or []:
-                if not last_ok.get(f, -1) > k and f not in stale:
-                    stale.append(f)
-                    first = first or c
+        stale, first = _same_tool_stale(wsteps, wit, now)
         if stale:
             reasons.append("%s: %s changed after its clean review (step #%s) and %s not reviewed "
                            "clean again by %s -- review %s (ADR-062 SameTool)"
@@ -5918,9 +5991,10 @@ def _static_current(ledger, name, wit=None):
 
 
 def _static_current_runs(ledger, name, wit=None):
-    """The ids of the static runs of `name` that still describe the code: a COMPLETED run whose tree holds the same
-    source as the tree now (`_src_moved` finds no path that differs: committing exactly the measured tree is not a
-    change). A run recorded with no comparable tree is not current (fail closed), as `_Witness.check` reads a test run;
+    """The ids of the static runs of `name` that still describe the code: a COMPLETED run since whose `floor_tree` the completion
+    floor sees no code moved (ADR-083: the same answer `_qf_static` gives; committing exactly the measured tree is not a change). A run
+    whose `floor_tree` carries no marks, and a slice at its tip, compare the source tree as 2.29.0 did (`_src_moved`).
+    A run recorded with no comparable tree is not current (fail closed), as `_Witness.check` reads a test run;
     only a work tree git itself cannot read NOW (no git at all) leaves nothing to compare, and the run stands -- the same
     "current" as ADR-055. Costs no git read when the repo has no static run.
 
@@ -5936,8 +6010,16 @@ def _static_current_runs(ledger, name, wit=None):
         if digest is None:
             return _StaticCurrent()
         w = wit or _Witness(ledger, name)
-        ids = [r for r in runs if r.get("status") == "COMPLETED" and r.get("declaration_sha256") == digest
-               and (w.current(r) is True or (w.current(r) is None and w.now() is None))]
+
+        mine = [r for r in runs if r.get("status") == "COMPLETED" and r.get("declaration_sha256") == digest]
+
+        def describes(r):
+            if _qf_marked(r.get("floor_tree")) and not _wit_tip(w.path) and w.now() is not None:
+                # the seal's child: the floor that holds has just judged the newest run (or a human exception suspends its reds)
+                return (_FLOOR_HELD[0] and r is mine[-1] and w.rtype in STATIC_LINT_TYPES) or (
+                    w.floor_sure(r["floor_tree"], w.moved(r)) is None and w.since_floor(r["floor_tree"]) == [])
+            return w.current(r) is True or (w.current(r) is None and w.now() is None)
+        ids = [r for r in mine if describes(r)]
         # complete = ran every declared command AND carries its per-report results: a run without them cannot say which path it
         # rewrote, so it lifts nothing (fail closed, amendment F)
         return _StaticCurrent([r.get("id") for r in ids],
@@ -16187,22 +16269,38 @@ def _parse_acceptance_items(path, section=None):
     (AC-01 == AC_1 == ac1 — los nombres de test de python/go no admiten '-') y,
     desde kit 1.87.0 (ADR-036), tambien por FAMILIA ('- [ ] AC-BC-07 — ...',
     AC-T-01 == AC-T-1 == ac_t_1). Devuelve (items, found);
-    item = {'id': 'AC-n'|'AC-FAM-n'|None, 'checked', 'text'}."""
+    item = {'id': 'AC-n'|'AC-FAM-n'|None, 'checked', 'text'}.
+
+    `section`: the headings whose text IS the filter (any case) select their section and its subsections; only when there is none does
+    the filter select every heading that contains it, without subsections (the reading of every release before the exact one)."""
     if not path or not os.path.exists(path):
         return [], False
     items = []
     in_scope = section is None
     sec_low = section.lower() if section else None
+
+    def heading(stripped):
+        text = stripped.lstrip("#")               # trailing `#`s close the heading only after a space: `C#` is a name
+        return len(stripped) - len(text), re.sub(r"(?:^|\s)#+$", "", text).strip().lower()
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as fh:
             all_lines = list(fh)
         fenced = _md_fenced(all_lines)            # an example inside a fenced block is not a criterion, and its `#` lines are no heading
+        wanted = heading(sec_low)[1] if sec_low else None
+        exact = bool(wanted) and any(heading(l.strip())[1] == wanted for k, l in enumerate(all_lines)
+                                     if k not in fenced and l.strip().startswith("#"))
+        depth = 0                                 # level of the exact heading whose section this is
         for idx, line in enumerate(all_lines):
             if idx in fenced:
                 continue
             stripped = line.strip()
             if section is not None and stripped.startswith("#"):
-                in_scope = sec_low in stripped.lower()
+                if not exact:
+                    in_scope = sec_low in stripped.lower()
+                    continue
+                level, text = heading(stripped)
+                if not (in_scope and level > depth):
+                    in_scope, depth = text == wanted, level
                 continue
             if not in_scope:
                 continue
@@ -18321,11 +18419,16 @@ def _escapes_by_layer(ledger):
     return out
 
 
+def _is_cap_only(args):
+    return bool(getattr(args, "cap_only", False) and getattr(args, "json", False) and not getattr(args, "record", False))
+
+
 def cmd_readiness(args):
+    global _LAST_LEDGER_PATH
     ledger = _load(args.ledger)
     # configured repo paths are relative to the project root, not to wherever this ran from (as `pr-gate` does): a
     # `readiness --ledger <abs>` from a directory that is not a git tree must read the project's git, not "no git"
-    args.ledger = os.path.abspath(args.ledger)
+    args.ledger = _LAST_LEDGER_PATH = os.path.abspath(args.ledger)        # a relative one would name another file after the chdir
     if args.acceptance:
         args.acceptance = os.path.abspath(args.acceptance)
     if os.path.isdir(os.path.dirname(args.ledger)):
@@ -18543,7 +18646,7 @@ def cmd_readiness(args):
     _ready_root = os.path.dirname(os.path.abspath(args.ledger)) or os.getcwd()
     # the seal's cap check (`_readiness_cap`) asks for the cap OTHER than the completion floor it already computed itself:
     # it passes the hidden --cap-only flag to its child, which then skips the floor, answers with the cap alone and prints no verdict
-    _cap_only = getattr(args, "cap_only", False) and getattr(args, "json", False) and not getattr(args, "record", False)
+    _cap_only = _is_cap_only(args)
     if not _cap_only:
         _field = _corpus_field(ledger)
         _ao = _agent_origin_report(_ready_root, acc_path if acc_found else None)
@@ -18984,6 +19087,11 @@ def cmd_readiness(args):
     # ADR-070: the completion floor, one line per repo -- each tool, MEASURED or ASSUMED, and the tests
     for _ln in _qf_lines(_comp):
         print(_ln)
+    if _comp["repos"] and not _comp["reasons"] and out["status"] != "READY":
+        # ADR-083: a sealed tree can score low; say why (text only: the default --json payload is pinned)
+        _low = ["%s %.2f" % (d, v) for d, v in dims.items() if weights[d] and v < 1]
+        print("--- completion floor holds and the verdict is %s: the score is not the seal. %s"
+              % (out["status"], "It is lowered by: " + ", ".join(_low) if _low else "No dimension lowers it: the cap above does"))
     for _note in _comp["notes"]:
         print("  · " + _note)
     # ADR-061: the models, only for a project that declared model_check.from_adr
@@ -24872,6 +24980,7 @@ _GIT_FLAG_TAGS = "hSs"        # `git ls-files -v`: h = assume-unchanged, S = ski
 _UNTRACKED_CAP = 200000       # entries the engine will walk in untracked directories before it answers "cannot list" (fails closed)
 _LS_FLAG_RX = re.compile(r"(?:\A|\x00)([hSs]) ([^\x00]+)")
 _LS_OTHER_RX = re.compile(r"(?:\A|\x00)\? ([^\x00]+)")
+_LS_TRACKED_RX = re.compile(r"(?:\A|\x00)[^?\x00] ([^\x00]+)")
 _LS_IGNORE_RX = re.compile(r"(?:\A|\x00)[HhSsMK] ((?:[^\x00]*/)?\.gitignore)(?=\x00|\Z)")
 
 
@@ -25118,7 +25227,8 @@ class _IgMatcher(object):
 
 
 def _git_listing(work):
-    """(flagged {path: tag}, untracked entries (directories end with `/`), tracked .gitignore paths) of the WHOLE work tree, or None:
+    """(flagged {path: tag}, untracked entries (directories end with `/`), tracked .gitignore paths, every path in the index) of the
+    WHOLE work tree, or None:
     ONE `git ls-files -c -o -v` launch per work tree per command. `-o` without an exclude option applies NO ignore source at all, and
     `--directory` stops at an untracked directory (a dependency tree is one entry, never walked by git; the engine walks only what
     the committed .gitignore does not prune). The flags are what `git status` and `git diff` TRUST (assume-unchanged, skip-worktree)."""
@@ -25130,7 +25240,8 @@ def _git_listing(work):
         out = r.stdout
         return (dict((m.group(2), m.group(1)) for m in _LS_FLAG_RX.finditer(out)),
                 tuple(m.group(1) for m in _LS_OTHER_RX.finditer(out)),
-                tuple(m.group(1) for m in _LS_IGNORE_RX.finditer(out)))
+                tuple(m.group(1) for m in _LS_IGNORE_RX.finditer(out)),
+                frozenset(m.group(1) for m in _LS_TRACKED_RX.finditer(out)))
     return _scope_memo(("listing", os.path.abspath(work)), compute, lambda v: v, keep_none=False)
 
 
@@ -25258,7 +25369,7 @@ def _git_untracked_all(work):
         listing = _git_listing(work)
         if listing is None:
             return None
-        _flagged, others, igfiles = listing
+        _flagged, others, igfiles, _tracked = listing
         rules = {}
         if igfiles:
             got = _git_cat_batch(work, ["HEAD:" + p for p in igfiles], buffered=True)
@@ -25354,6 +25465,21 @@ def _skip_extra(base, absent):
 def _porcelain_tracked(text):
     """`_porcelain_paths` for the lines that are NOT untracked (`??`) or ignored (`!!`): the engine lists those itself."""
     return _porcelain_paths("\n".join(ln for ln in (text or "").splitlines() if not ln.startswith(("??", "!!"))))
+
+
+def _porcelain_marks(text):
+    """(removed, added): what `git status` says of the index against the commit -- the paths the commit has and the index does not, and the
+    paths the index has and the commit does not (staged, or the new name of a rename)."""
+    removed, added = set(), set()
+    for ln in (text or "").splitlines():
+        xy, paths = ln[:2], _porcelain_paths(ln)
+        if not paths or xy in ("??", "!!"):
+            continue
+        if xy == "D " or xy[0] == "R":
+            removed.add(paths[0])
+        if xy == "DU" or set(xy) & set("ARC"):
+            added.add(paths[-1])
+    return removed, added
 
 
 def _git_hidden_moves(path, work, rtype, listed=None):
@@ -26162,9 +26288,24 @@ def _qf_artifacts(ledger, work):
     return _mg_artifact_set(_seal_rel(work, os.path.abspath(acc)) if work else None)
 
 
+def _qf_code_rule(ledger, ledger_path, name, path, work):
+    """`is this path (as git names it) CODE?` by the floor's own definition (an empty ignore list), for one repo."""
+    arts, own = _qf_artifacts(ledger, work), _qf_own(ledger, name, path, ledger_path, work)
+    lrel = _mg_ledger_rel(work, ledger_path)
+    return lambda p: _mg_is_code(p, ledger_path, arts, [], own, work, lrel)
+
+
+def _qf_marked(stamp):
+    """Does the stamp say what its pass saw leave and enter git (`removed` and `added`, ADR-083)? A stamp written before them does not,
+    and is read at every site as 2.29.0 read it: an absent key means an old record, never "nothing removed". Nor does a list a hand edit
+    left with an element that is no path."""
+    return isinstance(stamp, dict) and all(isinstance(stamp.get(k), list) and all(isinstance(p, str) for p in stamp[k]) for k in ("removed", "added"))
+
+
 def _qf_stamp(ledger, ledger_path, name):
-    """{commit, src_dirty, scope: floor}: the commit and the content of every path git lists as changed that is CODE by
-    the floor's definition -- what a review or an exception looked at. None without a git work tree with a commit."""
+    """{commit, src_dirty, scope: floor, removed, added}: the commit and the content of every path git lists as changed that is CODE by
+    the floor's definition -- what a review or an exception looked at -- and which of those paths had left the index (`removed`) or were
+    in it and not in the commit (`added`); both always written, empty included. None without a git work tree with a commit."""
     entry = _scope_entry(ledger, name)
     path = entry.get("path", ".")
     if not os.path.isdir(path):
@@ -26180,16 +26321,17 @@ def _qf_stamp(ledger, ledger_path, name):
     absent = _git_skip_absent(path, work)
     if hproblem or absent is None:
         return None
-    arts, own = _qf_artifacts(ledger, work), _qf_own(ledger, name, path, ledger_path, work)
-    lrel = _mg_ledger_rel(work, ledger_path)
-    cand = sorted(p for p in set(_porcelain_tracked(st.stdout)) | hidden if _mg_is_code(p, ledger_path, arts, [], own, work, lrel))
+    is_code = _qf_code_rule(ledger, ledger_path, name, path, work)
+    cand = sorted(p for p in set(_porcelain_tracked(st.stdout)) | hidden if is_code(p))
     present = [p for p in cand if os.path.isfile(os.path.join(work, p))]
     dirty = dict((p, "deleted") for p in cand)
     shas = _git_hash_paths(work, present, write=True)
     if shas is None:
         return None
     dirty.update(shas)
-    stamp = {"commit": head.stdout.strip(), "src_dirty": dirty, "scope": "floor"}
+    removed, added = _porcelain_marks(st.stdout)
+    stamp = {"commit": head.stdout.strip(), "src_dirty": dirty, "scope": "floor",
+             "removed": sorted(removed & set(cand)), "added": sorted(added & set(cand))}
     if absent:
         stamp["skip_absent"] = _skip_digest(absent)
     return stamp
@@ -26212,13 +26354,19 @@ def _qf_moved(ledger, ledger_path, name, stamp, memo):
 def _qf_code_moved(ledger, ledger_path, name, path, work, base, memo):
     """`_mg_code_moved` with an empty ignore list (the floor's own definition), reading each git answer once per command:
     the status of the tree, the diff against a commit and the content hashes are shared by every stamp it is asked about
-    (a repo with three passes and a test-run asks about four stamps and launches the same two git commands once)."""
+    (a repo with three passes and a test-run asks about four stamps and launches the same two git commands once).
+
+    A stamp with marks (ADR-083) also answers by what is IN GIT, and no release record excuses these: a path the pass saw removed and git
+    tracks again moved, whatever its bytes; one still out of git and absent from disk did not; and a path that was in git at the pass (its
+    commit has it, or it was staged), that the pass did not see removed or deleted, and that is out of git now, moved whatever is on disk."""
     skey, dkey = ("status", os.path.abspath(path)), ("diff", os.path.abspath(path), base["commit"])
     if skey not in memo:
         st = _seal_git(path, "-c", "core.quotepath=false", "status", "--porcelain", "-uall", "--", ".")
         memo[skey] = set(_porcelain_tracked(st.stdout)) if st is not None else None
     if dkey not in memo:
-        d = _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", base["commit"], "--", ".")
+        # the witness (ADR-083) asks with a memo of its own: within a read scope both share the launch, the hashes and the old bytes
+        d = _scope_memo(("floor-diff",) + dkey, lambda: _seal_git(path, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames",
+                                                                  base["commit"], "--", "."), lambda v: v, keep_none=False)
         memo[dkey] = set(_git_path_list(d.stdout)) if d is not None else None
     if memo[dkey] is None:
         return None, "the commit %s of the baseline is not reachable (rebased away and collected?)" % base["commit"][:8]
@@ -26232,22 +26380,33 @@ def _qf_code_moved(ledger, ledger_path, name, path, work, base, memo):
         return None, hproblem
     if absent is None:
         return None, "git ls-files failed (the sparse paths could not be listed)"
-    arts, own = _qf_artifacts(ledger, work), _qf_own(ledger, name, path, ledger_path, work)
-    lrel = _mg_ledger_rel(work, ledger_path)
+    is_code = _qf_code_rule(ledger, ledger_path, name, path, work)
     cand = sorted(p for p in (memo[dkey] | memo[skey] | hidden | set(base.get("src_dirty") or {}) | set(_skip_extra(base, absent)))
-                  if _mg_is_code(p, ledger_path, arts, [], own, work, lrel))
+                  if is_code(p))
     if not cand:
         return [], None
     hkey = ("hash", work, len(base["commit"]), tuple(cand))
     if hkey not in memo:
-        memo[hkey] = _hash_files(work, cand, len(base["commit"]))
+        memo[hkey] = _scope_memo(("floor-hash",) + hkey, lambda: _hash_files(work, cand, len(base["commit"])), lambda v: v, keep_none=False)
     if memo[hkey] is None:
         return None, "a candidate file could not be read"
     now = memo[hkey]
-    moved = [p for p in cand if _stamp_blob(path, base, p) != now[p]]
+    moved, ruled = [p for p in cand if _stamp_blob(path, base, p) != now[p]], set()
+    if _qf_marked(base):
+        ikey = ("index", work)
+        if ikey not in memo:
+            listing = _git_listing(work)
+            memo[ikey] = listing[3] if listing is not None else None
+        if memo[ikey] is None:
+            return None, "git ls-files failed (the index could not be listed)"
+        removed, was = set(base["removed"]), base.get("src_dirty") or {}
+        out = set(cand) - memo[ikey]                  # out of git now
+        in_git = (memo[dkey] | set(base["added"])) - removed     # at the pass: the diff names every commit path that left the index
+        ruled = (set(cand) & removed) - out | set(p for p in out & in_git if was.get(p) != "deleted")
+        moved = [p for p in moved if p not in ruled and not (p in removed and p in out and now[p] == "deleted")]
     if moved:
         moved = _qf_content_moved(work, path, base, moved, now, memo, _qf_bumps(ledger, ledger_path, work, memo))
-    return moved, None
+    return sorted(ruled | set(moved)), None
 
 
 # A path whose bytes differ from the stamp is still not a CODE change when the difference is only what the release
@@ -26406,7 +26565,7 @@ def _qf_content_moved(work, path, base, moved, now, memo, bumps):
         return moved
     need = sorted(set(b for b in want.values() if ("blob", work, b) not in memo))
     if need:
-        got = _git_cat_batch(work, need) or {}
+        got = _scope_memo(("floor-blobs", work, tuple(need)), lambda: _git_cat_batch(work, need), lambda v: v, keep_none=False) or {}
         for b in need:
             memo[("blob", work, b)] = got.get(b)
     keep = []
@@ -27463,8 +27622,10 @@ def _ev_unattested(led, led_path, repo, run_id, junit_files):
 def _ev_evidence(led, led_path, led_reason, repo, junit_reason, junit_files=()):
     """(readinessReasons, evidenceCurrent, evidenceReason). A ledger that cannot be read gives (None, None, None), like every other
     ledger field: the reason is already in the dataset's `meta` (UNMEASURED), never a guess in a row."""
+    global _LAST_LEDGER_PATH
     if led_reason:
         return None, None, None
+    _LAST_LEDGER_PATH = led_path                          # `exec-view` reads the ledger without `_load`, and the floor's static read asks for it
     here = os.getcwd()
     try:
         os.chdir(os.path.dirname(led_path) or here)      # the floor reads git through the repo paths of the config, as `readiness` does
@@ -27679,6 +27840,7 @@ def _main_run(argv=None):
         _LIVE_DOCS = None
         print(exc, file=sys.stderr)
         sys.exit(2)
+    _FLOOR_HELD[0] = _is_cap_only(args)
     _GIT_READS = ({} if args.func in _read_scope_funcs()
                   or (args.func is cmd_readiness and not getattr(args, "record", False))
                   else None)

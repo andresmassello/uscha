@@ -1,0 +1,37 @@
+{
+  "defaults": {
+    "qa_tools_external": [
+      "code-review",
+      "judgment-day",
+      "improve"
+    ],
+    "qa_tools_order": [
+      "code-review"
+    ],
+    "test_command_python": [
+      "{PYTHON}",
+      "run.py"
+    ],
+    "acceptance_file": "ACCEPTANCE.md"
+  },
+  "repos": [
+    {
+      "name": "api",
+      "path": ".",
+      "type": "python"
+    }
+  ],
+  "integration": {
+    "enabled": false
+  },
+  "security": {
+    "mode": "advisory",
+    "scanners": {
+      "secrets": [
+        "{PYTHON}",
+        "scan.py",
+        "{out}"
+      ]
+    }
+  }
+}

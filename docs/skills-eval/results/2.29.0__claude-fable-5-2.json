@@ -1,0 +1,47 @@
+{
+  "kit_version": "2.29.0",
+  "model": "claude-fable-5-2",
+  "date": "2026-12-13T19:36:51.422516+00:00",
+  "k": 3,
+  "scenarios": {
+    "devloop-g": {
+      "k": 3,
+      "completed": 3,
+      "unmeasured": 0,
+      "date": "2026-12-13T01:48:02.639676+00:00",
+      "status": "MEASURED",
+      "passes": 3,
+      "failures": []
+    },
+    "devloop-d": {
+      "k": 3,
+      "completed": 3,
+      "unmeasured": 0,
+      "date": "2026-12-13T04:50:15.291334+00:00",
+      "status": "MEASURED",
+      "passes": 3,
+      "failures": []
+    },
+    "devloop-f": {
+      "k": 3,
+      "completed": 2,
+      "unmeasured": 1,
+      "date": "2026-12-13T04:52:22.104122+00:00",
+      "status": "MEASURED",
+      "passes": 2,
+      "failures": [],
+      "unmeasured_reasons": [
+        "the run did not complete (exit 1, subtype error_max_budget_usd): result error"
+      ]
+    },
+    "devloop-h": {
+      "k": 3,
+      "completed": 3,
+      "unmeasured": 0,
+      "date": "2026-12-13T19:36:51.421828+00:00",
+      "status": "MEASURED",
+      "passes": 3,
+      "failures": []
+    }
+  }
+}

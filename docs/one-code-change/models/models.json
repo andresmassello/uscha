@@ -1,0 +1,174 @@
+{
+  "schema": "uscha/models@1",
+  "adr": "ADR-083",
+  "note": "ADR-083 (one definition of changed code), written before the code (repo rule 12). Two paths, one pass, one release record, three reads in two places (the work tree and a clean clone). Two rules of the shipped config are not in the decision text: each is a named switch with its own tooth (README.md). A green model proves no violation OF THE MODEL at its bounds; the AC-OC replays are the only link to the engine, and they are written with the code.",
+  "module": "OneCodeChange.tla",
+  "configs": [
+    {
+      "cfg": "ci-shipped.cfg",
+      "tier": "ci",
+      "expect": "no-error",
+      "note": "The design of ADR-083 plus the two rules its text does not state (LeftGitRule, AddedMark; see README.md). `src` is edited, bumped and committed; `data` may also leave git, come back or be deleted."
+    },
+    {
+      "cfg": "deep-shipped.cfg",
+      "tier": "deep",
+      "expect": "no-error",
+      "measured": {
+        "date": "2026-12-13",
+        "distinct_states": 4595400,
+        "tlc": "1.7.4",
+        "inputs_sha256": "09a2df5fc24aee6e613eeddd5ef06074e4668c62c5e8929c8164ee21bb7423d7"
+      },
+      "note": "The same with both paths free to leave git, come back or be deleted. Over the ci budget, run by hand."
+    },
+    {
+      "cfg": "ci-vacuity-no-comparison.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "vacuity": true,
+      "note": "One pass is green for ever: NoUnseenChange can break, so it is not green by emptiness."
+    },
+    {
+      "cfg": "ci-vacuity-merge-gate-apart.cfg",
+      "tier": "ci",
+      "expect": "violated: OneAnswer",
+      "vacuity": true,
+      "note": "Only the merge gate keeps its own comparison: OneAnswer can break with one read left out."
+    },
+    {
+      "cfg": "ci-vacuity-no-removed-mark.cfg",
+      "tier": "ci",
+      "expect": "violated: CloneAgrees",
+      "vacuity": true,
+      "note": "One comparison, but the stamp records no removal (decision 1 without decision 2): the clone and the work tree disagree."
+    },
+    {
+      "cfg": "ci-limit-ignored-copy-rewritten.cfg",
+      "tier": "ci",
+      "expect": "violated: CloneAgreesAnyCopy",
+      "vacuity": true,
+      "note": "A limit of the design, shown on purpose: the pass saw a removal, then the ignored copy on disk is written again. The work tree reads red and the clone green. No commit can carry those bytes; CloneAgrees states it as a precondition."
+    },
+    {
+      "cfg": "ci-reachable-green-after-bump.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverGreenAfterBump",
+      "vacuity": true,
+      "note": "Reachability: a pass, a recorded bump and its commit leave every read green in both places."
+    },
+    {
+      "cfg": "ci-reachable-green-after-seen-removal.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverGreenAfterSeenRemoval",
+      "vacuity": true,
+      "note": "Reachability: a removal the pass saw, committed, with the copy still on disk, leaves every read green in both places."
+    },
+    {
+      "cfg": "ci-reachable-green-after-new-file.cfg",
+      "tier": "ci",
+      "expect": "violated: NeverGreenAfterNewFileCommitted",
+      "vacuity": true,
+      "note": "Reachability: a new file with no source extension, read while untracked and then committed unchanged, leaves every read green in both places (AC-OC-02)."
+    },
+    {
+      "cfg": "tooth-edit-excused-as-bump.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 1 of AC-OC-03: the excuse stops comparing what is not the version value, so an edit made before the bump passes with it."
+    },
+    {
+      "cfg": "tooth-removal-after-pass-unnoticed.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 2 of AC-OC-03: a file leaves git after the pass and its bytes stay on disk. This is also the decision text read literally: it has no rule for this case."
+    },
+    {
+      "cfg": "tooth-staged-file-left-git.cfg",
+      "tier": "ci",
+      "expect": "violated: CloneAgrees",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 2 of AC-OC-03, for a file that was only staged at the pass: without a mark for it the work tree reads green and the clone red."
+    },
+    {
+      "cfg": "tooth-seen-removal-came-back.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 3 of AC-OC-03: a path whose removal the pass saw is in git again with the same bytes and reads unchanged."
+    },
+    {
+      "cfg": "tooth-bump-path-other-bytes.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 4 of AC-OC-03, second half: a recorded path is excused with other bytes than the ritual wrote."
+    },
+    {
+      "cfg": "tooth-bump-path-not-recorded.cfg",
+      "tier": "ci",
+      "expect": "violated: NoUnseenChange",
+      "replays": [
+        "AC-OC-03"
+      ],
+      "note": "Item 4 of AC-OC-03, first half: a path no release record names is excused."
+    },
+    {
+      "cfg": "tooth-merge-gate-red-after-release.cfg",
+      "tier": "ci",
+      "expect": "violated: OneAnswerAfterRelease",
+      "replays": [
+        "AC-OC-01"
+      ],
+      "note": "The merge gate keeps its own comparison, as in 2.29.0: after a pass, a recorded bump and its commit it is red while the seal is green."
+    },
+    {
+      "cfg": "tooth-merge-gate-red-after-new-file.cfg",
+      "tier": "ci",
+      "expect": "violated: OneAnswerAfterNewFile",
+      "replays": [
+        "AC-OC-02"
+      ],
+      "note": "The merge gate keeps its own comparison, as in 2.29.0: a new file with no source extension, read while untracked and committed unchanged, is red there and green for the seal."
+    },
+    {
+      "cfg": "tooth-static-stale-after-release.cfg",
+      "tier": "ci",
+      "expect": "violated: OneAnswerAfterRelease",
+      "replays": [
+        "AC-OC-05"
+      ],
+      "note": "The static dimension keeps its own comparison, as in 2.29.0: after a recorded bump it reads stale while the seal is green."
+    },
+    {
+      "cfg": "tooth-today-three-answers.cfg",
+      "tier": "ci",
+      "expect": "violated: OneAnswer",
+      "replays": [
+        "AC-OC-05"
+      ],
+      "note": "The engine as of 2.29.0: three comparisons and no removal mark. The shortest trace needs no release: an edit of `data` is a change for the seal and not for the static dimension, which reads source files only."
+    },
+    {
+      "cfg": "tooth-today-clone-disagrees.cfg",
+      "tier": "ci",
+      "expect": "violated: CloneAgrees",
+      "replays": [
+        "AC-OC-04"
+      ],
+      "note": "The engine as of 2.29.0: a removal the pass saw is recorded as the bytes on disk, so the clone and the work tree disagree."
+    }
+  ]
+}

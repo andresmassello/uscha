@@ -281,6 +281,10 @@ class Wit(object):
             return None
         return list(a["mv"])
 
+    def since(self, step, now, first=False):
+        # ADR-083: these steps cite no review that carries a marked `floor_tree`, so the engine answers with `between` (decision 4)
+        return self.between(step["reviewed"].get("tree"), now)
+
     def deferred_now(self):
         return None
 

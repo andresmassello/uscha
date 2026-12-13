@@ -5041,7 +5041,7 @@ echo "== T199 (2.21.0): the devloop reference files and the kit REFERENCE page c
 T199=$(pyin "$KIT" < "$KIT/tests/blocks/t199_1.py"
 )
 case "$T199" in
-  OK*) PASS=$((PASS+1)); echo "  ok   devloop references + kit REFERENCE page (AC-DOC-01..04): $T199";;
+  OK*) PASS=$((PASS+1)); echo "  ok   devloop references + kit REFERENCE page (AC-DOC-01..07): $T199";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T199";;
 esac
 }
@@ -5533,14 +5533,24 @@ case "$T234" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T234";;
 esac
 
-# T235 (ADR-079): the skills are evaluated. AC-SE-01..12. Own sidecar (.skills-eval-cases.json). The static layer reads every SKILL.md against the engine's real parser;
+# T235 (ADR-079, ADR-080): the skills are evaluated. AC-SE-01..16. Own sidecar (.skills-eval-cases.json). The static layer reads every SKILL.md against the engine's real parser;
 # the behavioural layer of tools/skills-eval.py is driven here ONLY through a fake `claude` on PATH that the block writes into its own temp dir, so the suite spends no
 # tokens. AC-SE-12 reads docs/skills-eval/results/ (repo tree) and stays red until the owner records a baseline. A plain block, after T234, before T217.
 echo "== T235 (ADR-079): every engine command a skill cites parses, every skill keeps its rule anchors, the behavioural layer scores and names a regression =="
 T235=$("$PY" - "$KIT" < "$KIT/tests/blocks/t235_1.py")
 case "$T235" in
-  OK*) PASS=$((PASS+1)); echo "  ok   skills-eval: cited verbs and flags parse, rule anchors, six scenarios k=3 in fresh copies, graded by files and ledger, result files, regression / drift / other model, UNMEASURED never a failure, no CI or ritual use, a baseline recorded (AC-SE-01..12): $T235";;
+  OK*) PASS=$((PASS+1)); echo "  ok   skills-eval: cited verbs and flags parse, rule anchors, eight scenarios k=3 in fresh copies, graded by files and ledger, result files, regression / drift / other model, UNMEASURED never a failure, no CI or ritual use, a baseline recorded, the security scenario passes a run that silences nothing and fails a self-written exception, the review-tier scenario passes the tools of the tier and fails any other, both against the real engine (AC-SE-01..16): $T235";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T235";;
+esac
+
+# T236 (ADR-083): one definition of changed code. AC-OC-01..10. Own sidecar (.one-code-change-cases.json). Eight throw-away repos (a real git, the real verbs,
+# passes of the three floor tools, a stand-in analyzer), copied per case and read in the work tree and in a clean clone; each RED case names the model tooth it
+# replays. AC-OC-10 reads the repo tree (tools/model-check.py, docs/one-code-change). A plain block, after T235, before T217.
+echo "== T236 (ADR-083): the seal, the merge gate and the static run give one answer to 'did the code change since the last pass?' =="
+T236=$("$PY" - "$KIT" < "$KIT/tests/blocks/t236_1.py")
+case "$T236" in
+  OK*) PASS=$((PASS+1)); echo "  ok   one code change: a recorded bump and a new file committed as it was read ask for no review, an edit / a file out of git / a removal undone / an unrecorded bump are red in both gates, a moved submodule pointer and a hidden deletion red in the merge gate, a seen removal agrees with a clean clone, static as the floor, SameTool within the scope handed, records without the marks as 2.29.0, the readiness line, git launches, the model (AC-OC-01..10): $T236";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T236";;
 esac
 
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the

@@ -252,6 +252,23 @@ io.open(sp, "w", encoding="utf-8", newline="").write(sec_body)
 sec_ids = [i["id"] for i in q._parse_acceptance_items(sp, "Login")[0]]
 if sec_ids != ["AC-1", "AC-2"]:
     bad_fence.append("a heading inside a fence switched the section filter: %r" % (sec_ids,))
+# a heading whose text IS the filter wins over one that only contains it, and brings its subsections; with no such heading, substring as before
+io.open(sp, "w", encoding="utf-8", newline="").write(
+    "# Spec\n- [ ] AC-09 - intro\n## LoginHistory\n- [ ] AC-01 - other\n## Login ##\n- [x] AC-02 - a\n### Failures\n- [ ] AC-03 - b\n"
+    "#### Locked out\n- [ ] AC-04 - c\n## Logout\n- [ ] AC-05 - d\n")
+for flt, want in (("Login", ["AC-2", "AC-3", "AC-4"]), ("## login", ["AC-2", "AC-3", "AC-4"]), ("failures", ["AC-3", "AC-4"]),
+                  ("LoginH", ["AC-1"]), ("Log", ["AC-1", "AC-2", "AC-5"]), ("Nowhere", []), (None, ["AC-9", "AC-1", "AC-2", "AC-3", "AC-4", "AC-5"])):
+    got = [i["id"] for i in q._parse_acceptance_items(sp, flt)[0]]
+    if got != want:
+        bad_fence.append("--section %r read %r, expected %r" % (flt, got, want))
+# a trailing `#` belongs to the heading's text unless a space precedes it (the closing sequence of Markdown): `C#` is not `C`
+io.open(sp, "w", encoding="utf-8", newline="").write(
+    "## C\n- [ ] AC-01 - a\n### C sub\n- [ ] AC-02 - b\n## C#\n- [ ] AC-03 - c\n## Title ##\n- [ ] AC-04 - d\n## F# ###\n- [ ] AC-05 - e\n")
+for flt, want in (("C", ["AC-1", "AC-2"]), ("C#", ["AC-3"]), ("## C#", ["AC-3"]), ("C sub", ["AC-2"]), ("Title", ["AC-4"]), ("## Title ##", ["AC-4"]),
+                  ("F#", ["AC-5"])):
+    got = [i["id"] for i in q._parse_acceptance_items(sp, flt)[0]]
+    if got != want:
+        bad_fence.append("--section %r read %r, expected %r" % (flt, got, want))
 # the traceability reader sees no criteria in a file of examples, and no duplicate between an example and a real id
 tp = os.path.join(d, "only-examples.md")
 io.open(tp, "w", encoding="utf-8", newline="").write(FENCE_CASES[0][1])

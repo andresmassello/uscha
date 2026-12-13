@@ -142,7 +142,7 @@ Promoted into `ACCEPTANCE.md` (see Status); the criteria as decided:
   UNMEASURED in `readiness` and the seal.
 - [ ] AC-SR-09 - after a `static-run` and a later source edit, static reads UNMEASURED (stale).
 - [ ] AC-SR-10 - the reports `static-run` writes do not change the tree stamp it records: `readiness` run right after
-  reads the run as current.
+  reads the run as current. (Since ADR-083: the reports it writes AND reads; an untracked report no parser read is code.)
 - [ ] AC-SR-11 - `static_reports` with a non-default path is witnessed at that path; without it the type globs apply.
 - [ ] AC-SR-12 - a string entry runs through the shell and an argv entry without one; commands resolve from the live
   config, then the frozen copy, and the origin is recorded.
@@ -239,7 +239,7 @@ keeps the red. A tool with an open red path the run did not rewrite gets no clea
 | 4 | the path vanished (a sibling path rewritten clean is lifted) | STAYS for the vanished path | AC-SR-45 |
 | 5 | two reports of one tool, only one rewritten (multi-module, JD3-01); no `fixed` credit for the other | STAYS for the unchanged one; LIFTS when both were rewritten | AC-SR-46 |
 | 6 | the tool dropped from `static_commands` | STAYS | AC-SR-47 |
-| 7 | the `static_reports` override re-pointed to a new clean path | STAYS for the old path until it is rewritten clean | AC-SR-48 |
+| 7 | the `static_reports` override re-pointed to a new clean path | STAYS for the old path until a current run rewrites it clean (since ADR-083 the leftover report of the new path costs one more run) | AC-SR-48 |
 | 8 | the analyzer exits 0 and writes nothing | STAYS | AC-SR-49 |
 | 9 | the report is rejected (empty or zero findings from a failed command, a mypy report without its summary line even when it holds findings -- a truncated one -- or a summary claiming N > parsed errors; a BOM-prefixed clean report is accepted) | STAYS; the command is `missing` at any exit code and whatever else the run wrote (IM3-01, JD3-02) | AC-SR-50, AC-SR-51 |
 | 10 | the run is partial (a declared command `missing`) | STAYS | AC-SR-52 |

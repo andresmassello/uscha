@@ -499,33 +499,57 @@ def case09():
     if f1.get("static_unmeasured") is not False or not f1.get("gated_open"):
         p.append("fresh run: unmeasured=%r gated_open=%r" % (f1.get("static_unmeasured"), f1.get("gated_open")))
     if f_doc.get("static_unmeasured") is not False:
-        p.append("a non-source file made the run stale")
+        p.append("an edit to prose made the run stale")
     if f2.get("static_unmeasured") is not True or not f2.get("static_stale"):
         p.append("after a source edit: unmeasured=%r stale=%r" % (f2.get("static_unmeasured"), f2.get("static_stale")))
     if f2.get("gated_open") != 1:           # amended by ADR-073 amendment C: a stale RED record keeps blocking until a new run
         p.append("a stale red run no longer blocks: gated_open %r" % (f2.get("gated_open"),))
     if f3.get("static_unmeasured") is not True:
         p.append("a new commit of other source read as current")
-    return not p, "; ".join(p) or "current at the run, UNMEASURED+stale after the edit (its block on convergence lifts with it, as ADR-073 reads), docs do not stale it"
+    return not p, "; ".join(p) or "current at the run, UNMEASURED+stale after the edit (its block on convergence lifts with it, as ADR-073 reads), prose does not stale it"
+
+
+def both_static(d):
+    """(readiness reads the run as current, the floor's own word for static, the repo's facts): one answer to both (ADR-083)"""
+    r = read_engine(d, "readiness", "--ledger", "QA-LEDGER.json", "--json", "--verbose")
+    doc = json.loads(r.stdout[r.stdout.index("{"):])
+    f = doc["by_repo"][REPO]["facts"]
+    current = f.get("static_unmeasured") is False and not f.get("static_stale")
+    return current, str(doc["completion"]["repos"][REPO]["floor"].get("static")), f
 
 
 def case10():
-    """the reports the run writes do not change the tree stamp it records"""
-    d = fixture([A("spotbugs", 1), A("ruff", 1)])
+    """the reports the run writes AND reads do not change the tree stamp it records; a report no parser read is code to both readers
+    (ADR-083) until one more run has seen it"""
+    d = fixture([A("spotbugs", 1), A("spotbugs", 1, "reports/spotbugsXml.xml")])
     r = sr(d)
     rec = (runs(d) or [{}])[-1]
     status = git(d, "status", "--porcelain", "-uall").stdout
-    f, _ = facts(d)
+    current, floor, f = both_static(d)
     p = []
     if r.returncode != 0:
         p.append("exit %r" % r.returncode)
     if "target/" not in status or "reports/" not in status:
         p.append("the run left no untracked report in the tree: %r" % (status,))
+    if sorted(x.get("path") for x in rec.get("reports") or []) != ["reports/spotbugsXml.xml", "target/spotbugsXml.xml"]:
+        p.append("precondition: the run did not read both reports: %r" % (rec.get("reports"),))
     if (rec.get("tree") or {}).get("src_dirty") != {}:
         p.append("the recorded tree carries dirty source %r" % ((rec.get("tree") or {}).get("src_dirty"),))
-    if f.get("static_unmeasured") is not False or f.get("static_stale"):
+    if not current:
         p.append("readiness right after reads the run as not current: %r" % ({k: f.get(k) for k in ("static_unmeasured", "static_stale")},))
-    return not p, "; ".join(p) or "untracked target/ and reports/ files exist and the run reads as current right after it"
+    if "invalidated" in floor:
+        p.append("the floor reads the run as invalidated: %r" % (floor,))
+    loose = fixture([A("spotbugs", 1), A("ruff", 1)])          # no parser of this repo type reads reports/ruff.json
+    sr(loose)
+    current, floor, _ = both_static(loose)
+    if current or "reports/ruff.json" not in floor or "invalidated" not in floor:
+        p.append("a report no parser read: readiness current=%r, floor %r (want both to refuse, naming it)" % (current, floor))
+    sr(loose)
+    current, floor, _ = both_static(loose)
+    if not current or "invalidated" in floor:
+        p.append("one more run did not settle it: readiness current=%r, floor %r" % (current, floor))
+    return not p, "; ".join(p) or ("untracked target/ and reports/ files the run read leave it current; a report no parser read is stale for readiness "
+                                   "and the floor alike, and one more run settles it")
 
 
 def case11():
@@ -1683,8 +1707,14 @@ def case48():
     again(d, [A("put", "reports/r2.json", "[]", 0)], reports={"ruff": "reports/r2.json"})
     expect(p, "re-pointed", d, False)
     again(d, [A("put", "reports/r1.json", "[]", 0)], reports={"ruff": "reports/r1.json"})
+    current, floor, f = both_static(d)          # ADR-083: r2.json, left by the older declaration, is code no run has seen yet
+    if current or "reports/r2.json" not in floor or "invalidated" not in floor:
+        p.append("old path rewritten clean beside a leftover report: readiness current=%r, floor %r (want both to refuse)" % (current, floor))
+    if not f.get("gated_open"):
+        p.append("the red was lifted by a run that is not current: %r" % (f,))
+    sr(d)
     expect(p, "old path rewritten clean", d, True)
-    return not p, "; ".join(p) or "a re-pointed override leaves the old path red until that path is rewritten clean"
+    return not p, "; ".join(p) or ("a re-pointed override leaves the old path red until a run current for readiness and the floor rewrote that path clean")
 
 
 def case49():

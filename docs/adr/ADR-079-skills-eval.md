@@ -60,6 +60,8 @@ Options considered:
 + The two core skills get a per-version behavioural score with a regression rule.
 - The behavioural layer costs tokens (18 runs) and depends on the owner's `claude` login; it is not run on every release unless the owner does.
 - Six scenarios measure six behaviours, not the whole skill.
+- ADR-080 adds a seventh scenario, `devloop-g` (the security rule of the devloop skill): the behavioural layer is then 21 runs by default.
+  Its amendment of 2026-12-13 adds an eighth, `devloop-h` (the review pace): 24 runs by default.
 
 ## Out of scope
 

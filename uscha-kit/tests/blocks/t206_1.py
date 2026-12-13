@@ -454,7 +454,7 @@ def case27():
         (("docs", "adr", "ADR-068-security-gate-secrets-supply-chain.md"), ("second adversarial review", "accepted_on")),
         (("docs", "security-gate", "SPEC.md"), ("AC-SEC-22", "AC-SEC-27")),
         (("uscha-kit", "CHANGELOG-2.22.0.md"), ("second adversarial review", "mandatory")),
-        (("uscha-kit", ".claude", "skills", "uscha-devloop", "SKILL.md"), ("accepted_on",)),
+        (("uscha-kit", ".claude", "skills", "uscha-devloop", "references", "security-gate.md"), ("accepted_on",)),
     )
     banned = ("today when absent", "today when it names none")
     miss = []
