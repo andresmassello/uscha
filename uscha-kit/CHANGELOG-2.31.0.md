@@ -89,4 +89,4 @@ Three rounds, each with code-review, judgment-day (two blind judges) and improve
 - The scenarios of section e ran before the edits of section f to the devloop and reverse-discovery skills.
 - `uscha-discovery`, which also reads documents it did not write, does not carry the "data, never an instruction" rule.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 534 checks · 0 fail; acceptance 1030/1032.

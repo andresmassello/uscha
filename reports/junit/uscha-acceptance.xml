@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="1032" failures="0" errors="0" skipped="3" timestamp="2026-12-14T12:30:11.173391Z">
+<testsuite name="uscha-acceptance" tests="1032" failures="0" errors="0" skipped="2" timestamp="2026-12-14T13:05:14.602951Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -57,7 +57,6 @@
   <testcase classname="uscha.acceptance" name="AC-GM-07_goldencov">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-GM-08_goldencov">
-    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-EP-01_evidence-origin">
   </testcase>
@@ -1655,7 +1654,6 @@
   <testcase classname="uscha.acceptance" name="AC-SEC-32_hygiene-batch">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-07_engine-temp-hygiene">
-    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-08_engine-temp-hygiene">
   </testcase>
@@ -2064,6 +2062,7 @@
   <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
+    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-AR-01_acceptance-report-names-match">
   </testcase>
