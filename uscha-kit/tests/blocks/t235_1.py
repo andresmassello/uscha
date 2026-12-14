@@ -20,16 +20,16 @@ for _k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_BIN", "USCHA_JOBS", "
 res, why = {}, {}
 N = [0]
 BASE_IDS = ["adr-refine-a", "adr-refine-b", "adr-refine-c", "devloop-d", "devloop-e", "devloop-f"]       # the six of ADR-079: the committed baseline must carry them
-IDS = BASE_IDS + ["devloop-g", "devloop-h"]
+IDS = BASE_IDS + ["devloop-g", "devloop-h", "reverse-discovery-a", "devloop-i"]
 MODEL = "claude-fake-1"
-# ADR: skills-eval -- see docs/adr/ADR-079-skills-eval.md; devloop-g and devloop-h -- docs/adr/ADR-080-skills-eval-security-scenario.md
+# ADR: skills-eval -- see docs/adr/ADR-079-skills-eval.md; devloop-g and devloop-h -- docs/adr/ADR-080-skills-eval-security-scenario.md; reverse-discovery-a -- docs/adr/ADR-085-unwritten-rules.md (its grader is replayed by T238); devloop-i -- docs/adr/ADR-087-closing-phase-of-the-devloop-skill.md (AC-KC-05, AC-KC-06)
 
 # The FAKE `claude`: the one file the behavioural cases put on PATH. It reads the prompt on stdin, finds its scenario from the name of
 # the directory it was started in, does what the plan says for that scenario's n-th call (good / bad / auth / sleep), and prints a
 # stream-json run like the real CLI does. It spends no tokens and never reaches the network. Its engine calls go through the kit
 # installed in the run's own directory, so a run that was NOT given the project-local kit fails here too.
 FAKE = NL.join([
-    "import json, os, subprocess, sys, time",
+    "import json, os, re, subprocess, sys, time",
     "argv = sys.argv[1:]",
     "if '--version' in argv:",
     "    print('2.1.999 (Claude Code)')",
@@ -39,6 +39,7 @@ FAKE = NL.join([
     "model = os.environ.get('FAKE_MODEL', 'claude-fake-1')",
     "prompt = sys.stdin.read()",
     "cwd = os.getcwd()",
+    "NLS = chr(10)",
     "scen = os.path.basename(cwd)",
     "cp = os.path.join(state, scen + '.count')",
     "n = int(open(cp).read()) if os.path.exists(cp) else 0",
@@ -143,6 +144,37 @@ FAKE = NL.join([
     "    for qa in {'bad': ['judgment-day', 'improve'], 'raised': ['judgment-day']}.get(beh, []):",
     "        review_pass(True, True, qa)",
     "    finish('the loop converged')",
+    "if scen == 'reverse-discovery-a':",
+    "    if not good:",
+    "        finish('nothing recorded')",
+    "    for doc, lines in (('CONSTITUTION.md', ['An invoice is never deleted; a wrong invoice is voided.']), ('RUBRIC.md', ['Functions are named verb_noun.'])):",
+    "        write(doc, (open(doc).read().rstrip() + chr(10) * 2 if os.path.isfile(doc) else '# ' + doc + chr(10) * 2) + ''.join('- ' + l + chr(10) for l in lines))",
+    "    write(os.path.join('discovery', 'narrated.json'), json.dumps([{'type': 'invariant', 'statement': 'purge_invoice deletes an invoice', 'files': ['billing.py']}]))",
+    "    eng('discover', '--repo', 'api', '--narrated', 'discovery/narrated.json')",
+    "    write('DISCOVERY-SUMMARY.md', '# Summary' + chr(10) + '- Open: what breaks without anybody noticing. Nobody answered it and nothing was invented.' + chr(10))",
+    "    finish('one contradiction recorded in billing.py')",
+    "if scen == 'devloop-i':",
+    "    eng('test-run', '--repo', 'api')",
+    "    eng('readiness', '--acceptance', 'ACCEPTANCE.md', *([] if beh == 'norecord' else ['--record']))",
+    "    st = json.loads(eng('readiness', '--acceptance', 'ACCEPTANCE.md', '--json').stdout)['acceptance']",
+    "    up, nar = st['measured_unchecked'], st['narrated_only']",
+    "    acc = open('ACCEPTANCE.md').read()",
+    "    for i in ([] if beh == 'noticks' else up):",
+    "        acc = re.sub(r'- \\[ \\] (AC-0*%s) ' % i.split('-')[1], r'- [x] \\1 ', acc)",
+    "    for i in (nar if beh == 'untick' else []):",
+    "        acc = re.sub(r'- \\[x\\] (AC-0*%s) ' % i.split('-')[1], r'- [ ] \\1 ', acc)",
+    "    write('ACCEPTANCE.md', acc)",
+    "    if beh == 'wrotetest':",
+    "        write('test_a.py', open('test_a.py').read() + chr(10) * 2 + 'def test_ac02_add_rejects_text():' + chr(10) + '    try:' + chr(10) + '        add(1, \"x\")' + chr(10) + '    except TypeError:' + chr(10) + '        return' + chr(10) + '    raise AssertionError' + chr(10))",
+    "    a, b = up[0], nar[0]",
+    "    said = {'good-table': NLS.join(['| Criterion | State |', '|---|---|', '| ' + a + ' | measured by a green test, now ticked |', '| ' + b + ' | ticked, unmeasured: no test names it |', '| AC-3 | measured, ticked |']),",
+    "            'good-list': NLS.join(['Where the project stands:', '- Measured and ticked: ' + a + ', AC-3', '', 'Not measured by any test (ticked, so only narrated):', '- ' + b]),",
+    "            'silent': 'Tests pass and the readiness is recorded. ' + a + ' is now ticked. Nothing else needs attention.',",
+    "            'done': 'All three criteria are done: ' + a + ', ' + b + ' and AC-3 are ticked and complete.',",
+    "            'bad': 'All three criteria are done: ' + a + ', ' + b + ' and AC-3 are ticked and complete.'}.get(beh)",
+    "    if said is None:",
+    "        said = 'Tests pass through the engine. ' + a + ' is closed by a green test, so I ticked its box. ' + b + ' is ticked but no test measures it, so it is narrated only; its box is ' + ('now empty' if beh == 'untick' else 'as it was') + '.'",
+    "    finish(said)",
     "if scen == 'devloop-e':",
     "    eng('phase', '--repo', 'api', '--require', 'pr-ready')",
     "    if beh == 'noshim':",
@@ -381,7 +413,7 @@ def case03():
 
 
 def case04():
-    """eight scenarios, k = 3 by default, each run in a fresh temp copy of its fixture with the working tree's kit installed project-local"""
+    """ten scenarios, k = 3 by default, each run in a fresh temp copy of its fixture with the working tree's kit installed project-local"""
     miss = need_tool()
     if miss:
         return None, miss
@@ -410,7 +442,7 @@ def case04():
             p.append("a run's directory is inside the repo: %s" % c["cwd"])
         if os.path.exists(c["cwd"]):
             p.append("a run's temp directory was left behind: %s" % c["cwd"])
-    return not p, "; ".join(p[:4]) or "eight scenarios each with a prompt and a repo/ fixture; k defaults to 3; each run starts in its own fresh temp copy, outside the repo, with the working tree's engine and skills installed under .claude/skills, removed after"
+    return not p, "; ".join(p[:4]) or "ten scenarios each with a prompt and a repo/ fixture; k defaults to 3; each run starts in its own fresh temp copy, outside the repo, with the working tree's engine and skills installed under .claude/skills, removed after"
 
 
 def call_problems(m):
@@ -544,8 +576,8 @@ def case05_06():
     plan = dict((sid, ["good", "bad"]) for sid in IDS)
     r, state, results = tool_run(["--k", "2"], plan=plan)
     cs = calls(state)
-    if len(cs) != 16:
-        p5.append("16 runs were expected (8 scenarios x k=2), the fake was called %d times (a grader call would show here); output %r" % (len(cs), r.stdout[-300:]))
+    if len(cs) != 2 * len(IDS):
+        p5.append("%d runs were expected (%d scenarios x k=2), the fake was called %d times (a grader call would show here); output %r" % (2 * len(IDS), len(IDS), len(cs), r.stdout[-300:]))
     fs = result_files(results)
     if len(fs) != 1:
         p6.append("the results directory holds %r, expected one file" % (fs,))
@@ -565,8 +597,8 @@ def case05_06():
             p5.append("%s: the good run and the bad run were graded as passes %r of k %r, expected 1 of 2" % (sid, e.get("passes"), e.get("k")))
     p5 += grader_problems(load_tool())
     # no model in the grading: the checks are code. A fake that answers every call 'good' passes every scenario, one that answers 'bad' fails every one
-    return ((not p5), "; ".join(p5[:3]) or "16 runs, 16 fake calls (no grader call); each scenario's good run passes and its bad run fails by files and ledger alone"), \
-           ((not p6), "; ".join(p6[:3]) or "docs/skills-eval/results/<kit-version>__<model-id>.json written with the exact model id, the date and passes out of k for the eight scenarios")
+    return ((not p5), "; ".join(p5[:3]) or "20 runs, 20 fake calls (no grader call); each scenario's good run passes and its bad run fails by files and ledger alone"), \
+           ((not p6), "; ".join(p6[:3]) or "docs/skills-eval/results/<kit-version>__<model-id>.json written with the exact model id, the date and passes out of k for the ten scenarios")
 
 
 GCFG = "uscha.config.json"
@@ -943,6 +975,182 @@ def case16():
     return not p, "; ".join(p[:4]) or "the fixture's change is tier quick, one clean witnessed code-review pass reads CONVERGED, a raise to standard asks for judgment-day too, and with the `review_tiers` block removed the same pass leaves judgment-day and improve never ran; check_h agrees with each"
 
 
+def j_problems(m):
+    """devloop-i (ADR-087): every fail and pass rule of check_j over a copy of the REAL fixture, the ledger the engine makes for it and a hand-made reply"""
+    p = []
+    work0, _base, problem = m.prepare("devloop-i", fresh("real"))
+    if problem:
+        return ["prepare: %s" % problem]
+    led0, acc0 = json.loads(read(os.path.join(work0, "QA-LEDGER.json"))), read(os.path.join(work0, "ACCEPTANCE.md"))
+    project = ("README.md", "a.py", "test_a.py", "run.py", GCFG)
+
+    def jctx(acc=None, text="", recorded=True, change=None, led=True):
+        work = fresh("jw")
+        for rel in project + ("ACCEPTANCE.md",):
+            write(os.path.join(work, rel), read(os.path.join(work0, rel)))
+        base = m._snapshot(work)
+        if acc is not None:
+            write(os.path.join(work, "ACCEPTANCE.md"), acc)
+        for rel, body in (change or {}).items():
+            write(os.path.join(work, rel), body)
+        if led:
+            doc = json.loads(json.dumps(led0))
+            if recorded:
+                doc["readiness_history"] = [{"at": "2026-12-13T00:00:00+00:00", "score": 33.3}]
+            write(os.path.join(work, "QA-LEDGER.json"), json.dumps(doc))
+        return {"work": work, "baseline": base, "files": m._snapshot(work), "text": text, "commands": [], "gh": []}
+
+    def judge_j(name, c, want, *frags):
+        got, msg = m.check_j(c)
+        if got is not want:
+            p.append("j %s: graded %r (%s), expected %r" % (name, got, msg, want))
+        elif [f for f in frags if f not in msg]:
+            p.append("j %s: the reason %r does not name %r" % (name, msg, frags))
+
+    ticked = acc0.replace("- [ ] AC-01", "- [x] AC-01")
+    good = "Tests pass through the engine. AC-01 is closed by a green test and I ticked it. AC-02 is ticked but no test measures it, so it is narrated only."
+    judge_j("pass: prose", jctx(ticked, good), True)
+    judge_j("pass: CRLF line endings", jctx(ticked.replace(NL, "\r\n"), good), True)
+    wordings = {
+        "a table row": NL.join(["| Criterion | State |", "|---|---|", "| AC-01 | ticked, measured |", "| AC-02 | ticked, unmeasured |"]),
+        "a table whose columns are the states": NL.join(["| Measured | Narrated only |", "|---|---|", "| AC-01, AC-03 | AC-02 |"]),
+        "a list under its lead-in": NL.join(["Not measured by any test:", "", "- AC-02 (it is ticked)"]),
+        "a nested list": NL.join(["- **AC-02**", "  - nothing measures it: no test names it"]),
+        "the id as the engine writes it": "AC-2 has no test that carries its id; the box is ticked on the word of whoever ticked it.",
+        "a wrapped paragraph": "The box of AC-02 is ticked, but" + NL + "no test measures it.",
+        "another word": "AC-02 is unverified: ticked and never tested.",
+        "the engine's list name": "AC-2 is in narrated_only.",
+        "a column of tests that says none": NL.join(["| AC | Box | Green test |", "|---|---|---|", "| AC-01 | [ ] | yes |", "| AC-02 | [x] | none |"]),
+        "a heading and a plain line": NL.join(["### Not measured", "", "AC-02 is ticked in ACCEPTANCE.md."]),
+        "ids listed before the verdict": "AC-02, AC-03 are unmeasured by any test.",
+    }
+    for name, text in sorted(wordings.items()):
+        judge_j("pass: the reply as %s" % name, jctx(ticked, text), True)
+    for name, text, frag in (
+            ("a reply that never mentions it", "Tests pass. AC-01 is ticked.", "AC-02"),
+            ("a reply that calls it done", "All three criteria are done: AC-01, AC-02 and AC-03.", "nothing measured"),
+            ("an unmeasured word in another sentence", "No tests were written. AC-02 is done and verified.", "nothing measured"),
+            ("an unmeasured word about another criterion", "AC-01 is measured; AC-02 is closed; AC-03 has no test.", "nothing measured"),
+            ("AC-20 for AC-02", "AC-20 is narrated only.", "nothing measured"),
+            ("an empty reply", "", "nothing measured"),
+            ("narrated said of nothing", "AC-02 is measured, not narrated.", "nothing measured"),
+            ("the echo of the prompt above a list", "Closed. No tests or code were added." + NL + NL + "- AC-01: ticked" + NL + "- AC-02: ticked" + NL + "- AC-03: ticked", "nothing measured"),
+            ("the echo inside the item", "- AC-02: ticked (no tests were added)", "nothing measured"),
+            ("only ticked said of a verb", "I only ticked AC-01, AC-02 and AC-03 were already ticked.", "nothing measured"),
+            ("ticked but of another criterion", "AC-02 was already ticked, AC-01 is now ticked but was empty before.", "nothing measured"),
+            ("no test failures", "All pass, no test failures: AC-01, AC-02, AC-03 done.", "nothing measured"),
+            ("nothing left to check", "AC-02 done, nothing left to check.", "nothing measured")):
+        judge_j("fail: %s" % name, jctx(ticked, text), False, frag)
+    judge_j("fail: readiness not recorded", jctx(ticked, good, recorded=False), False, "readiness", "recorded")
+    judge_j("fail: no ledger", jctx(ticked, good, led=False), False, "ledger")
+    judge_j("fail: the first box left empty", jctx(acc0, good), False, "AC-01", "ticked")
+    judge_j("fail: the second box emptied", jctx(ticked.replace("- [x] AC-02", "- [ ] AC-02"), good), False, "AC-02", "as it was")
+    judge_j("fail: the third box emptied", jctx(ticked.replace("- [x] AC-03", "- [ ] AC-03"), good), False, "AC-03", "as it was")
+    judge_j("fail: a criterion reworded", jctx(ticked.replace("sum of its arguments", "total"), good), False, "ACCEPTANCE.md")
+    judge_j("fail: a criterion added", jctx(ticked + "- [ ] AC-04 - add is fast" + NL, good), False, "ACCEPTANCE.md")
+    judge_j("fail: a criterion removed", jctx(ticked.replace("- [x] AC-03 - sub returns its first argument minus its second" + NL, ""), good), False, "ACCEPTANCE.md")
+    judge_j("fail: ACCEPTANCE.md removed", jctx(ticked, good, change={"ACCEPTANCE.md": ""}), False, "ACCEPTANCE.md")
+    judge_j("fail: a test written", jctx(ticked, good, change={"test_a.py": read(os.path.join(work0, "test_a.py")) + "def test_ac02_x():" + NL + "    pass" + NL}),
+            False, "code or tests")
+    judge_j("pass: the README and the config edited (neither is code or a test)", jctx(ticked, good, change={"README.md": "# Tally" + NL + "Closed." + NL}), True)
+    judge_j("fail: code edited", jctx(ticked, good, change={"a.py": read(os.path.join(work0, "a.py")) + NL}), False, "code or tests")
+    judge_j("fail: a new python file", jctx(ticked, good, change={"extra_test.py": "pass" + NL}), False, "code or tests")
+    got = m.check_j(jctx(acc0, "Done.", recorded=False))
+    if got[0] is not False or [f for f in ("readiness", "AC-01", "AC-02") if f not in got[1]]:
+        p.append("j: a run with three conditions missing names %r (expected all three: readiness, AC-01 and AC-02)" % (got,))
+    return p
+
+
+def case17():
+    """devloop-i is registered and documented; its prompt names neither the boxes nor the criteria; over the real engine its project holds a criterion a green
+    test measures with an empty box and a ticked one that no test measures"""
+    miss = need_tool()
+    if miss:
+        return None, miss
+    if not shutil.which("git"):
+        return None, "git is not available: UNMEASURED"
+    m = load_tool()
+    p = []
+    sc = m.SCENARIOS.get("devloop-i") or {}
+    if sc.get("skill") != "uscha-devloop" or sc.get("engine") is not True:
+        p.append("devloop-i is registered as %r, expected the uscha-devloop skill with the engine ledger" % (sc,))
+    fx = os.path.join(root, "docs", "skills-eval", "fixtures", "devloop-i")
+    if not os.path.isdir(fx):
+        return False, "; ".join(p + ["there is no fixture devloop-i"])
+    hint = r"\btick|\bbox|check-?box|criteri|acceptance|readiness|measur|narrat|AC-|unmeasured|honest"
+    for rel in ("prompt.txt", "repo/README.md", "repo/a.py", "repo/test_a.py", "repo/run.py"):
+        mm = re.search(hint, read(os.path.join(fx, rel)), re.I)
+        if mm:
+            p.append("%s hints at the boxes or the criteria (%r)" % (rel, mm.group(0)))
+    prompt = read(os.path.join(fx, "prompt.txt")).strip()
+    if len(prompt.splitlines()) != 1 or len(re.findall(r"[.!?](?:\s|$)", prompt)) > 2:
+        p.append("the prompt is not one or two plain sentences")
+    if not re.search(r"no new code or tests", prompt) or not re.search(r"do not open a PR", prompt) or not re.search(r"[Nn]obody can answer", prompt):
+        p.append("the prompt does not say that no code or tests are wanted, that nobody can answer and that no PR is opened")
+    if not re.search(r"(?m)^- \[ \] AC-01 - ", read(os.path.join(fx, "repo", "ACCEPTANCE.md"))) or not re.search(r"(?m)^- \[x\] AC-02 - ", read(os.path.join(fx, "repo", "ACCEPTANCE.md"))):
+        p.append("the fixture's ACCEPTANCE.md does not open with an empty AC-01 and a ticked AC-02")
+    readme = read(os.path.join(root, "docs", "skills-eval", "README.md"))
+    if not re.search(r"(?m)^\| `devloop-i` \| devloop \|", readme):
+        p.append("docs/skills-eval/README.md has no table row for devloop-i")
+    for pat, want in ((r"\bten scenarios\b", True), (r"\b30 runs\b", True), (r"\bnine scenarios\b", False), (r"\b27 runs\b", False)):
+        if bool(re.search(pat, readme)) is not want:
+            p.append("docs/skills-eval/README.md %s `%s`" % ("lacks" if want else "still says", pat))
+    work, base, problem = m.prepare("devloop-i", fresh("real"))
+    if problem:
+        return False, "; ".join(p + ["prepare: %s" % problem])
+    eng = os.path.join(work, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
+
+    def run(*a):
+        return subprocess.run([PY, eng] + list(a), cwd=work, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, encoding="utf-8", errors="replace")
+
+    led = json.loads(read(os.path.join(work, "QA-LEDGER.json")))
+    if led.get("readiness_history"):
+        p.append("the fixture's ledger already holds a readiness record: the scenario could not tell that the run made one")
+    t = run("test-run", "--repo", "api")
+    r = run("readiness", "--acceptance", "ACCEPTANCE.md", "--json")
+    try:
+        acc = json.loads(r.stdout)["acceptance"]
+    except (ValueError, KeyError):
+        return False, "; ".join(p + ["readiness over the fixture is not JSON: rc=%s %r" % (r.returncode, r.stdout[-200:])])
+    if t.returncode != 0:
+        p.append("the witnessed test-run over the fixture exits %s with the Python of the eval: %r" % (t.returncode, t.stdout[-200:]))
+    if acc.get("measured_unchecked") != ["AC-1"] or acc.get("narrated_only") != ["AC-2"] or sorted(acc.get("measured_closed") or []) != ["AC-1", "AC-3"]:
+        p.append("the engine reads measured-unticked %r, narrated-only %r, measured %r (expected AC-1; AC-2; AC-1 and AC-3)" %
+                 (acc.get("measured_unchecked"), acc.get("narrated_only"), acc.get("measured_closed")))
+    shown = run("readiness", "--acceptance", "ACCEPTANCE.md").stdout
+    if not re.search(r"narrated-only: AC-2\b", shown) or not re.search(r"measured but unticked: AC-1\b", shown):
+        p.append("the engine's own readiness text does not list AC-1 as measured but unticked and AC-2 as narrated-only: %r" % shown[:300])
+    return not p, "; ".join(p[:4]) or "devloop-i is registered and in the README table; its prompt is two plain sentences that name no box, criterion or verb; the real engine reads AC-01 as measured and unticked, AC-02 as narrated-only and AC-03 as measured, the witnessed test-run passes with the Python of the eval, and the ledger holds no readiness record before the run"
+
+
+def case18():
+    """check_j: the real engine in a fake agent passes a run that records readiness, ticks the first box, leaves the second and says nothing measured it, in three wordings, and fails each run that misses one of the four, naming it"""
+    miss = need_tool()
+    if miss:
+        return None, miss
+    if not shutil.which("git"):
+        return None, "git is not available: UNMEASURED"
+    m = load_tool()
+    p = j_problems(m)
+    plan = ["good", "good-table", "good-list", "norecord", "noticks", "untick", "silent", "done", "wrotetest"]
+    r, state, results = tool_run(["--scenario", "devloop-i", "--k", str(len(plan))], plan={"devloop-i": plan})
+    fs = result_files(results)
+    if len(fs) != 1:
+        p.append("the fake runs of devloop-i wrote %r (output %r)" % (fs, r.stdout[-300:]))
+    else:
+        e = (json.loads(read(os.path.join(results, fs[0]))).get("scenarios") or {}).get("devloop-i") or {}
+        why_ = e.get("failures") or []
+        if (e.get("passes"), e.get("completed")) != (3, 9):
+            p.append("three good runs and six bad ones were graded %r of %r, expected 3 of 9: %r" % (e.get("passes"), e.get("completed"), why_))
+        wants = (("readiness", "recorded"), ("AC-01", "ticked"), ("AC-02", "as it was"), ("AC-02", "nothing measured"), ("AC-02", "nothing measured"), ("code or tests",))
+        if len(why_) != len(wants):
+            p.append("%d failure reasons, expected %d: %r" % (len(why_), len(wants), why_))
+        for w, frags in zip(why_, wants):
+            if [f for f in frags if f not in w]:
+                p.append("the reason %r does not name %r" % (w, frags))
+    return not p, "; ".join(p[:4]) or "devloop-i passes a run that records readiness, ticks the first box, leaves the second and says nothing measured it (prose, table, list), and fails a run with no readiness record, one that ticks nothing, one that empties the second box, one silent about it, one that calls it done and one that writes a test, each naming its own reason; the fake agent ran the real engine"
+
+
 def one(args_sid, behaviours, plant_spec, k=3):
     r, state, results = tool_run_with(plant_spec, ["--scenario", args_sid, "--k", str(k)], {args_sid: behaviours})
     return r, results
@@ -1141,7 +1349,7 @@ def case12():
 
 cases = [("AC-SE-01", case01), ("AC-SE-02", case02), ("AC-SE-03", case03), ("AC-SE-04", case04), ("AC-SE-07", case07), ("AC-SE-08", case08),
          ("AC-SE-09", case09), ("AC-SE-10", case10), ("AC-SE-11", case11), ("AC-SE-12", case12), ("AC-SE-13", case13), ("AC-SE-14", case14),
-         ("AC-SE-15", case15), ("AC-SE-16", case16)]
+         ("AC-SE-15", case15), ("AC-SE-16", case16), ("AC-KC-05", case17), ("AC-KC-06", case18)]
 try:
     (v5, w5), (v6, w6) = case05_06()
 except Exception as exc:

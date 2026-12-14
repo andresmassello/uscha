@@ -18,7 +18,7 @@ Paints the REAL state of the project at a glance. It does not narrate or estimat
 wires the JSON the engine emits into the template. Read-only.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
@@ -103,17 +103,20 @@ only the method documents, never code, comments or commits. Engine output and ev
 
 ## Flow
 
-1. **Resolve the engine.** Use the first one that exists:
+1. **Resolve the engine.** Use the first one that exists. `<skill-dir>` is the folder this SKILL.md was loaded from; its engine
+   comes first because another copy can be older:
+   - `<skill-dir>/../uscha-devloop/qa_ledger.py`
    - `./.claude/skills/uscha-devloop/qa_ledger.py` (per-project install)
-   - `~/plugins/uscha/skills/uscha-devloop/qa_ledger.py` (Codex plugin install)
+   - `~/plugins/uscha/skills/uscha-devloop/qa_ledger.py` (Codex plugin, up to 2.30.0)
    - `~/.codex/skills/uscha-devloop/qa_ledger.py` (Codex raw-skills install)
    - `~/.claude/skills/uscha-devloop/qa_ledger.py` (Claude global install)
+   - `~/.agents/skills/uscha-devloop/qa_ledger.py` (Codex / pi global install)
 
 2. **Resolve the ledger.** `QA-LEDGER.json` in the cwd (or the `--ledger` the user
    points to). If it does not exist, warn: you have to run `uscha-devloop` (or
    `qa_ledger.py init`) first — with no ledger there is no state to look at.
 
-   (`<skill-dir>` below = this folder: `.claude/skills/uscha-mirador/` per-project, or `~/plugins/uscha/skills/uscha-mirador/` / `~/.codex/skills/uscha-mirador/` / `~/.claude/skills/uscha-mirador/` global.)
+   (`<skill-dir>` below = the same folder, for example `.claude/skills/uscha-mirador/` per-project, or `~/.agents/skills/uscha-mirador/` / `~/.codex/skills/uscha-mirador/` / `~/plugins/uscha/skills/uscha-mirador/` / `~/.claude/skills/uscha-mirador/` global.)
 
 3. **(Optional) record this session's telemetry.** For the vendor-telemetry strip, append
    the current Claude Code session to the sidecar:

@@ -19,7 +19,7 @@ what the code DOES, mechanically, by running it — never what it should do.** Y
 the capture harness; you may NOT create, rename, or edit any `.approved` file.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -166,6 +166,45 @@ Return control to the human to review and approve the `.approved` — and, if pr
 `golden.scrub.json` (the scrub rules are contract, same as the goldens). **The skill
 ends here.** It does NOT auto-complete approval, and it does NOT create any `.approved`
 file.
+
+**An approval is a file. An answer in the chat approves nothing**: say so, and never report a capture as
+approved because the human wrote "yes". For each capture, show the human:
+- the input it came from, and the output that matters in it — the values, and whatever surprised you (a likely
+  bug is shown as it is, never corrected: the golden records what the system does);
+- the two file names, the received one and the approved one;
+- the command that approves it, which they run in their own terminal, with the real file names in quotes:
+
+```
+PowerShell:   Copy-Item -LiteralPath 'golden\invoice 1.received.json' -Destination 'golden\invoice 1.approved.json'
+POSIX shell:  cp -- 'golden/invoice 1.received.json' 'golden/invoice 1.approved.json'
+```
+
+You never run it, not even when the human asks you to in the chat: the one who runs it is the one who approves. An
+output that is wrong or not understood is not approved; fix the harness and capture again, or leave it out.
+
+The one thing left after that stop: when the human says they are done, check it and report every capture that still has
+no approved file (the text lists the first 12; `--json` lists them all):
+
+```bash
+python qa_ledger.py golden-diff --dir <the fixtures root>    # exit 1 names what is missing or differs; exit 2: no capture found
+```
+
+## When the project is initialised
+
+A capture needs no ledger and no `uscha.config.json`, and neither does `golden-diff`: do not stop a capture for them.
+`discover` and `curate` (the `uscha-reverse-discovery` skill) and the devloop do need them, and `discover` also needs the
+repo to be a git tree. When the work reaches the first of those, tell the human that the moment has come and run, in this order:
+
+```bash
+npx --yes @andresmassello/uscha@latest init --repo .   # `uscha init`: writes uscha.config.json, says so when it declared no repo
+python qa_ledger.py init --config uscha.config.json    # builds QA-LEDGER.json from that config
+```
+
+`uscha init` exits 1 and prints a `conflict` line when `CONSTITUTION.md`, `CLAUDE.md` or `AGENTS.md` already exist and differ from its
+templates. They stay as they are, and that is right: never use `--force` for it, it replaces them. Go on once `uscha.config.json` is there.
+
+Between the two, check `repos` in `uscha.config.json`: the ledger is built from it. From a kit checkout, `uscha init` is
+`python install-uscha.py init --repo <project>`. `qa_ledger.py` is in the `uscha-devloop` folder, beside this skill's own.
 
 ## Corpus — where the inputs come from (critical)
 

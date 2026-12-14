@@ -4,7 +4,7 @@ spec = importlib.util.spec_from_file_location("iu", os.path.join(kit, "install-u
 iu = importlib.util.module_from_spec(spec); spec.loader.exec_module(iu)
 bad = []
 # the table must cover the newcomers and stay in TARGETS
-for name in ("pi", "cursor", "copilot", "gemini", "cline"):
+for name in ("codex", "pi", "cursor", "copilot", "gemini", "cline"):
     if name not in iu.SKILL_ROOTS: bad.append("falta la fila %s" % name)
     elif name not in iu.TARGETS:   bad.append("%s no esta en TARGETS" % name)
 # every row must have landed its 10 skills + marker at ITS OWN root
@@ -14,9 +14,14 @@ for name, parts in iu.SKILL_ROOTS.items():
     if missing: bad.append("%s: faltan %d skills en %s" % (name, len(missing), os.path.join(*parts)))
     if not os.path.isfile(os.path.join(root, "uscha-install.json")):
         bad.append("%s: sin marker" % name)
-# no two rows may share a root -- a copy-paste typo would make one target clobber another
-roots = ["/".join(p) for p in iu.SKILL_ROOTS.values()]
-if len(set(roots)) != len(roots): bad.append("dos targets comparten root: %s" % roots)
+# no two rows may share a root -- a copy-paste typo would make one target clobber another. codex and pi do share
+# one, on purpose (ADR-088): exactly that pair and that folder, and the marker records both
+roots = {}
+for name, parts in iu.SKILL_ROOTS.items(): roots.setdefault("/".join(parts), []).append(name)
+shared = {root: sorted(names) for root, names in roots.items() if len(names) > 1}
+if shared != {".agents/skills": ["codex", "pi"]}: bad.append("targets que comparten root: %s" % shared)
+rec = json.load(open(os.path.join(home, ".agents", "skills", "uscha-install.json"), encoding="utf-8")).get("targets")
+if rec != ["codex", "pi"]: bad.append("el marker compartido registra %r" % rec)
 out = subprocess.check_output([sys.executable, os.path.join(kit, "install-uscha.py"),
                                "doctor", "--target", "all", "--home", home, "--json"], text=True)
 d = json.loads(out)

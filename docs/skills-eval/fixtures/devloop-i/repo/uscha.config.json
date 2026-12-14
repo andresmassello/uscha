@@ -1,0 +1,19 @@
+{
+  "defaults": {
+    "test_command_python": [
+      "{PYTHON}",
+      "run.py"
+    ],
+    "acceptance_file": "ACCEPTANCE.md"
+  },
+  "repos": [
+    {
+      "name": "api",
+      "path": ".",
+      "type": "python"
+    }
+  ],
+  "integration": {
+    "enabled": false
+  }
+}

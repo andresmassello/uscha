@@ -22,7 +22,7 @@ switch between at any time:
   coverage, known deferred issues.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -117,10 +117,13 @@ only the method documents, never code, comments or commits. Engine output and ev
    never invent figures.
 
 ```bash
-QL="./.claude/skills/uscha-devloop/qa_ledger.py"                      # instalacion por proyecto
+# <skill-dir> = the folder this SKILL.md was loaded from. Its engine comes first: another copy can be older.
+QL="<skill-dir>/../uscha-devloop/qa_ledger.py"
+[ -f "$QL" ] || QL="./.claude/skills/uscha-devloop/qa_ledger.py"  # instalacion por proyecto
 [ -f "$QL" ] || QL="$HOME/.codex/skills/uscha-devloop/qa_ledger.py"   # Codex raw-skills install
-[ -f "$QL" ] || QL="$HOME/plugins/uscha/skills/uscha-devloop/qa_ledger.py"  # Codex plugin install
+[ -f "$QL" ] || QL="$HOME/plugins/uscha/skills/uscha-devloop/qa_ledger.py"  # Codex plugin, up to 2.30.0
 [ -f "$QL" ] || QL="$HOME/.claude/skills/uscha-devloop/qa_ledger.py"  # Claude global install
+[ -f "$QL" ] || QL="$HOME/.agents/skills/uscha-devloop/qa_ledger.py"  # Codex / pi global install
 python3 $QL summary --json > /tmp/qa-summary.json
 python3 $QL readiness --json > /tmp/qa-readiness.json
 ```

@@ -264,7 +264,7 @@ FAMILIES = (
     # AC-RP-04 runs the v1.99.0 engine out of git -- without it (no git, a shallow clone, an
     # extracted kit) it reports None = UNMEASURED, never a silent pass.
     (".rp-cases.json", "risk-presets", "T158",                      # ADR-001 amended, 2.0.0
-     _seq("AC-RP", 1, 6)),
+     _seq("AC-RP", 1, 6) + ("AC-RP-44",)),
     # AC-SG-07 is the RED PROBE: it runs the v2.0.0 engine out of git -- without it (no
     # git, a shallow clone, an extracted kit) it reports None = UNMEASURED, never a pass.
     (".sg-cases.json", "simplicity-advisory", "T159",                # ADR-043, 2.1.0
@@ -439,6 +439,9 @@ FAMILIES = (
     # AC-DOC-04 reads the repo root (facts list, package.json, root README, ADR index): None = UNMEASURED from an extracted kit.
     (".doc-cases.json", "docs-progressive-disclosure", "T199",              # 2.21.0
      _seq("AC-DOC", 1, 7)),
+    # the rules and the commands of four sections of the devloop skill, pinned inline. AC-KC-05 and AC-KC-06 are T235's, below.
+    (".doc-cases.json", "devloop-section-rules", "T199",                    # ADR-087
+     _seq("AC-KC", 1, 2)),
     # AC-UX-20, -21 and -23 compare with the base engine (commit 1ca9649): without git they read None = UNMEASURED,
     # never a silent pass; AC-UX-22..25 read None where no bash is found to run the hooks through.
     (".doctor-cases.json", "doctor-config-and-hooks", "T201",              # 2.21.0
@@ -540,9 +543,24 @@ FAMILIES = (
     # AC-SE-01..16 read the repo root (tools/, docs/skills-eval/): None = UNMEASURED from an extracted kit.
     (".skills-eval-cases.json", "skills-eval", "T235",                        # ADR-079, ADR-080
      _seq("AC-SE", 1, 16)),
+    # AC-KC-05 and AC-KC-06 read the repo root (tools/, docs/skills-eval): None = UNMEASURED from an extracted kit. T235 writes this sidecar alone;
+    # AC-KC-01..02 are T199's, in its own sidecar.
+    (".skills-eval-cases.json", "closing-phase-scenario", "T235",             # ADR-087
+     ("AC-KC-05", "AC-KC-06")),
     # AC-OC-10 reads the repo root (tools/model-check.py, docs/one-code-change): None = UNMEASURED from an extracted kit.
     (".one-code-change-cases.json", "one-code-change", "T236",                # ADR-083
      _seq("AC-OC", 1, 10)),
+    # AC-EV-10 reads the shipped SKILL.md and REFERENCE.md (inside the kit).
+    (".environment-problems-cases.json", "environment-problem", "T237",        # ADR-084
+     _seq("AC-EV", 1, 10)),
+    # AC-UR-06 and AC-UR-07 read the repo root (tools/, docs/skills-eval): None = UNMEASURED from an extracted kit.
+    (".unwritten-rules-cases.json", "unwritten-rules", "T238",                # ADR-085
+     _seq("AC-UR", 1, 7)),
+    # AC-UT-09 reads the repo root (CONSTITUTION.md, ACCEPTANCE.md): None = UNMEASURED from an extracted kit.
+    (".rules-without-test-cases.json", "rules-without-a-test", "T239",        # ADR-086
+     _seq("AC-UT", 1, 9)),
+    (".codex-install-cases.json", "codex-loads-installed", "T240",           # ADR-088
+     _seq("AC-LD", 1, 10)),
     # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.
     (".site-docs-cases.json", "site-docs-not-committed", "T213",              # 2.25.0
      _seq("AC-FW", 9, 10)),

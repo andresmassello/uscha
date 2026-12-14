@@ -33,7 +33,7 @@ npx --yes @andresmassello/uscha@latest install --target both
 npx --yes @andresmassello/uscha@latest doctor --target both
 ```
 
-`--target codex` o `--target claude` limita la instalacion a un solo entorno. Este es el camino recomendado y portable.
+`--target codex` o `--target claude` limita la instalacion a un solo entorno. En Codex los skills quedan en `~/.agents/skills`, la carpeta que tambien lee pi. Este es el camino recomendado y portable.
 
 ## 2. Instalar Claude Code
 

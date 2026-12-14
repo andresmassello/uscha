@@ -38,7 +38,12 @@ res["AC-SF-03"] = r.returncode == 1 and "stale" in r.stdout
 
 # --- AC-SF-04: correct claims + fresh facts -> exit 0
 r = eng("facts", "--check", "right.md", "--out", "f1.json")
-res["AC-SF-04"] = r.returncode == 0
+# ...and the list in the kit's README names every subcommand of the parser, and no other (JB-05: it said 81 and named 75)
+with io.open(os.path.join(kit, "README.md"), encoding="utf-8") as fh:
+    section = fh.read().split("## Ledger subcommands", 1)[1]
+named = section.split("`")[1].split(" - ")
+off = sorted(set(named) ^ set(d["subcommands"]["list"]))
+res["AC-SF-04"] = r.returncode == 0 and not off and len(named) == len(set(named))
 
 # --- AC-SF-05: the engine STAGED in the Codex layout (<plugin>/skills/uscha-devloop, VERSION at
 # the plugin root) derives the same version, subcommands and skills. A fixed-depth root walk made
@@ -58,4 +63,4 @@ res["AC-SF-05"] = (rt.returncode == 0 and all(tb.get(k) == d[k] for k in ("versi
 
 sidecar(kit, ".facts-cases.json", res)
 bad = [k for k, v in res.items() if not v]
-print("OK %d cases" % len(res) if not bad else "BAD " + ",".join(sorted(bad)))
+print("OK %d cases" % len(res) if not bad else "BAD " + ",".join(sorted(bad)) + (" | README.md names other subcommands: %s" % off if off else ""))

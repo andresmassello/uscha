@@ -25,14 +25,16 @@ SKILLS = ["uscha-discovery", "uscha-adr-refine", "uscha-reverse-discovery", "usc
 # skill directories from its own root -- no plugin manifest, no settings.json, no hook. They all
 # share one transactional installer and one doctor branch, so a sixth costs a table row (kit
 # 1.53.0). Roots are the directories each agent documents for the Agent Skills standard.
+# codex and pi read the SAME folder (ADR-088): one copy, and the marker records which of them is installed.
 SKILL_ROOTS = {
+    "codex":   (".agents", "skills"),    # OpenAI Codex
     "pi":      (".agents", "skills"),    # Earendil pi
     "cursor":  (".cursor", "skills"),    # Cursor
     "copilot": (".copilot", "skills"),   # VS Code / GitHub Copilot
     "gemini":  (".gemini", "skills"),    # Gemini CLI
     "cline":   (".cline", "skills"),     # Cline
 }
-TARGETS = ("codex", "claude") + tuple(SKILL_ROOTS)
+TARGETS = ("codex", "claude") + tuple(t for t in SKILL_ROOTS if t != "codex")
 HOOK_NAME = "block-approved-writes.py"
 # ADR-058 (2.12.0): the second PreToolUse guard -- a pull request stays a DRAFT while the uscha
 # gate is red. Installed, registered, reported (`pr_guard`) and removed exactly like HOOK_NAME.
@@ -89,7 +91,7 @@ def selected_targets(value):
 def load_json(path, label):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:          # not JSON, or not UTF-8
         raise InstallError("[install-uscha] invalid %s: %s" % (label, path)) from exc
 
 
@@ -106,20 +108,16 @@ def atomic_json(path, data):
             os.unlink(temp)
 
 
-def atomic_bytes(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(prefix=".%s." % path.name, suffix=".tmp", dir=str(path.parent))
+def is_junction(path):
+    """A Windows directory junction (what `--mode link` makes there): not a symlink for Python, and `rmtree` refuses it."""
     try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        os.replace(temp, path)
-    finally:
-        if os.path.exists(temp):
-            os.unlink(temp)
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == 0xA0000003    # IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
 
 
 def remove_path(path):
-    if path.is_symlink() or path.is_file():
+    if path.is_symlink() or path.is_file() or is_junction(path):
         path.unlink()
     elif path.exists():
         shutil.rmtree(path)
@@ -152,74 +150,57 @@ def source_skills():
     return root
 
 
-def plugin_manifest():
-    """The manifest that lands on disk is the SHIPPED `.codex-plugin/plugin.json`, read, not a second copy
-    that drifts (2.20.2: the copy's longDescription had lost the status skill). Declared override: `version`
-    comes from VERSION, the file the six version surfaces are checked against; `skills` points at the staged
-    layout (`./skills/`), because the shipped manifest points at the canonical tree (`./.claude/skills/`)."""
-    data = json.loads((KIT_ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    data["version"] = source_version()
-    data["skills"] = "./skills/"
-    return data
-
-
 def marker(target, install_root, mode):
     return {"name": PLUGIN_NAME, "target": target, "version": source_version(), "mode": mode,
             "installed_at": now_iso(), "source": str(KIT_ROOT), "install_root": str(install_root)}
 
 
+def sharers(target):
+    """Every target that reads the same skills folder as `target`, itself included."""
+    return [t for t in SKILL_ROOTS if SKILL_ROOTS[t] == SKILL_ROOTS.get(target)] or [target]
+
+
+def read_marker(path):
+    """The install marker as a dict; {} when it is absent, unreadable, not an object or not ours."""
+    try:
+        data = load_json(path, "install marker")
+    except InstallError:
+        return {}
+    return data if isinstance(data, dict) and data.get("name") == PLUGIN_NAME else {}
+
+
+def marker_targets(data):
+    """The targets a marker records. One written before 2.31.0 has a single `target` and no list."""
+    names = data.get("targets") if isinstance(data.get("targets"), list) else [data.get("target")]
+    return [t for t in names if isinstance(t, str)]
+
+
 def marketplace_entry():
+    """The entry `install --target codex` wrote in the personal marketplace up to 2.30.0."""
     return {"name": PLUGIN_NAME, "source": {"source": "local", "path": "./plugins/uscha"},
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}, "category": "Productivity"}
 
 
-def valid_marketplace_source(source):
-    if not isinstance(source, dict) or source.get("source") != "local":
-        return False
-    path = source.get("path")
-    if not isinstance(path, str) or not path or not path.startswith("./"):
-        return False
-    return not any(part in ("", ".", "..") for part in path[2:].split("/"))
-
-
-def valid_marketplace_plugin(plugin):
-    if not isinstance(plugin, dict) or not isinstance(plugin.get("name"), str) or not plugin["name"].strip():
-        return False
-    policy = plugin.get("policy")
-    if (not isinstance(policy, dict)
-            or policy.get("installation") not in {"AVAILABLE", "INSTALLED_BY_DEFAULT", "NOT_AVAILABLE"}
-            or policy.get("authentication") not in {"ON_INSTALL", "ON_USE"}):
-        return False
-    return (valid_marketplace_source(plugin.get("source"))
-            and isinstance(plugin.get("category"), str) and bool(plugin["category"].strip()))
-
-
-def valid_marketplace(data):
-    interface = data.get("interface") if isinstance(data, dict) else None
-    interface_ok = ("interface" not in data or isinstance(interface, dict)) if isinstance(data, dict) else False
-    if interface_ok and isinstance(interface, dict) and "displayName" in interface:
-        interface_ok = isinstance(interface["displayName"], str) and bool(interface["displayName"].strip())
-    return (isinstance(data, dict) and isinstance(data.get("name"), str) and bool(data["name"].strip())
-            and interface_ok and isinstance(data.get("plugins"), list)
-            and all(valid_marketplace_plugin(plugin) for plugin in data["plugins"]))
-
-
-def prepared_marketplace(path):
-    data = {"name": "personal", "interface": {"displayName": "Personal"}, "plugins": []}
-    if path.exists():
-        data = load_json(path, "marketplace.json")
-    if not valid_marketplace(data):
-        raise InstallError("[install-uscha] marketplace.json has no supported required shape: %s" % path)
-    entry = marketplace_entry()
-    plugins = list(data["plugins"])
-    index = next((i for i, plugin in enumerate(plugins) if plugin["name"] == PLUGIN_NAME), None)
-    if index is None:
-        plugins.append(entry)
-    else:
-        plugins[index] = entry
-    result = dict(data)
-    result["plugins"] = plugins
-    return result
+def old_codex_plugin(home):
+    """What `install --target codex` left up to 2.30.0 (ADR-088): the staged plugin and its marketplace entry. `ours` only when
+    the marker in the tree is uscha's for codex, of any version, and no entry named uscha differs from the one uscha wrote.
+    Only the entries named uscha are judged: the marketplace belongs to its owner and every other entry is kept as it is.
+    `market_data` is the marketplace without our entry, None when there is nothing to drop. `unreadable`: the file is there
+    and its entries cannot be read, so nothing is proven and nothing is retired."""
+    tree, market = home / "plugins" / PLUGIN_NAME, home / ".agents" / "plugins" / "marketplace.json"
+    try:
+        data = load_json(market, "marketplace.json") if market.exists() else {"plugins": []}
+    except InstallError:
+        data = None
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    unreadable = not isinstance(plugins, list)
+    plugins = [] if unreadable else plugins
+    kept = [p for p in plugins if p != marketplace_entry()]
+    edited = any(isinstance(p, dict) and p.get("name") == PLUGIN_NAME for p in kept)
+    dropped = len(kept) != len(plugins)
+    return {"tree": tree, "market": market, "entry": dropped or edited, "edited": edited, "unreadable": unreadable,
+            "ours": "codex" in marker_targets(read_marker(tree / "uscha-install.json")) and not edited and not unreadable,
+            "market_data": dict(data, plugins=kept) if dropped else None}
 
 
 def format_hook_command(parts, windows):
@@ -409,99 +390,6 @@ def prepared_settings(path, commands):
     return result
 
 
-def stage_plugin(plugin_root, mode):
-    source = source_skills()
-    stage = plugin_root.parent / (".%s.staging-%s" % (PLUGIN_NAME, uuid.uuid4().hex))
-    stage.mkdir(parents=True)
-    try:
-        (stage / ".codex-plugin").mkdir()
-        atomic_json(stage / ".codex-plugin" / "plugin.json", plugin_manifest())
-        (stage / "skills").mkdir()
-        for skill in SKILLS:
-            copy_skill(source / skill, stage / "skills" / skill, mode)
-        shutil.copy2(KIT_ROOT / "VERSION", stage / KIT_VERSION_COPY)
-        shutil.copy2(KIT_ROOT / "uscha.config.json", stage / "uscha.config.json")
-        return stage
-    except Exception:
-        remove_path(stage)
-        raise
-
-
-def install_codex(home, mode, dry_run, operations):
-    plugin_root = home / "plugins" / PLUGIN_NAME
-    market = home / ".agents" / "plugins" / "marketplace.json"
-    market_data = prepared_marketplace(market)  # preflight before any filesystem mutation, including dry-run
-    operations.append({"action": "stage-plugin", "path": str(plugin_root)})
-    operations.extend({"action": "copy-dir", "path": str(plugin_root / "skills" / skill)} for skill in SKILLS)
-    operations.extend([{"action": "atomic-write-json", "path": str(market)}, {"action": "write-marker-last", "path": str(plugin_root / "uscha-install.json")}])
-    if dry_run:
-        return plugin_root
-    stage = stage_plugin(plugin_root, mode)
-    backup = plugin_root.parent / (".%s.backup-%s" % (PLUGIN_NAME, uuid.uuid4().hex))
-    market_existed = market.exists()
-    market_before = market.read_bytes() if market_existed else None
-    missing_market_dirs = []
-    directory = market.parent
-    while directory != home and not directory.exists():
-        missing_market_dirs.append(directory)
-        directory = directory.parent
-    swapped = False
-    backed_up = False
-    market_mutated = False
-    try:
-        plugin_root.parent.mkdir(parents=True, exist_ok=True)
-        if plugin_root.exists() or plugin_root.is_symlink():
-            os.replace(plugin_root, backup)
-            backed_up = True
-        os.replace(stage, plugin_root)
-        swapped = True
-        atomic_json(market, market_data)
-        market_mutated = True
-        atomic_json(plugin_root / "uscha-install.json", marker("codex", plugin_root, mode))
-        # success: the pre-existing plugin (now in backup) is stale -- drop it HERE, not
-        # in `finally`, so a failure can never delete the backup before it is restored
-        # (kit 1.41.1 adversarial-review fix -- the Codex path used to gate the restore on
-        # `swapped` and unconditionally delete the backup, destroying the user's install).
-        if backed_up and (backup.exists() or backup.is_symlink()):
-            remove_path(backup)
-            backed_up = False
-    except Exception as exc:
-        rollback_errors = []
-        # restore gated on the BACKUP existing (not on `swapped`): if the swap failed
-        # AFTER the original was moved to backup, the original still lives in backup.
-        try:
-            if swapped and (plugin_root.exists() or plugin_root.is_symlink()):
-                remove_path(plugin_root)
-            if backed_up and (backup.exists() or backup.is_symlink()):
-                os.replace(backup, plugin_root)
-                backed_up = False
-        except Exception as rollback_exc:
-            rollback_errors.append("%s: %s" % (plugin_root, rollback_exc))
-        if market_mutated:
-            try:
-                if market_existed:
-                    atomic_bytes(market, market_before)
-                elif market.exists() or market.is_symlink():
-                    remove_path(market)
-                for created in missing_market_dirs:
-                    try:
-                        created.rmdir()
-                    except OSError:
-                        pass
-            except Exception as rollback_exc:
-                rollback_errors.append("%s: %s" % (market, rollback_exc))
-        if rollback_errors:
-            raise InstallError("[install-uscha] Codex rollback incomplete: %s" % "; ".join(rollback_errors)) from exc
-        raise
-    finally:
-        if stage.exists():
-            remove_path(stage)
-        # backup is intentionally NOT deleted here: on success it was dropped above; on
-        # failure it was restored; on a hard interrupt (KeyboardInterrupt bypasses the
-        # except) it is left in place so the user's original is never destroyed.
-    return plugin_root
-
-
 def install_claude(home, mode, dry_run, operations):
     source = source_skills()
     root = home / ".claude"
@@ -549,8 +437,8 @@ def install_claude(home, mode, dry_run, operations):
             (settings, staged / "settings.json", backups / "settings.json"),
             (install_marker, staged / "uscha-install.json", backups / "uscha-install.json"),
         ])
-        preexisting = {target: target.exists() or target.is_symlink()
-                       for target, _, _ in entries}
+        # lexists: a link whose kit moved away is dead, and it is still there to back up (CR-04)
+        preexisting = {target: os.path.lexists(target) for target, _, _ in entries}
         created_dirs = []
         backed_up = set()
         installed = set()
@@ -564,17 +452,17 @@ def install_claude(home, mode, dry_run, operations):
             for target, replacement, backup in entries:
                 if preexisting[target]:
                     backup.parent.mkdir(parents=True, exist_ok=True)
+                    backed_up.add(target)        # noted BEFORE the move: a Ctrl-C can land right after it
                     os.replace(target, backup)
-                    backed_up.add(target)
-                os.replace(replacement, target)
                 installed.add(target)
-        except Exception as exc:
-            rollback_errors = []
+                os.replace(replacement, target)
+        except BaseException as exc:             # a Ctrl-C too: the backups are in the transaction the `finally` removes
+            cleanup_transaction, rollback_errors = False, []
             for target, _, backup in reversed(entries):
                 try:
-                    if target in installed and (target.exists() or target.is_symlink()):
+                    if target in installed and os.path.lexists(target):
                         remove_path(target)
-                    if target in backed_up and (backup.exists() or backup.is_symlink()):
+                    if target in backed_up and os.path.lexists(backup):
                         target.parent.mkdir(parents=True, exist_ok=True)
                         os.replace(backup, target)
                 except Exception as rollback_exc:
@@ -585,11 +473,11 @@ def install_claude(home, mode, dry_run, operations):
                 except OSError:
                     pass
             if rollback_errors:
-                cleanup_transaction = False
                 raise InstallError(
                     "[install-uscha] Claude rollback incomplete; recovery retained at %s (%s)"
                     % (transaction, "; ".join(rollback_errors))
                 ) from exc
+            cleanup_transaction = True
             raise
     finally:
         if cleanup_transaction and (transaction.exists() or transaction.is_symlink()):
@@ -601,18 +489,33 @@ def install_claude(home, mode, dry_run, operations):
                 pass
     return root
 
-def install_skills_only(target, home, mode, dry_run, operations):
+
+def install_skills_only(target, home, mode, dry_run, operations, names=None):
     # One installer for every Agent-Skills target (SKILL_ROOTS): the 10 skills land flat under
     # that agent's own root. Skills only -- no manifest, no settings.json, no hook. Same
     # transactional shape as install_claude: stage -> back up -> atomic replace -> marker last,
-    # so a late failure rolls the target back with nothing lost.
+    # so a late failure rolls the target back with nothing lost. `names` are the targets of this run
+    # that share the root: it is copied once, and the marker records them next to the ones it had.
+    # The plugin an earlier version staged for Codex is retired AFTER the marker, inside the same
+    # transaction: a failure there puts everything back, and a kill there leaves a whole install.
     source = source_skills()
     root = home.joinpath(*SKILL_ROOTS[target])
     install_marker = root / "uscha-install.json"
     marker_data = marker(target, root, mode)
+    names = names or [target]
+    retire = None
+    if len(sharers(target)) > 1:
+        marker_data["targets"] = sorted((set(marker_targets(read_marker(install_marker))) & set(sharers(target))) | set(names))
+    if "codex" in names:
+        plugin = old_codex_plugin(home)          # read before any write, dry-run included
+        retire = plugin if plugin["ours"] else None
     operations.extend({"action": "install-skill", "path": str(root / skill)} for skill in SKILLS)
     operations.append({"action": "copy-version", "path": str(root / KIT_VERSION_COPY)})
     operations.append({"action": "write-marker-last", "path": str(install_marker)})
+    if retire:
+        if retire["market_data"]:
+            operations.append({"action": "drop-marketplace-entry", "path": str(retire["market"])})
+        operations.append({"action": "retire-plugin", "path": str(retire["tree"])})
     if dry_run:
         return root
 
@@ -634,34 +537,41 @@ def install_skills_only(target, home, mode, dry_run, operations):
         entries.append((root / KIT_VERSION_COPY, staged / KIT_VERSION_COPY,
                         backups / KIT_VERSION_COPY))
         entries.append((install_marker, staged / "uscha-install.json", backups / "uscha-install.json"))
+        if retire:
+            if retire["market_data"]:
+                atomic_json(staged / "marketplace.json", retire["market_data"])
+                entries.append((retire["market"], staged / "marketplace.json", backups / "marketplace.json"))
+            entries.append((retire["tree"], None, backups / "plugin"))      # no replacement: moved away, dropped at the end
         # The loops below bind PATHS. They must NOT be named `target`: a Python for-loop has no
         # scope of its own, so that would permanently rebind this function's `target` argument
         # (the target NAME) to a Path, and the rollback error below would then report a file
         # path instead of naming which target failed -- exactly when that matters most.
-        preexisting = {path: path.exists() or path.is_symlink()
-                       for path, _, _ in entries}
+        preexisting = {path: os.path.lexists(path) for path, _, _ in entries}     # a dead link is there too
         created_dirs = []
         backed_up = set()
         installed = set()
+        at = root                                   # where it was when it failed: the rollback loop rebinds `path`
         try:
             for directory in (root.parent, root):   # e.g. ~/.cursor then ~/.cursor/skills
                 if not directory.exists():
                     directory.mkdir(parents=True)
                     created_dirs.append(directory)
             for path, replacement, backup in entries:
+                at = path
                 if preexisting[path]:
                     backup.parent.mkdir(parents=True, exist_ok=True)
+                    backed_up.add(path)          # noted BEFORE the move: a Ctrl-C can land right after it
                     os.replace(path, backup)
-                    backed_up.add(path)
-                os.replace(replacement, path)
-                installed.add(path)
-        except Exception as exc:
-            rollback_errors = []
+                if replacement is not None:
+                    installed.add(path)
+                    os.replace(replacement, path)
+        except BaseException as exc:             # a Ctrl-C too: the backups are in the transaction the `finally` removes
+            cleanup_transaction, rollback_errors = False, []
             for path, _, backup in reversed(entries):
                 try:
-                    if path in installed and (path.exists() or path.is_symlink()):
+                    if path in installed and os.path.lexists(path):
                         remove_path(path)
-                    if path in backed_up and (backup.exists() or backup.is_symlink()):
+                    if path in backed_up and os.path.lexists(backup):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         os.replace(backup, path)
                 except Exception as rollback_exc:
@@ -672,11 +582,14 @@ def install_skills_only(target, home, mode, dry_run, operations):
                 except OSError:
                     pass
             if rollback_errors:
-                cleanup_transaction = False
                 raise InstallError(
                     "[install-uscha] %s rollback incomplete; recovery retained at %s (%s)"
                     % (target, transaction, "; ".join(rollback_errors))
                 ) from exc
+            cleanup_transaction = True
+            if isinstance(exc, OSError):         # e.g. a file of the old copy that another program holds open
+                raise InstallError("[install-uscha] %s: cannot replace %s (%s); everything was put back as it was"
+                                   % (target, at, exc)) from exc
             raise
     finally:
         if cleanup_transaction and (transaction.exists() or transaction.is_symlink()):
@@ -696,32 +609,114 @@ def marker_ok(path, target):
         data = load_json(path, "install marker")
     except InstallError:
         return False, None
-    return data.get("name") == PLUGIN_NAME and data.get("target") == target and data.get("version") == source_version(), data.get("version")
+    if not isinstance(data, dict):
+        return False, None
+    ours = data.get("name") == PLUGIN_NAME and any(t in sharers(target) for t in marker_targets(data))
+    return ours and data.get("version") == source_version(), data.get("version")
 
 
-def target_status(home, target):
+# --------------------------------------------------------------------------------------------- #
+# What else Codex would load (ADR-088). READ ONLY: these files are Codex's or its owner's. The kit
+# names them and prints the command; it edits none of them and never runs `codex`.
+# --------------------------------------------------------------------------------------------- #
+SKILL_MARK_RX = re.compile(r"uscha kit:\s*(\d+\.\d+\.\d+)")
+TOML_TOKEN_RX = re.compile(r'''"""(?:\\.|[^\\])*?"""|\'{3}.*?\'{3}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*''', re.S)
+CODEX_PLUGIN_RX = re.compile(r"""^\s*\[\s*plugins\s*\.\s*(["'])uscha@([^"'/\\]+)\1\s*\]\s*$""")
+
+
+def codex_home(home, explicit_home):
+    """Where Codex keeps its own files. `--home X` names the machine to look at, so CODEX_HOME is set aside."""
+    env = os.environ.get("CODEX_HOME")
+    return abs_path(env) if env and not explicit_home else home / ".codex"
+
+
+def uscha_skills_in(root):
+    """{version or "unknown": [skill names]} of the kit's skills in a folder. A copy with no mark is older than 2.2.0."""
+    found = {}
+    for skill in SKILLS:
+        path = root / skill / "SKILL.md"
+        if path.is_file():
+            try:
+                mark = SKILL_MARK_RX.search(path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                mark = None
+            found.setdefault(mark.group(1) if mark else "unknown", []).append(skill)
+    return found
+
+
+def added_codex_plugins(config):
+    """(marketplaces whose uscha plugin is added and enabled, why it could not be measured or None). Python 3.8 has no TOML
+    reader, so only the two lines `codex plugin add` writes are read; any other form is reported as "not measured", which is
+    printed and never makes a target healthy or unhealthy by itself."""
+    if not config.exists():
+        return [], None
+    try:
+        text = config.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as exc:
+        return [], "cannot read %s (%s)" % (config, type(exc).__name__)
+    # comments and multi-line strings out, so a header quoted inside one is not a table
+    text = TOML_TOKEN_RX.sub(lambda m: "" if m.group()[0] == "#" else '""' if m.group()[:3] in ('"""', "'" * 3) else m.group(), text)
+    tables, current, rest = {}, None, []
+    for line in text.splitlines():
+        header = CODEX_PLUGIN_RX.match(line)
+        if header:
+            current = tables.setdefault(header.group(2), [])
+        elif line.lstrip().startswith("["):
+            current = None
+            rest.append(line)
+        else:
+            flag = re.match(r"\s*enabled\s*=\s*(true|false)\s*$", line) if current is not None else None
+            if flag:
+                current.append(flag.group(1))
+            else:
+                rest.append(line)
+    if "uscha@" in "\n".join(rest) or any(len(flags) != 1 for flags in tables.values()):
+        return [], "%s names the uscha plugin in a form this check does not read" % config
+    return [market for market, flags in tables.items() if flags == ["true"]], None
+
+
+def codex_copies(home, codex_dir):
+    """Every other uscha copy on the machine that Codex loads or could load: (rows, why the config was not measured or None)."""
+    rows, shared = [], home.joinpath(*SKILL_ROOTS["codex"])
+
+    def add(path, version, what, fix):
+        rows.append({"path": str(path), "version": version, "same_version": version == source_version(), "what": what, "fix": fix})
+
+    raw = codex_dir / "skills"
+    if os.path.realpath(str(raw)) != os.path.realpath(str(shared)):
+        for version, names in sorted(uscha_skills_in(raw).items()):
+            add(raw, version, "skills Codex loads too: " + ", ".join(names), "remove by hand those folders")
+    plugin = old_codex_plugin(home)
+    for version in sorted(uscha_skills_in(plugin["tree"] / "skills")):
+        add(plugin["tree"], version, "the plugin an earlier uscha staged for Codex",
+            "run: python install-uscha.py install --target codex" if plugin["ours"]
+            else "remove by hand that folder and its entry in .agents/plugins/marketplace.json")
+    markets, unmeasured = added_codex_plugins(codex_dir / "config.toml")
+    for market in markets:
+        cache = codex_dir / "plugins" / "cache" / market / PLUGIN_NAME
+        copies = sorted(p for p in cache.iterdir() if p.is_dir()) if cache.is_dir() else []
+        if not copies:
+            unmeasured = "the plugin uscha@%s is added and has no copy at %s" % (market, cache)
+        for copy in copies:
+            try:
+                version = str(load_json(copy / ".codex-plugin" / "plugin.json", "plugin manifest")["version"])
+            except (InstallError, KeyError, TypeError):
+                version = copy.name
+            add(copy, version, "the plugin uscha@%s, added to Codex" % market, "run: codex plugin remove uscha@%s" % market)
+    return rows, unmeasured
+
+
+def codex_copy_lines(rows, unmeasured):
+    lines = ["%s: uscha %s at %s (%s) -- %s" % ("note: another copy of this version" if row["same_version"] else "WARN: another version",
+                                                row["version"], row["path"], row["what"], row["fix"]) for row in rows]
+    return lines + (["not measured: whether Codex has the uscha plugin added -- %s" % unmeasured] if unmeasured else [])
+
+
+def target_status(home, target, codex_dir=None):
     run_details = {}
     legacy_registered = False
-    if target == "codex":
-        root = home / "plugins" / PLUGIN_NAME
-        skills_root, marker_path = root / "skills", root / "uscha-install.json"
-        manifest_path, market_path = root / ".codex-plugin" / "plugin.json", home / ".agents" / "plugins" / "marketplace.json"
-        skills_present = [skill for skill in SKILLS if (skills_root / skill / "SKILL.md").is_file()]
-        try:
-            manifest = load_json(manifest_path, "plugin manifest")
-            manifest_ok = manifest.get("name") == PLUGIN_NAME and manifest.get("version") == source_version()
-        except InstallError:
-            manifest_ok = False
-        try:
-            market = prepared_marketplace(market_path)
-            marketplace_ok = market == load_json(market_path, "marketplace.json") and any(p == marketplace_entry() for p in market["plugins"])
-        except InstallError:
-            marketplace_ok = False
-        checks = {"skills_present": skills_present, "manifest": manifest_ok, "marketplace_registered": marketplace_ok}
-        guard = "advisory"   # Codex has no hooks mechanism (verified: .codex-plugin has no "hooks")
-        pr_guard = "advisory"
-        method_guard = "advisory"
-    elif target in SKILL_ROOTS:
+    copies, unmeasured = [], None
+    if target in SKILL_ROOTS:
         # Agent-Skills targets: the skills live FLAT under that agent's root; no manifest, no
         # hook. INV-GOLDEN-01 is therefore ADVISORY on all of them -- none exposes a blocking
         # pre-tool hook the way Claude's PreToolUse does. pi is the one exception in waiting: a
@@ -731,6 +726,9 @@ def target_status(home, target):
         skills_root, marker_path = root, root / "uscha-install.json"
         skills_present = [skill for skill in SKILLS if (skills_root / skill / "SKILL.md").is_file()]
         checks = {"skills_present": skills_present}
+        if target == "codex":
+            copies, unmeasured = codex_copies(home, codex_dir or home / ".codex")
+            checks["no_other_version"] = all(row["same_version"] for row in copies)
         guard = "advisory"
         pr_guard = "advisory"
         method_guard = "advisory"
@@ -792,6 +790,10 @@ def target_status(home, target):
         # ADR-069: no blocking Stop hook on this target -- the drift is shown, never enforced. Present only when it
         # is advisory, so a healthy Claude target's JSON keeps its shape (AC-IX-14).
         status["method_guard"] = "advisory"
+    if copies:
+        status["codex_other_copies"] = copies
+    if unmeasured:
+        status["codex_not_measured"] = unmeasured
     return status
 
 
@@ -801,25 +803,47 @@ def cmd_version(args):
 
 def cmd_install(args):
     home, operations, installed = home_path(args), [], {}
-    installers = {"codex": install_codex, "claude": install_claude}
-    for target in selected_targets(args.target):
+    picked = selected_targets(args.target)
+    for target in picked:
+        if target in installed:      # it shares a folder with a target already done
+            continue
         if target in SKILL_ROOTS:
-            root = install_skills_only(target, home, args.mode, args.dry_run, operations)
+            names = [t for t in picked if t in sharers(target)]
+            root = install_skills_only(target, home, args.mode, args.dry_run, operations, names)
         else:
-            root = installers[target](home, args.mode, args.dry_run, operations)
-        installed[target] = str(root)
+            names = [target]
+            root = install_claude(home, args.mode, args.dry_run, operations)
+        installed.update((name, str(root)) for name in names)
+    notes = codex_notes(home, codex_home(home, bool(args.home)), operations) if "codex" in picked else []
     # ADR-052: the extras report runs only AFTER every install transaction above has committed
     # (an install that raised never gets here, so its exit code is untouched), and it can only
     # ever ADD lines -- a detection error is reported, never raised.
     extras = extras_plan() if args.dry_run else detect_extras(home, explicit_home=bool(args.home))
-    emit({"status": "planned" if args.dry_run else "installed", "dry_run": args.dry_run, "source_version": source_version(), "home": str(home), "installed": installed, "operations": operations, "next": next_steps(args.target), "extras": extras}, args.json)
+    emit({"status": "planned" if args.dry_run else "installed", "dry_run": args.dry_run, "source_version": source_version(), "home": str(home), "installed": installed, "operations": operations, "next": next_steps(args.target) + notes, "extras": extras}, args.json)
     if not args.json:
+        for line in notes:
+            print("  " + line)
         print_extras(extras)
+
+
+def codex_notes(home, codex_dir, operations):
+    """What an install for Codex tells the human: the plugin it retired, or left in place and why, and any other copy Codex loads."""
+    plugin = old_codex_plugin(home)
+    retired = any(op["action"] == "retire-plugin" for op in operations)
+    notes = ["Codex: the plugin an earlier version staged at %s is retired; its skills now load from ~/.agents/skills." % plugin["tree"]] if retired else []
+    if plugin["unreadable"]:
+        notes.append("Codex: %s cannot be read, so nothing was retired and it was not touched%s" % (
+            plugin["market"], "; left in place: %s" % plugin["tree"] if plugin["tree"].exists() else ""))
+    elif not retired and (plugin["tree"].exists() or plugin["entry"]):
+        notes.append("Codex: left in place, not proven to be what uscha wrote: %s and the uscha entry of %s, if any" % (plugin["tree"], plugin["market"]))
+    rows, unmeasured = codex_copies(home, codex_dir)
+    # a dry run still sees the tree it would retire
+    return notes + codex_copy_lines([row for row in rows if not (retired and row["path"] == str(plugin["tree"]))], unmeasured)
 
 
 def cmd_doctor(args):
     home = home_path(args)
-    targets = {target: target_status(home, target) for target in selected_targets(args.target)}
+    targets = {target: target_status(home, target, codex_home(home, bool(args.home))) for target in selected_targets(args.target)}
     ok = all(status["healthy"] for status in targets.values())
     # Advisory, LIVE and stateless (ADR-052): re-detected on every run through the same functions
     # the install summary uses, never read from the marker, and never part of `ok`.
@@ -1120,6 +1144,9 @@ REPO_TYPE_MARKERS = (
     ("CMakeLists.txt", "cpp"), ("package.json", "node"),
 )
 
+# Every `type` the engine takes; `ant` and a solution file are the ones with no marker above. Pinned to the engine's table by AC-LD-10.
+REPO_TYPES = sorted({repo_type for _, repo_type in REPO_TYPE_MARKERS} | {"ant", "dotnet"})
+
 GENERATED_CONFIG_NOTE = (
     "Minimal project config, generated by `uscha init`. Every knob NOT declared here resolves "
     "to the engine default -- the kit's own uscha.config.json is the comprehensive reference "
@@ -1354,6 +1381,23 @@ def init_language(args):
     return block
 
 
+def no_repo_note(repo, config_kept):
+    """What `init` says when it recognised no build file (ADR-088), None otherwise -- or when the config the project keeps
+    already declares its repos, or cannot be read."""
+    if detect_repo_type(repo):
+        return None
+    if config_kept:
+        try:
+            if load_json(repo / "uscha.config.json", "uscha.config.json").get("repos") != []:
+                return None
+        except (InstallError, AttributeError):
+            return None
+    return {"message": "No build file this kit knows: uscha.config.json declared no repo, so the engine has nothing to measure. "
+                       "Write each one by hand in its `repos` list:",
+            "example": {"name": repo.name, "path": ".", "type": "cpp", "test_command": "<the command that runs your tests>"},
+            "types": REPO_TYPES}
+
+
 def cmd_init(args):
     repo, operations, conflicts = abs_path(args.repo), [], []
     language = init_language(args)
@@ -1429,8 +1473,16 @@ def cmd_init(args):
         wrote.append(str(gi_target))
     if sl_wrote:
         wrote.append(str(repo / ".claude" / "settings.json"))
-    emit({"status": status, "dry_run": args.dry_run, "repo": str(repo),
-          "wrote": wrote, "operations": operations, "conflicts": conflicts}, args.json)
+    report = {"status": status, "dry_run": args.dry_run, "repo": str(repo),
+              "wrote": wrote, "operations": operations, "conflicts": conflicts}
+    no_repo = no_repo_note(repo, config_kept=any(c["path"] == str(repo / "uscha.config.json") for c in conflicts))
+    if no_repo:
+        report["no_repo"] = no_repo
+    emit(report, args.json)
+    if no_repo and not args.json:
+        print("  %s" % no_repo["message"])
+        print("    e.g. %s" % json.dumps(no_repo["example"]))
+        print("    type is one of: %s" % ", ".join(no_repo["types"]))
     if conflicted:
         raise SystemExit(1)
 
@@ -1594,59 +1646,66 @@ def settings_without_hook(path):
     return result, removed
 
 
-def uninstall_target(target, home, dry_run, operations, force):
+def uninstall_target(target, home, dry_run, operations, force, gone=()):
     """Remove one target. Refuses on ambiguity instead of guessing: without OUR marker there is
     no proof the files at that root are ours, and deleting a stranger's skills would be a far
     worse bug than leaving ours behind. --force overrides, and says what it assumed."""
     removed, kept = [], []
-    if target == "codex":
-        root = home / "plugins" / PLUGIN_NAME
-        marker_path = root / "uscha-install.json"
-        market_path = home / ".agents" / "plugins" / "marketplace.json"
-    elif target in SKILL_ROOTS:
-        root = home.joinpath(*SKILL_ROOTS[target])
-        marker_path = root / "uscha-install.json"
-        market_path = None
-    else:
-        root = home / ".claude"
-        marker_path = root / "uscha-install.json"
-        market_path = None
-
-    valid, _ = marker_ok(marker_path, target)
-    if not valid and not force:
+    root = home.joinpath(*SKILL_ROOTS[target]) if target in SKILL_ROOTS else home / ".claude"
+    marker_path = root / "uscha-install.json"
+    data = read_marker(marker_path)
+    recorded = [t for t in marker_targets(data) if t in sharers(target)]
+    valid = marker_ok(marker_path, target)[0] and target in recorded
+    others = [t for t in recorded if t != target and t not in gone]     # `gone`: already uninstalled by this same run
+    plugin = old_codex_plugin(home) if target == "codex" else None
+    leftover = plugin is not None and plugin["ours"]
+    retire = leftover or (force and plugin is not None and not plugin["unreadable"])
+    if plugin is not None and plugin["unreadable"]:
+        kept.append("%s (cannot be read, left untouched%s)" % (plugin["market"], "; so is %s" % plugin["tree"] if plugin["tree"].exists() else ""))
+    elif plugin is not None and not retire and (plugin["tree"].exists() or plugin["entry"]):
+        kept.append("%s and the uscha entry of %s, if any (not proven to be what uscha wrote; --force removes %s)"
+                    % (plugin["tree"], plugin["market"], "that folder, not the entry" if plugin["edited"] else "them"))
+    elif retire and plugin["edited"]:
+        kept.append("the uscha entry of %s (edited by hand, left as it is)" % plugin["market"])
+    if not valid and not leftover and not force:
+        if target in recorded:
+            why = "the install marker is of version %s and this kit is %s" % (data.get("version"), source_version())
+        else:
+            why = "not recorded (installed there: %s)" % ", ".join(others) if others else "no uscha install marker"
         raise InstallError(
-            "[install-uscha] %s: no uscha install marker at %s -- refusing to delete files this "
-            "kit cannot prove it wrote. Re-run with --force if you are sure." % (target, marker_path))
+            "[install-uscha] %s: %s at %s -- refusing to delete files this "
+            "kit cannot prove it wrote. Re-run with --force if you are sure."
+            % (target, why, marker_path))
 
     def drop(p, why):
         operations.append({"action": "remove", "path": str(p), "reason": why})
-        if p.exists() or p.is_symlink():
+        if os.path.lexists(p):                  # a link whose kit moved away is dead, and it goes too
             if not dry_run:
                 remove_path(p)
             removed.append(str(p))
 
-    if target == "codex":
-        drop(root, "codex plugin tree (ours: marker verified)")
-        if market_path and market_path.is_file():
-            try:
-                data = load_json(market_path, "marketplace.json")
-                plugins = [p for p in data.get("plugins", []) if p != marketplace_entry()]
-                if len(plugins) != len(data.get("plugins", [])):
-                    data = dict(data); data["plugins"] = plugins
-                    operations.append({"action": "edit", "path": str(market_path),
-                                       "reason": "drop the uscha marketplace entry, keep the rest"})
-                    if not dry_run:
-                        atomic_json(market_path, data)
-                    removed.append(str(market_path) + " (entry)")
-                else:
-                    kept.append(str(market_path) + " (no uscha entry)")
-            except InstallError:
-                kept.append(str(market_path) + " (unreadable, left untouched)")
-    elif target in SKILL_ROOTS:
-        for skill in SKILLS:
-            drop(root / skill, "uscha skill")
-        drop(root / KIT_VERSION_COPY, "kit version beside the installed skills")
-        drop(marker_path, "install marker")
+    if retire:
+        if plugin["market_data"]:
+            operations.append({"action": "edit", "path": str(plugin["market"]), "reason": "drop the uscha marketplace entry, keep the rest"})
+            if not dry_run:
+                atomic_json(plugin["market"], plugin["market_data"])
+            removed.append(str(plugin["market"]) + " (entry)")
+        if os.path.lexists(plugin["tree"]):
+            drop(plugin["tree"], "the plugin an earlier version staged for Codex")
+    if target in SKILL_ROOTS:
+        if others:
+            kept.append("%s (also installed for %s, which reads the same folder)" % (root, ", ".join(others)))
+            if target in recorded:
+                operations.append({"action": "edit", "path": str(marker_path), "reason": "no longer installed for %s" % target})
+                if not dry_run:
+                    atomic_json(marker_path, dict(data, target=others[0], targets=others))
+        elif valid or force:
+            for skill in SKILLS:
+                drop(root / skill, "uscha skill")
+            drop(root / KIT_VERSION_COPY, "kit version beside the installed skills")
+            drop(marker_path, "install marker")
+        elif recorded:
+            kept.append("%s (its marker is of another version; --force removes it)" % root)
     else:
         skills_root = root / "skills"
         for skill in SKILLS:
@@ -1676,7 +1735,7 @@ def uninstall_target(target, home, dry_run, operations, force):
 def cmd_uninstall(args):
     home, operations, result = home_path(args), [], {}
     for target in selected_targets(args.target):
-        result[target] = uninstall_target(target, home, args.dry_run, operations, args.force)
+        result[target] = uninstall_target(target, home, args.dry_run, operations, args.force, gone=list(result))
     emit({"status": "planned" if args.dry_run else "uninstalled", "dry_run": args.dry_run,
           "home": str(home), "targets": result, "operations": operations,
           "next": ["Run: python install-uscha.py doctor --target %s" % args.target,
@@ -1687,15 +1746,14 @@ def cmd_uninstall(args):
 def next_steps(target):
     picked = selected_targets(target)   # resolves both/all so each installed target speaks
     steps = []
-    if "codex" in picked: steps.append("Codex: restart or open a new thread, then install/use uscha from the Personal marketplace if needed.")
     if "claude" in picked: steps.append("Claude: restart Claude Code so global skills/hooks are reloaded.")
-    labels = {"pi": "pi (Earendil)", "cursor": "Cursor", "copilot": "VS Code / GitHub Copilot",
+    labels = {"codex": "Codex", "pi": "pi (Earendil)", "cursor": "Cursor", "copilot": "VS Code / GitHub Copilot",
               "gemini": "Gemini CLI", "cline": "Cline"}
     for name in SKILL_ROOTS:
         if name in picked:
-            steps.append("%s: restart it; the 9 uscha-* skills load from ~/%s. INV-GOLDEN-01 is "
+            steps.append("%s: restart it; the %d uscha-* skills load from ~/%s. INV-GOLDEN-01 is "
                          "advisory there (no blocking pre-tool hook) -- doctor reports golden_guard."
-                         % (labels.get(name, name), "/".join(SKILL_ROOTS[name])))
+                         % (labels.get(name, name), len(SKILLS), "/".join(SKILL_ROOTS[name])))
     return steps + ["Run: python install-uscha.py doctor --target %s" % target,
                     "Learn the method: https://uscha.dev"]
 
@@ -1721,9 +1779,11 @@ def warn_reason(status):
         parts.append("installed %s %s kit %s" % (installed, {True: "<", False: ">", None: "!="}[order], source))
     missing = ["skill " + skill for skill in SKILLS if skill not in present]
     missing += [key for key, value in checks.items()
-                if key not in ("skills_present", "marker", "source_version_match", "hook_run_detail") and value is not True]
+                if key not in ("skills_present", "marker", "source_version_match", "hook_run_detail", "no_other_version") and value is not True]
     if missing:
         parts.append("missing: " + ", ".join(missing))
+    if checks.get("no_other_version") is False:
+        parts.append("another uscha version on this machine, named below")
     parts.extend(dict.fromkeys(checks.get("hook_run_detail", {}).values()))
     return "; ".join(parts) or "install marker unreadable or mismatched"
 
@@ -1737,8 +1797,8 @@ def emit(data, as_json):
         print("Uscha uninstall%s" % ("  (dry-run: nothing was touched)" if data.get("dry_run") else ""))
         for name, res in data["targets"].items():
             print("  %-8s removed %d, left alone %d" % (name, len(res.get("removed", [])), len(res.get("kept", []))))
-        for k in res.get("kept", []) if data["targets"] else []:
-            print("     kept: %s" % k)
+            for k in res.get("kept", []):
+                print("     kept: %s" % k)
     elif ("targets" in data and isinstance(data["targets"], dict)
             and all(isinstance(v, dict) and "healthy" in v for v in data["targets"].values())):
         print("Uscha %s" % data.get("source_version"))
@@ -1750,6 +1810,8 @@ def emit(data, as_json):
             if status.get("legacy_hook_registered"):
                 print("       WARN: the retired %s is still registered in settings.json and runs next to the "
                       "kit guard; re-run install to remove it" % LEGACY_HOOK_NAME)
+            for line in codex_copy_lines(status.get("codex_other_copies", []), status.get("codex_not_measured")):
+                print("       " + line)
     elif "operations" in data:
         print("Uscha %s: %s (%s operations)" % (data.get("source_version", source_version()), data["status"], len(data["operations"])))
         for operation in data["operations"][:20]: print("  - {action}: {path}".format(**operation))

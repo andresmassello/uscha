@@ -27,7 +27,7 @@ artifacts; these can block) and **self-reported** agent counts (log-step — nar
 recorded for the retrospective; a measured red always overrides a narrated green).
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -161,10 +161,13 @@ only the method documents, never code, comments or commits. Engine output and ev
 ## Setup (once per run)
 
 ```bash
-QL="./.claude/skills/uscha-devloop/qa_ledger.py"                      # instalacion por proyecto
+# <skill-dir> = the folder this SKILL.md was loaded from. Its engine comes first: another copy can be older.
+QL="<skill-dir>/qa_ledger.py"
+[ -f "$QL" ] || QL="./.claude/skills/uscha-devloop/qa_ledger.py"  # instalacion por proyecto
 [ -f "$QL" ] || QL="$HOME/.codex/skills/uscha-devloop/qa_ledger.py"   # Codex raw-skills install
-[ -f "$QL" ] || QL="$HOME/plugins/uscha/skills/uscha-devloop/qa_ledger.py"  # Codex plugin install
+[ -f "$QL" ] || QL="$HOME/plugins/uscha/skills/uscha-devloop/qa_ledger.py"  # Codex plugin, up to 2.30.0
 [ -f "$QL" ] || QL="$HOME/.claude/skills/uscha-devloop/qa_ledger.py"  # Claude global install
+[ -f "$QL" ] || QL="$HOME/.agents/skills/uscha-devloop/qa_ledger.py"  # Codex / pi global install
 python3 $QL init --config uscha.config.json
 
 # adding a service LATER never re-runs init: that would build a NEW ledger and drop every
@@ -207,6 +210,8 @@ python3 $QL spec-change-request --repo <REPO> --source SD-001 \
 - `spec-change-request` is the structured bridge from evidence/doubt to a human-approved SPEC/ADR amendment; an open SCR keeps the phase escalated.
 - Resolve them only after the feedback was incorporated, explicitly reviewed, or the SPEC/ADR amendment decision was recorded:
   `production-finding --id PF-001 --resolve --note "fed into SPEC"` / `spec-doubt --id SD-001 --resolve --decision "SPEC amended"` / `spec-change-request --id SCR-001 --resolve --decision accepted --amended ACCEPTANCE.md`.
+- **Environment problem** (ADR-084): when the environment (a missing file or credential, a tool failing silently) leaves work undone or unverified and you go around it, record it:
+  `python3 $QL environment-problem --repo <REPO> --title "..." --evidence "..." --unverified "<what did not run, or nothing>"`; close it with `environment-problem --id EP-001 --resolve --note "<how>"`. Not for what the engine already records (`qa-tools-check`, a `test-run` that timed out); what must stop the work goes to `escalate` / `flag-blocker`. Never put a secret in it.
 
 The config lists every repo and its type (maven|flutter|python|node|go|rust|dotnet|cpp|gradle|swift). In a multi-repo session the
 other repos must be mounted via `--add-dir` or `additionalDirectories`; the `path`
@@ -228,8 +233,8 @@ python3 $QL qa-tools-check --repo <REPO>
 ```
 
 Every tool resolves to a source — a project skill, a global skill under ANY agent root the
-installer knows (`~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, Codex `~/plugins/uscha/skills`,
-pi `~/.agents/skills`, cursor, copilot, gemini, cline — the row names the root that hit), an
+installer knows (`~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, Codex and pi `~/.agents/skills`, the
+Codex plugin of 2.30.0 and before `~/plugins/uscha/skills`, cursor, copilot, gemini, cline — the row names the root that hit), an
 installed+enabled plugin, a harness built-in (`code-review`, assumed and reported honestly as
 *not measured*), a tool you declared in `defaults.qa_tools_external`, or **MISSING**. A MISSING
 tool exits 1 and persists `gate:qa-tools` (readiness cap ≤ 65, convergence blocked,
@@ -873,6 +878,7 @@ python3 $QL check-terminado          # 0 = sealed · 1 = broken · 2 = UNMEASURE
   carries. A reviewer should not have to ask whether this change ships with a release
   path, a reset and a RUNBOOK — and a red line in the PR body is a conversation, which is
   exactly the conversation two projects never had until their last week.
+- **List the open environment problems** in the PR body, under **Environment problems, open**; an empty list is written as "none".
 - Open the PR(s). Confirm CI is green.
 - **STOP.** Present the PR link(s) and wait for the human to merge.
 

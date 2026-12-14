@@ -332,6 +332,27 @@ def measure():
     why["AC-RP-06"] = "; ".join(p6[:3]) or ("no profile-owned knob declared ("
                                             + ", ".join(PROFILE_OWNED) + ")")
 
+    # --- AC-RP-44: a risk level that does not exist stops `init` (INV-RISK-01) ------------------
+    p44 = []
+    for level, good in (("Z", False), ("a", False), ("", False), ("A", True)):
+        d = tempfile.mkdtemp(prefix="uscha-rp44-")
+        TMPS.append(d)
+        with io.open(os.path.join(d, "uscha.config.json"), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"defaults": {"risk_profile": level}, "repos": [{"name": "api", "path": ".", "type": "python"}]}))
+        r = run([ENG, "init", "--config", "uscha.config.json", "--out", "QA-LEDGER.json"], cwd=d)
+        made = os.path.exists(os.path.join(d, "QA-LEDGER.json"))
+        if good:
+            if r.returncode != 0 or not made:
+                p44.append("the valid level %r did not make a ledger (rc=%s)" % (level, r.returncode))
+            continue
+        said = (r.stdout or "") + (r.stderr or "")
+        if r.returncode == 0 or made:
+            p44.append("the level %r was accepted (rc=%s, ledger %s)" % (level, r.returncode, "written" if made else "absent"))
+        elif "risk_profile" not in said or "A, B, C, D, E" not in said:
+            p44.append("the refusal of %r does not name risk_profile and the valid levels: %r" % (level, said[-160:]))
+    res["AC-RP-44"] = not p44
+    why["AC-RP-44"] = "; ".join(p44[:3]) or "an unknown level stops init with no ledger"
+
 
 try:
     measure()

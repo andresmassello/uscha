@@ -117,15 +117,19 @@ def case04():
     iu = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(iu)
     shipped = json.loads(read(os.path.join(kit, ".codex-plugin", "plugin.json")))
-    want = dict(shipped)
-    want["version"] = iu.source_version()      # the declared overrides: version, and skills (the staged layout)
-    want["skills"] = "./skills/"
-    got = iu.plugin_manifest()
-    if got != want:
-        return False, "installed manifest differs from the shipped one beyond the declared overrides"
-    if "status" not in got["interface"]["longDescription"]:
+    if shipped.get("version") != iu.source_version():
+        return False, "the shipped manifest says %s, VERSION says %s" % (shipped.get("version"), iu.source_version())
+    if "status" not in shipped["interface"]["longDescription"]:
         return False, "longDescription does not name the status skill"
-    return True, "equal to the shipped manifest, version from VERSION"
+    # since 2.31.0 (ADR-088) the installer writes no manifest, so there is no second copy to drift
+    home = tempfile.mkdtemp(prefix="uscha-sm04-")
+    TMPS.append(home)
+    p = subprocess.run([sys.executable, os.path.join(kit, "install-uscha.py"), "install", "--target", "codex", "--home", home, "--json"],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    found = [os.path.join(dp, f) for dp, _dn, fs in os.walk(home) for f in fs if f == "plugin.json"]
+    if p.returncode != 0 or found or "longDescription" in read(os.path.join(kit, "install-uscha.py")):
+        return False, "install exit %s; manifests written: %s" % (p.returncode, found[:2])
+    return True, "one manifest, the shipped one, at the version of VERSION"
 
 
 try:

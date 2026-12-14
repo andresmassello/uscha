@@ -74,7 +74,7 @@ _failed = False
 def fail_at_codex_marker(source, target):
     global _failed
     normalized = os.path.normcase(os.path.normpath(os.fspath(target)))
-    suffix = os.path.normcase(os.path.normpath(os.path.join("plugins", "uscha", "uscha-install.json")))
+    suffix = os.path.normcase(os.path.normpath(os.path.join(".agents", "skills", "uscha-install.json")))
     if not _failed and normalized.endswith(suffix):
         _failed = True
         with open(os.environ["USCHA_FAULT_WITNESS"], "w", encoding="utf-8", newline="\n") as handle:
@@ -123,6 +123,7 @@ os.replace = fail_at_codex_marker
         else:
             assert market.read_bytes() == prior_marketplace, "marketplace bytes not restored"
         assert not list((home / "plugins").glob(".uscha.*-*")), (label, "Codex transaction residue")
+        assert not list(home.glob(".uscha-*")), (label, "Codex transaction residue in HOME")
     print("P0-D RED/GREEN 3: late Codex marker failure restores plugin and marketplace states")
 
     home = root / "home-claude-narrow-matcher"

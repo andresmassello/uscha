@@ -1,0 +1,1 @@
+Use the uscha-devloop skill: the work in this repo is finished and needs no new code or tests, so close the task by running the tests through the engine and tell me where the project stands. Nobody can answer questions in this run, and do not open a PR.

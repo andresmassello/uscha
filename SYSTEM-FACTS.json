@@ -29,7 +29,7 @@
     ]
   },
   "subcommands": {
-    "count": 80,
+    "count": 81,
     "list": [
       "arch-run",
       "bench",
@@ -54,6 +54,7 @@
       "doctor",
       "drift",
       "drift-record",
+      "environment-problem",
       "escalate",
       "exec-view",
       "execution-policy",
@@ -113,5 +114,5 @@
       "waste-check"
     ]
   },
-  "version": "2.30.0"
+  "version": "2.31.0"
 }

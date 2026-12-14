@@ -98,7 +98,7 @@ def engine_path():
         return env
     here = os.path.dirname(os.path.realpath(__file__))
     root = os.path.dirname(here)
-    # installed: ~/.claude/hooks/ beside ~/.claude/skills/; staged Codex plugin: <root>/hooks beside
+    # installed: ~/.claude/hooks/ beside ~/.claude/skills/; Codex plugin staged up to 2.30.0: <root>/hooks beside
     # <root>/skills; Claude plugin from the marketplace (source ./uscha-kit): <root>/hooks beside
     # <root>/.claude/skills -- the committed skills/ mirror was removed in 2.21.0
     candidates = [os.path.join(root, sub, "uscha-devloop", "qa_ledger.py")

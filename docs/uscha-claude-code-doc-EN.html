@@ -517,7 +517,7 @@ body::before{content:"";position:fixed;inset:0;background:radial-gradient(1300px
 <span class="c"># Operation</span>
 - No destructive migration without explicit rollback
 - No merge without a human gate</pre>
-  <div class="card good"><h3>Real state in the kit <span class="callout-status real">in the kit</span></h3><p>It's a layer of its own: <code class="in">templates/CONSTITUTION.md</code>, versioned, with invariants mapped to CWE. <code class="in">/uscha-discovery</code> and <code class="in">/uscha-adr-refine</code> write/extend it (an ADR cannot contradict it: it escalates, it isn't approved); <code class="in">/uscha-devloop</code> reads it in Phase 0 and consults it before touching governed areas. A breach must be logged by the agent via <code class="in">flag-blocker --kind constitution</code>; once logged it caps readiness ≤65 and blocks convergence until a human clears it with <code class="in">--resolve</code>. The engine does not read CONSTITUTION.md itself — detection is the agent/human's duty; enforcement-after-logging is the engine's.</p></div>
+  <div class="card good"><h3>Real state in the kit <span class="callout-status real">in the kit</span></h3><p>It's a layer of its own: <code class="in">templates/CONSTITUTION.md</code>, versioned, with invariants mapped to CWE. <code class="in">/uscha-discovery</code> and <code class="in">/uscha-adr-refine</code> write/extend it (an ADR cannot contradict it: it escalates, it isn't approved); <code class="in">/uscha-devloop</code> reads it in Phase 0 and consults it before touching governed areas. A breach must be logged by the agent via <code class="in">flag-blocker --kind constitution</code>; once logged it caps readiness ≤65 and blocks convergence until a human clears it with <code class="in">--resolve</code>. The engine reads CONSTITUTION.md only to list the rules that no measured criterion covers (<code class="in">readiness</code>); it does not detect a breach — that is the agent/human's duty; enforcement-after-logging is the engine's.</p></div>
   <div class="card good"><h3>Why it's the right pattern</h3><p>It's not a loose add-on: it's where the SOTA landed. Spec Kit has <code class="in">/speckit.constitution</code>; the OSS <code class="in">dpolivaev/Uscha</code> (same name as yours) defines its rules in <code class="in">CONSTITUTION.md</code> with human-approval gates. Formalizing it aligns you with the field's convergence.</p></div>
 </section>
 
@@ -571,7 +571,7 @@ LOC       ← its own count (prod vs test), pure stdlib</pre>
   <div class="kicker"><span class="n">09</span> the measurement engine <span class="callout-status real">in the kit</span></div>
   <h2><code class="in" style="font-size:.7em">qa_ledger.py</code> <span class="accent">— command reference.</span></h2>
   <p>Pure stdlib, Python 3.8+, no dependencies. It owns everything that <strong>must be exact and reproducible</strong>. The judgments (did it converge? is it oscillating? do we escalate?) are made by the skill reading this data; the script only exposes deterministic advisory helpers.</p>
-  <p class="small"><strong>Exact current parser surface:</strong> 80 subcommands; the list below mirrors <code class="in">build_parser()</code>, including <code class="in">dashboard</code>, <code class="in">waste-check</code>, and <code class="in">spec-change-request</code>.</p>
+  <p class="small"><strong>Exact current parser surface:</strong> 81 subcommands; the list below mirrors <code class="in">build_parser()</code>, including <code class="in">dashboard</code>, <code class="in">waste-check</code>, and <code class="in">spec-change-request</code>.</p>
   <table>
     <thead><tr><th>Subcommand</th><th>What it does</th></tr></thead>
     <tbody>
@@ -619,6 +619,7 @@ LOC       ← its own count (prod vs test), pure stdlib</pre>
       <tr><td class="t">rubric-ingest</td><td>Ingests rubric grader JSON.</td></tr>
       <tr><td class="t">production-finding</td><td>Records production feedback. The optional <code class="in">--should-have-caught test|static|review|model|human|none</code> (2.16.0) names the layer that should have caught it; <code class="in">readiness --json</code> counts <code class="in">escapes_by_layer</code>.</td></tr>
       <tr><td class="t">spec-doubt</td><td>Records SPEC doubts.</td></tr>
+      <tr><td class="t">environment-problem</td><td>ADR-084: records a problem of the environment and what it left unverified (<code class="in">--unverified</code>, required); the agent closes it with <code class="in">--resolve --note</code>. It refuses text shaped like a secret. <code class="in">readiness</code> lists the open ones; nothing blocks.</td></tr>
       <tr><td class="t">spec-change-request</td><td>Records SPEC/ADR change requests.</td></tr>
       <tr><td class="t">fastpath-eval</td><td>Measured fast-path verdict (ADR-003): ALLOW/DENY from the real diff against the merge-base; <code class="in">--intent</code> records it, without it the call is a dry-run. Fail-closed (1.57.0).</td></tr>
       <tr><td class="t">spec-drift</td><td>Advisory spec-vs-code drift from git commit dates (ADR-005). Never gates; exit 0 always (1.58.0).</td></tr>
@@ -1052,7 +1053,7 @@ claude --version &amp;&amp; claude doctor                     <span class="c"># 
     <thead><tr><th>Agent</th><th>What it provides</th></tr></thead>
     <tbody>
       <tr><td class="t">Claude Code</td><td>skills, sub-agents, hooks — including the INV-GOLDEN-01 write hook (blocks the agent from authoring a <code class="in">.approved</code>), <code class="in">--add-dir</code> multi-repo.</td></tr>
-      <tr><td class="t">Codex</td><td><code class="in">.codex-plugin</code> + skills + <code class="in">AGENTS.md</code> as the context file. No native hooks: the golden guard (INV-GOLDEN-01) is <strong>not enforced there</strong> — that is an honesty line, not a minor detail.</td></tr>
+      <tr><td class="t">Codex</td><td>skills in <code class="in">~/.agents/skills</code>, the folder it shares with pi, + <code class="in">AGENTS.md</code> as the context file. No native hooks: the golden guard (INV-GOLDEN-01) is <strong>not enforced there</strong> — that is an honesty line, not a minor detail.</td></tr>
       <tr><td class="t">pi · cursor · copilot · gemini · cline</td><td>the five skill-root targets: skills only (Agent Skills standard), no plugin, no hooks.</td></tr>
     </tbody>
   </table>

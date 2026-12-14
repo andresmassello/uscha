@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="uscha-acceptance" tests="991" failures="0" errors="0" skipped="2" timestamp="2026-12-13T22:29:15.755519Z">
+<testsuite name="uscha-acceptance" tests="1032" failures="0" errors="0" skipped="3" timestamp="2026-12-14T12:30:11.173391Z">
   <testcase classname="uscha.acceptance" name="AC-01_codex_manifest_points_at_canonical_tree">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-02_version_surfaces_agree">
@@ -57,6 +57,7 @@
   <testcase classname="uscha.acceptance" name="AC-GM-07_goldencov">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-GM-08_goldencov">
+    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-EP-01_evidence-origin">
   </testcase>
@@ -511,6 +512,8 @@
   <testcase classname="uscha.acceptance" name="AC-RP-05_risk-presets">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-RP-06_risk-presets">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-RP-44_risk-presets">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SG-01_simplicity-advisory">
   </testcase>
@@ -1346,6 +1349,10 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DOC-07_docs-progressive-disclosure">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KC-01_devloop-section-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KC-02_devloop-section-rules">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-UX-20_doctor-config-and-hooks">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-UX-21_doctor-config-and-hooks">
@@ -1648,6 +1655,7 @@
   <testcase classname="uscha.acceptance" name="AC-SEC-32_hygiene-batch">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-07_engine-temp-hygiene">
+    <skipped message="no source configured for this criterion"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-TM-08_engine-temp-hygiene">
   </testcase>
@@ -1949,6 +1957,10 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-SE-16_skills-eval">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KC-05_closing-phase-scenario">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-KC-06_closing-phase-scenario">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-OC-01_one-code-change">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-OC-02_one-code-change">
@@ -1969,6 +1981,78 @@
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-OC-10_one-code-change">
   </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-01_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-02_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-03_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-04_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-05_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-06_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-07_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-08_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-09_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-EV-10_environment-problem">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-01_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-02_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-03_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-04_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-05_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-06_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UR-07_unwritten-rules">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-01_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-02_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-03_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-04_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-05_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-06_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-07_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-08_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-UT-09_rules-without-a-test">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-01_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-02_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-03_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-04_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-05_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-06_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-07_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-08_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-09_codex-loads-installed">
+  </testcase>
+  <testcase classname="uscha.acceptance" name="AC-LD-10_codex-loads-installed">
+  </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-09_site-docs-not-committed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-FW-10_site-docs-not-committed">
@@ -1980,7 +2064,6 @@
   <testcase classname="uscha.acceptance" name="AC-MG-23_method-guard-narrowed">
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-DF-01_dogfood-ledger-fresh">
-    <skipped message="shallow clone or no git: ancestry unmeasurable"/>
   </testcase>
   <testcase classname="uscha.acceptance" name="AC-AR-01_acceptance-report-names-match">
   </testcase>

@@ -10,30 +10,38 @@ Versioned, one per project. `/uscha-discovery`, `/uscha-adr-refine` and `/uscha-
 proposing or touching anything. A violation is a **BLOCKER** finding (non-negotiable): the agent
 MUST record it — `qa_ledger.py flag-blocker --kind constitution` — and once recorded it
 blocks convergence and caps readiness ≤65 until `--resolve` (a human decision). The engine
-does not read this file: the obligation to detect and record the violation belongs to the agent/human;
-enforcing the record is the engine's job. It is never resolved by "working around it" in code.
+reads this file only to list the rules that no measured criterion covers (`readiness`, ADR-086); it
+does not detect a breach: the obligation to detect and record the violation belongs to the
+agent/human; enforcing the record is the engine's job. It is never resolved by "working around it" in code.
+
+Every rule below carries a unique id, `INV-<NAME>-<nn>`. To link a rule to its test, write its id on the
+criterion of `ACCEPTANCE.md` that measures it (`- [ ] AC-01 - ... (INV-SEC-01)`): the rule counts as
+tested while that criterion is measured green. A rule that no test can check says so on the rule, with the
+reason: `(not testable: <reason>)`; if an agent wrote it, it also carries `(origin: agent)` until a human
+adds `confirmed: YYYY-MM-DD`. The engine sees the name on the criterion, never whether that criterion
+really covers the rule. A rule you add gets a new id, or it is counted as a rule without one.
 
 ## Security (non-negotiable)
 
-- [ ] Secrets never in logs or in the repo            <!-- CWE-532 / CWE-798 -->
-- [ ] Every external input validated before use      <!-- CWE-20 -->
-- [ ] Only parameterized SQL, never concatenated        <!-- CWE-89 -->
-- [ ] Credentials / certificates encrypted at rest
-- [ ] Never cross environments or credentials (dev / prod)
+- [ ] **INV-SEC-01 — Secrets never in logs or in the repo.** <!-- CWE-532 / CWE-798 -->
+- [ ] **INV-SEC-02 — Every external input validated before use.** <!-- CWE-20 -->
+- [ ] **INV-SEC-03 — Only parameterized SQL, never concatenated.** <!-- CWE-89 -->
+- [ ] **INV-SEC-04 — Credentials / certificates encrypted at rest.**
+- [ ] **INV-SEC-05 — Never cross environments or credentials (dev / prod).**
 
 ## Domain (TO COMPLETE per project)
 
 > Business rules that can never be broken. Examples (replace with those of your domain):
 
-- [ ] Mandatory idempotency on critical operations
-- [ ] Sequential numbering with no logical gaps
-- [ ] Exactness to the cent; never two effects for the same `requestId`
+- [ ] **INV-DOM-01 — Mandatory idempotency on critical operations.**
+- [ ] **INV-DOM-02 — Sequential numbering with no logical gaps.**
+- [ ] **INV-DOM-03 — Exactness to the cent; never two effects for the same `requestId`.**
 
 ## Operation (non-negotiable)
 
-- [ ] No destructive migration without an explicit rollback
-- [ ] No automatic merge or release — human gate always
-- [ ] Evidence captured by execution, never narrated
+- [ ] **INV-OPS-01 — No destructive migration without an explicit rollback.**
+- [ ] **INV-OPS-02 — No automatic merge or release — human gate always.**
+- [ ] **INV-OPS-03 — Evidence captured by execution, never narrated.**
 
 ## Simplicity — "Reduce" (non-negotiable)
 
@@ -43,11 +51,11 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > declared **and** `defaults.simplicity.gate: true`, an **OVERBUILT** verdict is a
 > **BLOCKER** finding.
 
-- [ ] Minimal code that solves what was asked — no unrequested features, layers or "flexibility" <!-- YAGNI / speculative generality -->
-- [ ] No speculative abstractions — every new type/layer is justified against the SPEC <!-- YAGNI -->
-- [ ] Bounded nesting — flatten with guard clauses / extract function <!-- CWE-1124 -->
-- [ ] Change bounded to the budget (`defaults.simplicity`) — subtract before adding
-- [ ] "Would a senior say this is overbuilt?" If yes, it is trimmed before converging
+- [ ] **INV-SIMPLE-01 — Minimal code that solves what was asked — no unrequested features, layers or "flexibility".** <!-- YAGNI / speculative generality -->
+- [ ] **INV-SIMPLE-02 — No speculative abstractions — every new type/layer is justified against the SPEC.** <!-- YAGNI -->
+- [ ] **INV-SIMPLE-03 — Bounded nesting — flatten with guard clauses / extract function.** <!-- CWE-1124 -->
+- [ ] **INV-SIMPLE-04 — Change bounded to the budget (`defaults.simplicity`) — subtract before adding.**
+- [ ] **INV-SIMPLE-05 — "Would a senior say this is overbuilt?" If yes, it is trimmed before converging.**
 
 ## Reuse — "REUSE-FIRST" (principle; the proxy ADVISES, gates if declared)
 
@@ -60,9 +68,9 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > it **advises by default** and gates ONLY with `defaults.waste.gate: true` or `--gate`
 > (provenance: the committed config IS the declaration). CWE-1041 / DRY.
 
-- [ ] Don't reimplement what already exists in the repo — reuse before cloning
-- [ ] Duplication within the change bounded — extract a helper before cloning
-- [ ] A WASTEFUL, if the human declared the gate, is reused/refactored, not converged
+- [ ] **INV-REUSE-01 — Don't reimplement what already exists in the repo — reuse before cloning.**
+- [ ] **INV-REUSE-02 — Duplication within the change bounded — extract a helper before cloning.**
+- [ ] **INV-REUSE-03 — A WASTEFUL, if the human declared the gate, is reused/refactored, not converged.**
 
 ## Effective tests — "coverage lies" (non-negotiable)
 
@@ -70,10 +78,10 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > measured with mutation testing (PIT): if mutating the code doesn't break the test, the test
 > doesn't assert. Measured by `qa_ledger.py pit-check` over `mutations.xml`.
 
-- [ ] Tests ASSERT behavior, not just execute code <!-- assertion-gap -->
-- [ ] Test-strength above the gate (`--min-score`) in the touched area
-- [ ] Zero live mutants in domain logic / critical path without explicit justification
-- [ ] High coverage with live mutants = false safety; the gap is closed, not ignored
+- [ ] **INV-TESTS-01 — Tests ASSERT behavior, not just execute code.** <!-- assertion-gap -->
+- [ ] **INV-TESTS-02 — Test-strength above the gate (`--min-score`) in the touched area.**
+- [ ] **INV-TESTS-03 — Zero live mutants in domain logic / critical path without explicit justification.**
+- [ ] **INV-TESTS-04 — High coverage with live mutants = false safety; the gap is closed, not ignored.**
 
 ## Gate integrity — "don't game the meter" (non-negotiable)
 
@@ -81,11 +89,11 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > the cheapest. The apparatus that measures correctness is NOT modified by the change that it measures,
 > without explicit human sign-off. (Osmani lists the red-flags; the rule is the kit's synthesis.)
 
-- [ ] The change does not weaken the gate: no deleting or skipping tests, no disabling lint, no lowering thresholds
-- [ ] Mass rewrite of existing asserts = flag (the safety net edited to accept what is broken)
-- [ ] No new helper duplicating an existing one <!-- reuse / Reduce -->
-- [ ] High blast-radius: the checker is uncorrelated with the maker (another family/profile); the loop that produced the change is not its only approver
-- [ ] Test diffs are read more strictly than production ones
+- [ ] **INV-GATE-01 — The change does not weaken the gate: no deleting or skipping tests, no disabling lint, no lowering thresholds.**
+- [ ] **INV-GATE-02 — Mass rewrite of existing asserts = flag (the safety net edited to accept what is broken).**
+- [ ] **INV-GATE-03 — No new helper duplicating an existing one.** <!-- reuse / Reduce -->
+- [ ] **INV-GATE-04 — High blast-radius: the checker is uncorrelated with the maker (another family/profile); the loop that produced the change is not its only approver.**
+- [ ] **INV-GATE-05 — Test diffs are read more strictly than production ones.**
 
 ## Golden — pre-change behavior (non-negotiable)
 
@@ -95,10 +103,10 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > the `.approved` files — it is the one piece the agent cannot author, and that is its reason to exist.
 > **CWE-440** (Expected Behavior Violation).
 
-- [ ] Migration: golden suite captured + committed BEFORE touching the module
-- [ ] The `.approved` files are field truth; approved by a HUMAN, never by the agent
-- [ ] `golden-diff` clean (byte for byte) = hard closing condition of the touched module
-- [ ] Corpus documented; a module with insufficient corpus = PARTIAL, never COVERS
+- [ ] **INV-GOLDEN-01 — Migration: golden suite captured + committed BEFORE touching the module.**
+- [ ] **INV-GOLDEN-02 — The `.approved` files are field truth; approved by a HUMAN, never by the agent.**
+- [ ] **INV-GOLDEN-03 — `golden-diff` clean (byte for byte) = hard closing condition of the touched module.**
+- [ ] **INV-GOLDEN-04 — Corpus documented; a module with insufficient corpus = PARTIAL, never COVERS.**
 
 ## Stack lifecycle — the stack expires (non-negotiable)
 
@@ -107,9 +115,9 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > decided anything — it has deferred the decision to the week before go-live (ADR-040).
 > Measured — ADVISORY, never a gate — by `qa_ledger.py spec-check`'s lifecycle dimension.
 
-- [ ] No stack ADR without a cited end-of-support date for every component it fixes <!-- ADR-040 -->
-- [ ] The date comes from the OFFICIAL source, fetched when asked, with the URL and the day checked recorded — never from memory
-- [ ] No component whose support ends before the declared `go_live` enters the build; the upgrade happens BEFORE, not days after
+- [ ] **INV-LIFECYCLE-01 — No stack ADR without a cited end-of-support date for every component it fixes.** <!-- ADR-040 -->
+- [ ] **INV-LIFECYCLE-02 — The date comes from the OFFICIAL source, fetched when asked, with the URL and the day checked recorded — never from memory.**
+- [ ] **INV-LIFECYCLE-03 — No component whose support ends before the declared `go_live` enters the build; the upgrade happens BEFORE, not days after.**
 
 ## Anti-ceremony — Lean over the method itself (meta-invariant)
 
@@ -120,10 +128,10 @@ enforcing the record is the engine's job. It is never resolved by "working aroun
 > Today only rule 3 is mechanized (the single verdict of `readiness`, kit 1.25.0); the
 > rest is design discipline and review judgment, not something the engine checks.
 
-- [ ] **Runs without the human typing anything** — a script/agent autocompletes it; no routine forms
-- [ ] **Speaks only when it matters** — a failure, or a high-risk profile; if it always speaks, it is silenced by default
-- [ ] **Collapses into `readiness`** — one number + one line, not another screen (`--verbose` opens the detail)
-- [ ] **A trivial change skips it** — gated by risk profile <!-- principle: profiles A–E are NOT mechanized in the engine, by design -- the paragraph above says why: this is design discipline and review judgment, not a check -->
+- [ ] **INV-LEAN-01 — Runs without the human typing anything.** A script/agent autocompletes it; no routine forms
+- [ ] **INV-LEAN-02 — Speaks only when it matters.** A failure, or a high-risk profile; if it always speaks, it is silenced by default
+- [ ] **INV-LEAN-03 — Collapses into `readiness`.** One number + one line, not another screen (`--verbose` opens the detail)
+- [ ] **INV-LEAN-04 — A trivial change skips it.** Gated by risk profile <!-- principle: profiles A–E are NOT mechanized in the engine, by design -- the paragraph above says why: this is design discipline and review judgment, not a check -->
 
 ## How it is enforced
 

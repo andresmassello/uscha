@@ -35,9 +35,15 @@ breadcrumb:
    python <kit>/.claude/skills/uscha-devloop/qa_ledger.py doctor --json
    ```
 
+   With no kit checkout, `<kit>/.claude/skills/uscha-devloop/qa_ledger.py` stands for the first of these that
+   exists, here and below: `<skill-dir>/../uscha-devloop/qa_ledger.py` (`<skill-dir>` is the folder this SKILL.md was loaded
+   from; its engine comes first because another copy can be older), `./.claude/skills/uscha-devloop/qa_ledger.py`,
+   `~/.codex/skills/uscha-devloop/qa_ledger.py`, `~/plugins/uscha/skills/uscha-devloop/qa_ledger.py`,
+   `~/.claude/skills/uscha-devloop/qa_ledger.py`, `~/.agents/skills/uscha-devloop/qa_ledger.py`.
+
    Read `skills_installed`: one row per install root the installer writes to (Claude
-   `~/.claude/skills/`, Codex `~/plugins/uscha/skills/`, pi `~/.agents/skills/`, and the other
-   Agent-Skills roots), each with `status`, `installed` and `kit`. `doctor` exits 0 whether or
+   `~/.claude/skills/`, Codex and pi `~/.agents/skills/`, and the other Agent-Skills roots, plus the
+   Codex plugin `~/plugins/uscha/skills/` of 2.30.0 and before while it is there), each with `status`, `installed` and `kit`. `doctor` exits 0 whether or
    not anything is outdated — this reports, it never gates.
 2. If any row reads `outdated`, print exactly ONE line ABOVE the breadcrumb, then continue
    normally:
@@ -59,7 +65,7 @@ that surface the warning cannot come from the skill itself. The `doctor` seam is
 that still works there — it runs from any kit checkout and reads the installs from outside.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 

@@ -34,6 +34,8 @@ in them was rewritten. Sections cite their ADR (`docs/adr/`) and the kit version
 - [Witnessed static evidence (ADR-073, 2.28.0) - who ran this analyzer?](REFERENCE.md#witnessed-static-evidence-adr-073-2280---who-ran-this-analyzer)
 - [Review precision (ADR-077) - which findings were wrong, per tool and per release?](REFERENCE.md#review-precision-adr-077---which-findings-were-wrong-per-tool-and-per-release)
 - [Architecture fitness (ADR-078) - does the declared boundary hold?](REFERENCE.md#architecture-fitness-adr-078---does-the-declared-boundary-hold)
+- [Environment problems (ADR-084) - what did the environment keep from being verified?](REFERENCE.md#environment-problems-adr-084---what-did-the-environment-keep-from-being-verified)
+- [Rules without a test (ADR-086) - which rules of the CONSTITUTION does no measured criterion cover?](REFERENCE.md#rules-without-a-test-adr-086---which-rules-of-the-constitution-does-no-measured-criterion-cover)
 
 
 ## Fast-path (ADR-003) — measured entry for trivial changes
@@ -95,6 +97,12 @@ cannot produce a map — declaring the veto there yields a permanent `DENY`, and
 not to declare it. And **file** granularity over-fires on monolithic files: in a repo whose
 engine is one large module, the veto fires on nearly every change to it. When it errs, it errs
 toward more ceremony, never less.
+
+**Approving a capture is copying a file** (2.31.0, ADR-088). When a capture has no approved file, the text output of
+`golden-diff` prints once, after the list, the command a human runs in their own terminal, for PowerShell and for a POSIX
+shell, with the real names of the first one: the received file is copied to the approved name. An answer in the chat
+approves nothing and the agent never runs it. The exit codes (0 clean, 1 something missing or different, 2 no capture) and
+`--json` are as they were. `golden-diff` reads only files: it needs no ledger and no config.
 
 ## Spec-drift (ADR-005) — the spec maintenance tax, made visible
 
@@ -181,7 +189,7 @@ python3 $QL qa-tools-check --repo <name> [--json]   # exit 1 when a tool is MISS
 
 | Source | What it means |
 |---|---|
-| `project-skill` / `global-skill` | `./.claude/skills/<name>/SKILL.md`, or `<root>/<name>/SKILL.md` under any agent skills root the installer knows — `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`), Codex `~/plugins/uscha/skills`, pi `~/.agents/skills`, cursor, copilot, gemini, cline (path + sha256 + the root that hit reported) |
+| `project-skill` / `global-skill` | `./.claude/skills/<name>/SKILL.md`, or `<root>/<name>/SKILL.md` under any agent skills root the installer knows — `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`), Codex and pi `~/.agents/skills` (one folder, reported as `codex/pi`), the Codex plugin of 2.30.0 and before `~/plugins/uscha/skills`, cursor, copilot, gemini, cline (path + sha256 + the root that hit reported) |
 | `plugin` | an installed **and enabled** plugin provides it (skill or command), bare or `<plugin>:<name>` |
 | `builtin-assumed` | the name is a harness built-in (`code-review`) — assumed, reported honestly as *not measured*, never a false clean and never a block |
 | `declared-external` | you listed it in `defaults.qa_tools_external` (a human declaration, never profile-owned; precedence is per key: a LIVE `uscha.config.json` that declares it — an explicit `[]` included, which withdraws it — wins over the ledger's frozen copy, so declaring it after `init` needs no re-init, while a live file that omits it leaves the frozen declaration standing — origin `live-config` / `frozen` / `default`, the same in `doctor`; a live value of the wrong shape is refused by name) |
@@ -1475,3 +1483,81 @@ kept to 8 MiB; past that the rest is cut and the log says so with a `[the log is
   any fact gate. It is NOT part of the completion floor, so a project that declares nothing is unchanged.
 
 Measured by T234 (AC-AF-01..11). The ledger holds no finding-level detail: the verdict is per command, the details are in the log file.
+
+## Environment problems (ADR-084) - what did the environment keep from being verified?
+
+An agent meets problems that are not defects of the code and not doubts about the SPEC: a missing file, a credential nobody gave it, a tool
+that fails without saying so. `escalate` and `flag-blocker` stop the work; the chat is lost in a run with nobody in front of it.
+`environment-problem` is the third place: a record that says what went wrong and what it left unverified, and nothing stops.
+
+```bash
+qa_ledger.py environment-problem --repo R --title T --evidence E --unverified U     # records EP-nnn, open
+qa_ledger.py environment-problem --id EP-nnn --resolve --note N                     # closes it; an agent may run it
+```
+
+- **Required.** The four of a report (`--repo`, `--title`, `--evidence`, `--unverified`) are nonempty; `--unverified nothing` is how a report
+  says it affected nothing. A close needs `--id` and `--note` (how it was solved). A missing or empty one, an unknown repo or id, a close of a row
+  that is not open, or `--id` / `--note` on a report is **exit 2** and nothing is written. Success is exit 0.
+- **One row per open problem.** A report with the repo and the title of an open row (the title compared without case or extra spaces) writes
+  nothing, names the open id and exits 0. After the close, or in another repo, the same title is a new row.
+- **Closing is not a human act.** The closed row stays in the ledger (`status: closed`) with the note and `resolved_at`. No gate reads
+  the rows: not `readiness`'s score or caps, `pr-gate`, `converged`, `phase`, `check-terminado`, nor the method guard. The verb adds no step to the
+  event feed.
+- **`readiness`** prints, only while a row is open, one line `! environment problems open: N` and under it `EP-nnn repo/title -- unverified: ...`
+  per row, and carries the open rows as `environment_problems` in `--json`. With none open the text and the payload are the ones from before the
+  verb. The rows appear nowhere else by default: not in `exec-view` and the client deck (a path or the name of a credential is not for a client),
+  `dashboard`, `top` or `summary`.
+- **The devloop skill** is the only one told to use it. It reports when something in the environment left work undone or unverified, does not
+  report what the engine already records (a tool `qa-tools-check` found missing, a `test-run`, `static-run`, `arch-run` or `security-scan` that timed
+  out or could not be measured; the skill says it, the engine does not check it), and lists the open rows in the PR body under **Environment
+  problems, open** (`none` when empty).
+- **The refusal of secrets does not catch everything.** The ledger is committed with the project, so a report or a note with text shaped like a secret
+  is refused (exit 2, nothing written; the message names the kind and the argument, never the text): a private key, an AWS, GitHub, Slack, Google,
+  Anthropic, OpenAI or live Stripe key, a JWT, a bearer token with a digit or a capital in the middle, a password inside a URL, and an assignment
+  (`name = value`, `name: "value"`, `"name": "value"`, `--name value`) to a name with `password`, `passwd`, `secret`, `token`, `api_key` or `credential` in it, or to
+  `pass` or `pwd` when it is `=`, a quoted key or a flag. The value has 8 or more characters; a quoted one is read whole, spaces included. It passes when the WHOLE
+  value says there is none (`missing`, `unset`, `none`...) or only names where it is (`<redacted>`, `$VAR`, `${VAR}`, `$(command)`, `%VAR%`), when the name is a
+  file (`secrets.py: ImportError`), when `pwd` is a folder, and when an unquoted word of letters alone follows `name: ` (`token: unauthorized`, `password: authentication failed`).
+  It is a list of shapes, not a detector. It misses a value of fewer than 8 characters, a password made of letters alone, or of words joined by hyphens, written as `password: value`, a secret told in words (`the password is ...`), a bare random string, HTTP
+  `Basic`, a URL with a password and no user, and a key of another vendor. It has false positives (`--token authentication`, `token: ECONNREFUSED`, `token: ********`): write the sentence another way, never
+  paste a value into a report, and look before you commit the ledger.
+
+Measured by T237 (AC-EV-01..10). Narrative: ADR-084. No measurement of ours says how often the problems happen; the rows are the first.
+
+## Rules without a test (ADR-086) - which rules of the CONSTITUTION does no measured criterion cover?
+
+`CONSTITUTION.md` holds what may never be violated, but the engine learns of a breach only when someone records it with `flag-blocker`: a rule that
+nothing checks can sit in the file for years and nobody sees it. `readiness` now reads the file and says which rules a measured criterion covers.
+Nothing blocks: the block is advisory and no verb reads it.
+
+- **What is a rule.** A list item whose id is `INV-<NAME>-<nn>`: `- **INV-VERSION-01 -- Title.**` (the shape `ir-extract` reads) or the same as a
+  checkbox, `- [ ] **INV-SEC-01 -- Title.**` (the shape of the template). In a checkbox the id can be followed by anything
+  (`**INV-SEC-01: Title.**`, `**INV-SEC-01** Title`, no bold at all); a plain bullet whose id is followed by anything but a dash is not seen. A checkbox item with no
+  such id is counted as a rule **without an id**. A plain bullet with no such id, a paragraph, a fenced block and an HTML comment are not rules. A rule is its line and the lines that wrap it (up to a blank line, a heading,
+  a fence or the next list item). The same id declared twice is one rule (the first declaration speaks) and is named.
+- **How a rule gets a test.** A criterion of the acceptance file *names a rule* by writing its id in its line or in the lines that wrap it
+  (`- [ ] AC-02 - ... (INV-VERSION-01)`). Only a criterion with an `AC` id counts, since only it has a measured result; a mention in a test file, in
+  prose, in a heading, in a fenced block or in a comment does not. The class comes from the result `readiness` already computed for that
+  criterion: `tested` (measured green), `failing` (measured red), `unmeasured` (named, never measured, or its evidence is stale), `no test` (no
+  criterion names it) or `not testable`. With several criteria the worst answer wins: red, then unmeasured, then green. The checkbox of the criterion
+  changes nothing, and the criteria are read whole whatever `--section` asks.
+- **A rule nobody can test.** `(not testable: <reason>)` on the rule puts it in its own class; without a reason it does not count. Written by an
+  agent it carries `(origin: agent)` and counts only with `confirmed: YYYY-MM-DD` (ADR-044): an unconfirmed or malformed one counts for nothing, so
+  the rule stays `no test`. A criterion that names the rule wins over the mark, so a red never hides behind it.
+- **`readiness`** prints, only when the project has a `CONSTITUTION.md`, one header line -- `rules without a test (CONSTITUTION.md, ADR-086): N with
+  an id -- n tested, n failing, n unmeasured, n no test, n not testable; n without an id` -- and under it the ids of the `failing`, `unmeasured` and
+  `no test` rules and the ids declared twice (12 ids per line, then `+N more`). The header starts with `!` when something needs an answer and with a
+  dot when nothing does. `--json` carries the same as `constitution_rules` (the ids of every class, `total`, `without_id`, `duplicate_ids`). With no
+  `CONSTITUTION.md` the text and the payload are the ones from before; a file that cannot be read prints `UNMEASURED` and breaks nothing. The score,
+  the caps and every exit code of `readiness`, `pr-gate`, `converged`, `phase` and `check-terminado` are the same with or without it.
+- **The template** gives every checkbox rule a unique id. `init` never edits an existing `CONSTITUTION.md` (a differing one is reported as a
+  conflict and left as it is), so a project written before the ids sees only the count of rules without an id until someone gives them one.
+- **What it does not do.**
+  - A criterion *names* a rule; the engine does not judge whether the criterion covers it. A criterion can name a rule and test something else: whether
+    the link is honest is for the person who wrote it and the one who reviews it.
+  - Rules written as prose (a plain bullet without a bold id and a dash, a paragraph) are not seen, not even as rules without an id.
+  - `no test` and the count without an id read the two documents and nothing else, so they do not depend on whether the ledger is fresh; `tested`,
+    `failing` and `unmeasured` are as fresh as the evidence of the criterion that names the rule.
+  - It does not detect a breach of a rule: that is still `flag-blocker`.
+
+Measured by T239 (AC-UT-01..09). Narrative: ADR-086.

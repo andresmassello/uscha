@@ -82,6 +82,8 @@ def case02():
     return not bad, "; ".join(bad[:4]) or "every stub states its trigger and the read-first instruction"
 
 
+
+
 def case03():
     home = tempfile.mkdtemp(prefix="uscha-doc-home-")
     TMPS.append(home)
@@ -238,6 +240,221 @@ def case07():
     return not bad, "; ".join(bad[:4]) or "each conditional stub keeps its must-do rules in at most 130 words and each reference file holds the rest"
 
 
+# ADR-087: the rules of four sections of SKILL.md that apply to every project, and the reasons that keep an agent from skipping them. Same method as
+# ALWAYS_ON: each phrase is copied from the text, occurs once in its region, and its loss is named. A region ends where the
+# next one begins, so the same words kept elsewhere in SKILL.md do not count.
+KC_REGIONS = {"intake": ("## Execution policy line", "## Phase 0a"), "phase 1": ("## Phase 1 ", "## Phase 2 "),
+              "phase 2b/2c": ("## Phase 2b", "## Phase 3"), "phase 8": ("## Phase 8", "## Escalation contract")}
+KC_RULES = {
+    "intake": (
+        ("the policy note never overrides a gate", "it never changes readiness and never overrides fact gates"),
+        ("a production finding feeds discovery", "`production-finding` is for post-merge/prod feedback."),
+        ("a spec doubt is not coded around", "Do **not** code around a doubtful SPEC silently; log it and ask the human."),
+        ("an open SCR keeps the phase escalated", "an open SCR keeps the phase escalated"),
+        ("resolve only after it was incorporated", "Resolve them only after the feedback was incorporated, explicitly reviewed, or the SPEC/ADR amendment decision was recorded"),
+        ("an environment problem is recorded", "leaves work undone or unverified and you go around it, record it"),
+        ("environment-problem: not for what the engine records", "Not for what the engine already records (`qa-tools-check`, a `test-run` that timed out)"),
+        ("what must stop the work goes to escalate", "what must stop the work goes to `escalate` / `flag-blocker`"),
+        ("no secret in an environment problem", "Never put a secret in it."),
+        ("the other repos are mounted", "other repos must be mounted via `--add-dir` or `additionalDirectories`"),
+        ("config paths are relative to init", "relative to where you run `init`"),
+        ("migration wires the golden hook", "install `hooks/block-approved-writes.py` as a `PreToolUse` hook"),
+        ("migration marks the golden binary", "add `*.approved.* binary` to `.gitattributes`"),
+        ("the pre-flight runs BEFORE Phase 0a", "run BEFORE Phase 0a"),
+        ("the QA tools are verified before any planning", "Before any planning, verify they are actually installed"),
+        ("why the pre-flight is not skipped", "a loop must not converge trusting a QA tool that never ran"),
+        ("a MISSING tool blocks", "persists `gate:qa-tools` (readiness cap ≤ 65, convergence blocked, `phase --require pr-ready` refuses naming it)"),
+        ("a MISSING tool means STOP", "If a tool is MISSING, **STOP** and tell the human the named tool"),
+        ("the way out of MISSING", "or declare it in `defaults.qa_tools_external` of the project's `uscha.config.json` if it is harness-provided, then re-run `qa-tools-check`"),
+        ("no re-init after declaring a tool", "so no re-init is needed"),
+        ("the qa-tools gate is never logged by hand", "The gate is written ONLY by `qa-tools-check` — `log-gate --kind qa-tools` does not exist."),
+        ("a step logged while MISSING is logged again", "stays `unverified` after the tool is installed: re-log it"),
+        ("no qa_tools_order is UNMEASURED", "With no `qa_tools_order` declared the check reports UNMEASURED and persists nothing"),
+    ),
+    "phase 1": (
+        ("the safety net is decided before refactoring", "decide whether a safety net exists before any refactoring"),
+        ("test-run is the only way to evidence", "is the only way a JUnit or coverage report becomes evidence"),
+        ("a report of your own is not evidence", "A report you write, copy or produce with a command of your own choosing is NOT evidence"),
+        ("there is no --run flag", "There is no `--run` flag"),
+        ("no declared command: ask the human", "you ask the human to declare one (it is a config diff they review)"),
+        ("reports are never hand-written", "Never edit or hand-write a file under `reports/`."),
+        ("NO_REPORT: clean the reports or declare", "a command that touches nothing is `NO_REPORT` (exit 2) -- clean the report directory before the run, or declare a test command that does"),
+        ("a lock wait: wait, keep the lock file", "Wait, do not delete the lock file."),
+        ("held by pid: retry after the holder", "means retry after the holder ends (or raise `USCHA_LEDGER_LOCK_TIMEOUT`)"),
+        ("a recovery file: run it again", "means the run finished but its record could not land: run the command again"),
+        ("at or above the threshold the suite is the guardrail", "the existing suite is the guardrail. Skip to Phase 2."),
+        ("characterize at the boundary", "tests at the boundary** (public API, endpoints, input→output behavior) — NOT internals"),
+        ("characterization tests survive refactoring", "These must survive refactoring."),
+        ("the criteria are the spec of those tests", "The ADR acceptance criteria are the spec for these."),
+        ("the human reviews those tests", "**Have the human review these tests before trusting them as a gate**"),
+        ("why the human reviews them", "a test that passes for the wrong reason poisons the whole loop"),
+        ("characterization is for existing code", "Characterization tests are for EXISTING code nobody has tested yet, not for code that has not been run at all."),
+        ("UNMEASURED coverage is not a failed test", "never produced coverage — not that the code failed a test"),
+        ("UNMEASURED coverage: what to do", "Make sure the declared command writes the coverage report, run `test-run`, then re-run `check-coverage`."),
+        ("characterize only on a real report below", "Only if a real report then shows coverage below threshold does the characterization path above apply."),
+        ("the golden is captured BEFORE a migration", "capture the golden BEFORE touching anything"),
+        ("the human signs the golden", "and STOPS for the human to approve them"),
+        ("no golden, no migration", "No approved golden = no migration build."),
+    ),
+    "phase 2b/2c": (
+        ("simplicity runs before the QA loop", "Before the QA loop, check the change isn't overbuilt."),
+        ("simplicity is advisory by default", "**Advisory is the default and it exits 0** (ADR-043)"),
+        ("why an undeclared budget never blocks", "an opinion that stops a loop is a gate nobody asked for"),
+        ("OVERBUILT goes to the PR body", "**report it in the PR body** with the score and the flags"),
+        ("an advisory OVERBUILT never blocks", "**never block on it** — do not loop, do not refuse to converge, do not \"fix\" the diff to chase the number"),
+        ("it gates only when declared", "at least one declared budget in `config.defaults.simplicity` **AND** `defaults.simplicity.gate: true` (or `--gate`)"),
+        ("a gated OVERBUILT is reduced first", "reduce first (guard clauses, drop speculative types/layers, split giant hunks) and re-run"),
+        ("max_nesting is a proxy", "**`max_nesting` is an INDENTATION-DEPTH proxy, not AST nesting**"),
+        ("max_nesting is discounted", "Discount it accordingly"),
+        ("why max_nesting is discounted", "the single most common false OVERBUILT"),
+        ("2-space code passes --indent-width", "For a 2-space codebase pass `--indent-width 2`."),
+        ("tests are outside the budget", "**Tests are OUTSIDE the budget**"),
+        ("deleting tests is no way to a better score", "deleting them is already blocked by gate-check"),
+        ("the verdict is persisted as what it was", "persist it as what it WAS"),
+        ("an advisory run is never a pass", "**Never log an advisory run as `pass`.**"),
+        ("what pass means", "`pass` means a declared gate ran and came back clean; an advisory run means there was no gate."),
+        ("the gate kinds read apart only if logged truly", "only if you tell it the truth here"),
+        ("why simplicity is not enough", "it cannot see that the new block re-implements something the repo already has"),
+        ("waste names the line to reuse", "name the existing `file:line` to reuse instead of cloning"),
+        ("waste does not block unless declared", "it does NOT block unless the human declares it — `defaults.waste.gate: true` or `--gate`"),
+        ("a gated WASTEFUL is reused first", "When gated and WASTEFUL, reuse/refactor before the QA loop and persist"),
+        ("profile A skips waste-check", "In risk profile A (trivial change) skip it."),
+    ),
+    "phase 8": (
+        ("why operability is measured", "prose is what lets \"we do that at the end\" survive every gate the kit has"),
+        ("operability runs per repo BEFORE readiness", "Run it, per repo, BEFORE readiness so the record is in the ledger when the KPI renders"),
+        ("operability is advisory on A/B", "on **A/B** the record is `advisory` (caps nothing, blocks nothing, never counted as `ok`)"),
+        ("operability blocks on C/D/E", "a missing check is a BLOCKER that caps readiness ≤65, blocks convergence, and makes `phase --require pr-ready` refuse NAMING the missing one"),
+        ("a missing check is not hand-waved", "Do NOT hand-wave a missing check: write the workflow, write the RUNBOOK section, declare the seed command."),
+        ("not wanting the gate is a declaration", "that is a declaration (`defaults.operability.gate: false`), not a silence"),
+        ("the operability line goes in the PR body", "that is the line you cite in the PR body"),
+        ("readiness is shown after ANY task", "show this after finishing ANY task, not only full runs"),
+        ("--record always", "Always pass `--record` here"),
+        ("why --record is never left out", "Without it the trail starves: the mirador shows \"no history yet\" and the statusline falls back to counting checkboxes."),
+        ("measured boxes are ticked before closing", "**Tick measured-but-unchecked boxes before closing"),
+        ("every listed box is ticked", "For every ID it lists, flip that box to `[x]` in `ACCEPTANCE.md`"),
+        ("the list is empty before the close block", "re-run `readiness` and confirm the list is empty before the close block"),
+        ("one direction only", "This is ONE-DIRECTIONAL: never tick a box the ledger has not closed"),
+        ("narrated boxes are reported by name", "`readiness` already reports narrated-but-unmeasured boxes separately as `narrated_only`"),
+        ("a tick without a test is narrated", "a tick without a green test stays narrated-only, not measured"),
+        ("spec-drift right after readiness", "Right after readiness, run the spec-maintenance advisory"),
+        ("why spec-drift runs every pass", "the user this advisory exists for is precisely the one who never types it"),
+        ("SPEC_STALE goes to Blocks", "If any doc reads `SPEC_STALE`, mention it in the close block's `Blocks:` line as advisory context"),
+        ("the human sees the default view", "Show the human the default; reach for `--verbose` only when they ask what is inside the number."),
+        ("a static gate that never ran is not clean", "whose static gate NEVER ran scores that dimension UNMEASURED (0.0) — silence is not success"),
+        ("cap: red tests", "tests red → ≤35"),
+        ("cap: an open BLOCKER", "BLOCKER/CRITICAL open → ≤65"),
+        ("cap: an open escalation", "unresolved escalation → ≤75 (held until `resolve-escalation`"),
+        ("a constitution breach is logged by hand", "breach does NOT reach the engine by itself: **you MUST log it**"),
+        ("a logged breach blocks until resolved", "once logged it caps readiness ≤65 and blocks convergence until resolved"),
+        ("the bands", "<50 NOT READY, 50–79 IN PROGRESS, 80–94 RELEASE CANDIDATE, 95–100 READY"),
+        ("a criterion carries a stable ID", "criterion carries a stable ID: `- [ ] AC-01 — when X then Y`"),
+        ("what closes a criterion", "CLOSED only when ≥1 GREEN testcase whose name carries the tag"),
+        ("a red tagged test keeps it open", "AND no tagged testcase is red"),
+        ("a family prefix is a tag", "a FAMILY prefix is read the same way"),
+        ("a camelCase family is not a tag", "camelCase `testACBC07` is NOT a tag"),
+        ("a ticked box without a test does not close", "a checked box without a green tagged test shows up as `narrated_only` and does NOT close"),
+        ("stale reports close nothing", "a criterion backed only by stale reports stays UNMEASURED"),
+        ("the AC-n goes in the test name", "when you write the tests for a criterion, put its AC-n in the test name"),
+        ("zero or duplicate IDs block", "zero traceable criteria / duplicate IDs block as structural FACTS"),
+        ("the two advisories never gate", "they recommend, never gate"),
+        ("stall: stop and re-plan", "stop iterating, go back to the ADR / re-plan WITH the human"),
+        ("stop-signal: raise the cut", "raise \"candidate to cut and go to PR\" to the human instead of polishing further"),
+        ("count the WHOLE acceptance file", "Count the WHOLE file (the CLI default)"),
+        ("--section only when verified", "only pass `--section` if you have verified the heading text matches your template exactly"),
+        ("the headline is presented", "Present the single-verdict headline (the number, the capping blocker if any, and the collapsed `--- gates:` line)"),
+        ("churn never raises readiness", "they never raise readiness"),
+        ("sysdoc is on request", "Optionally (on request — reporting, not part of the verified build) invoke the `uscha-sysdoc` skill"),
+        ("the retrospective comes FROM the ledger", "Finish with a retrospective drawn FROM the ledger summary: total steps, %fixed per tool, coverage, prod LOC vs test LOC, test count, tests/kLOC"),
+    ),
+}
+# every engine command of the four sections, as written (whitespace aside), with what the agent must be able to read about its exit code in the same region
+KC_COMMANDS = {
+    "intake": (
+        ("python3 $QL execution-policy --phase <idea|disc|spec|adr|build|qa|verify|prod>", ()),
+        ("python3 $QL production-finding --repo <REPO> --severity HIGH \\ --source <sentry|support|user|prod-log> --title \"...\" --evidence \"...\"", ()),
+        ("python3 $QL spec-doubt --repo <REPO> --kind spec-wrong \\ --note \"why the SPEC/AC seems wrong\" --evidence \"demo/log/file pointer\"", ()),
+        ("python3 $QL spec-change-request --repo <REPO> --source SD-001 \\ --requested-change \"what must change in SPEC/ADR\" --evidence \"demo/log/file pointer\"", ()),
+        ("`production-finding --id PF-001 --resolve --note \"fed into SPEC\"`", ()),
+        ("`spec-doubt --id SD-001 --resolve --decision \"SPEC amended\"`", ()),
+        ("`spec-change-request --id SCR-001 --resolve --decision accepted --amended ACCEPTANCE.md`", ()),
+        ("`python3 $QL environment-problem --repo <REPO> --title \"...\" --evidence \"...\" --unverified \"<what did not run, or nothing>\"`", ()),
+        ("`environment-problem --id EP-001 --resolve --note \"<how>\"`", ()),
+        ("python3 $QL qa-tools-check --repo <REPO>", ("A MISSING tool exits 1",)),
+    ),
+    "phase 1": (
+        ("python3 $QL test-run --repo <REPO> # runs the DECLARED test command, witnesses its reports",
+         ("if no command is declared, `test-run` exits 2", "is `NO_REPORT` (exit 2)", "Exit 2 with `is held by pid N ... nothing written`", "Exit 2 naming a `recovery` file")),
+        ("python3 $QL check-coverage --repo <REPO>",
+         ("# exit 0 = OK, exit 1 = BELOW threshold (a real report), exit 2 = UNMEASURED (no report)", "**Coverage < threshold (a real report, exit 1):**",
+          "**UNMEASURED (exit 2, no report found or none born of a recorded run):**")),
+    ),
+    "phase 2b/2c": (
+        ("git diff --unified=0 <base> | python3 $QL simplicity-check --config uscha.config.json",
+         ("it exits 0", "OVERBUILT is exit 1 and a BLOCKER again", "is a config error, exit 2", "Reads `SIMPLICITY: NN/100 — SIMPLE | ACCEPTABLE | OVERBUILT (advisory | declared gate)`")),
+        ("python3 $QL simplicity-check --from-git --base <base>", ()),
+        ("python3 $QL log-gate --repo <REPO> --iteration <N> --kind simplicity \\ --verdict advisory", ()),
+        ("python3 $QL log-gate --repo <REPO> --iteration <N> --kind simplicity \\ --verdict <pass|fail>", ()),
+        ("python3 $QL waste-check --from-git --base <base> --repo-root . --config uscha.config.json",
+         ("**Advisory by default** (exit 0)", "Reads `WASTE: NN/100 — LEAN | ACCEPTABLE | WASTEFUL`")),
+        ("python3 $QL log-gate --repo <REPO> --iteration <N> --kind waste \\ --verdict <pass|fail>", ()),
+    ),
+    "phase 8": (
+        ("python3 $QL summary # human-readable", ()),
+        ("python3 $QL summary --json # machine-readable, includes post_merge_calibration", ()),
+        ("python3 $QL operability --repo <REPO> # exit 0 always; the gate is the profile's", ()),
+        ("python3 $QL readiness --acceptance <ACCEPTANCE.md> --tools-per-cycle <count> --record", ()),
+        ("python3 $QL spec-drift --repo <REPO>", ("exit 0 always — it never gates",)),
+        ("`flag-blocker --repo <REPO> --kind constitution --note \"<invariant breached>\"`", ()),
+        ("`flag-blocker --repo <REPO> --kind constitution --resolve --escape-analysis \"Added a regression test for the invariant.\"`", ()),
+        ("`spec-check --acceptance ACCEPTANCE.md`", ()),
+    ),
+}
+# the steps of each region in the order the agent runs them
+KC_ORDER = {"intake": ("$QL production-finding", "$QL qa-tools-check"), "phase 1": ("$QL test-run", "$QL check-coverage"),
+            "phase 2b/2c": ("$QL simplicity-check", "--kind simplicity", "$QL waste-check", "--kind waste"),
+            "phase 8": ("$QL operability", "$QL readiness", "**Tick measured-but-unchecked", "$QL spec-drift", "Finish with a retrospective")}
+
+
+def region(text, name):
+    a, b = KC_REGIONS[name]
+    i = text.index(chr(10) + a)
+    return " ".join(text[i:text.index(chr(10) + b, i + 1)].split())
+
+
+def lost_rules(name, flat):
+    return ["%s: %s" % (name, rule) for rule, phrase in KC_RULES[name] if phrase not in flat]
+
+
+def kc01():
+    bad, n = [], 0
+    for name in sorted(KC_RULES):
+        flat = region(BODIES[0], name)
+        bad += ["rule lost from " + x for x in lost_rules(name, flat)]
+        for rule, phrase in KC_RULES[name]:
+            n += 1
+            if ("%s: %s" % (name, rule)) not in lost_rules(name, flat.replace(phrase, "")):
+                bad.append("deleting the phrase of %r (%s) names no loss" % (rule, name))
+            if flat.count(phrase) > 1:
+                bad.append("the phrase of %r occurs %d times in %s: losing the rule could go unseen" % (rule, flat.count(phrase), name))
+    return not bad, "; ".join(bad[:4]) or "%d rules of the four sections pinned, each named when its phrase is deleted" % n
+
+
+def kc02():
+    bad, n = [], 0
+    for name in sorted(KC_COMMANDS):
+        flat = region(BODIES[0], name)
+        for cmd, exits in KC_COMMANDS[name]:
+            n += 1
+            if cmd not in flat:
+                bad.append("%s lost the command %r" % (name, cmd[:90]))
+            bad += ["%s lost %r, which says what %r answers" % (name, x[:60], cmd[:50]) for x in exits if x not in flat]
+        at = [flat.find(x) for x in KC_ORDER[name]]
+        if -1 in at or at != sorted(at):
+            bad.append("%s: the steps %r are missing or out of order" % (name, KC_ORDER[name]))
+    return not bad, "; ".join(bad[:4]) or "%d commands in their sections, each exit code explained in the section of its command, in order" % n
+
+
 def case04():
     rdm, ref = os.path.join(kit, "README.md"), os.path.join(kit, "REFERENCE.md")
     if not (os.path.isfile(rdm) and os.path.isfile(ref)):
@@ -276,7 +493,8 @@ def case04():
 
 
 try:
-    for key, fn in (("AC-DOC-01", case01), ("AC-DOC-02", case02), ("AC-DOC-03", case03), ("AC-DOC-04", case04), ("AC-DOC-05", case05), ("AC-DOC-06", case06), ("AC-DOC-07", case07)):
+    for key, fn in (("AC-DOC-01", case01), ("AC-DOC-02", case02), ("AC-DOC-03", case03), ("AC-DOC-04", case04), ("AC-DOC-05", case05), ("AC-DOC-06", case06), ("AC-DOC-07", case07),
+                    ("AC-KC-01", kc01), ("AC-KC-02", kc02)):
         try:
             res[key], why[key] = fn()
         except Exception as exc:

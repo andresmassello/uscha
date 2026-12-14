@@ -1,0 +1,15 @@
+{
+  "defaults": {
+    "acceptance_file": "ACCEPTANCE.md"
+  },
+  "repos": [
+    {
+      "name": "api",
+      "path": ".",
+      "type": "python"
+    }
+  ],
+  "integration": {
+    "enabled": false
+  }
+}

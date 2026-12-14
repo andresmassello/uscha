@@ -464,8 +464,8 @@ def measure():
     if as_json(dj).get("ok") is not True:
         p7.append("healthy doctor ok is not true")
     bh = tmp("uscha-ix-home-")
-    write(os.path.join(bh, ".agents", "plugins", "marketplace.json"), "{not json")
-    b = inst(["install", "--target", "codex", "--home", bh], bh)
+    write(os.path.join(bh, ".claude", "settings.json"), "{not json")      # a marketplace nobody can read refuses nothing since 2.31.0
+    b = inst(["install", "--target", "claude", "--home", bh], bh)
     if b.returncode != 1:
         p7.append("a refused install exits %s, expected 1" % b.returncode)
     if "Extras" in b.stdout or CANNOT in b.stdout:

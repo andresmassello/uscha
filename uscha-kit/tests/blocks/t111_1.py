@@ -32,7 +32,7 @@ if s2.get("mySetting") != "keep me": bad.append("perdio un setting ajeno")
 if not os.path.isfile(os.path.join(mine, "SKILL.md")): bad.append("borro una skill AJENA")
 for t_ in ("claude", "codex", "cursor", "pi"):
     leftover = {"claude": os.path.join(home, ".claude", "skills", "uscha-devloop"),
-                "codex": os.path.join(home, "plugins", "uscha"),
+                "codex": os.path.join(home, ".agents", "skills", "uscha-install.json"),   # shared with pi (ADR-088)
                 "cursor": os.path.join(home, ".cursor", "skills", "uscha-devloop"),
                 "pi": os.path.join(home, ".agents", "skills", "uscha-devloop")}[t_]
     if os.path.exists(leftover): bad.append("%s: quedaron archivos nuestros" % t_)

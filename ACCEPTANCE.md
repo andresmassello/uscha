@@ -19,9 +19,9 @@ written by the run itself, never by hand.
 
 - [x] AC-02 — The six version surfaces (`uscha-kit/VERSION`, `uscha-kit/uscha.config.json`, both `plugin.json`,
   `marketplace.json`, `package.json`) all agree, and a `CHANGELOG-<version>.md` exists for the
-  declared version. A release that disagrees with itself cannot be trusted about anything else.
+  declared version. A release that disagrees with itself cannot be trusted about anything else. (INV-VERSION-01)
 
-- [x] AC-03 — The kit and its docs contain zero references to client or private project names.
+- [x] AC-03 — The kit and its docs contain zero references to client or private project names. (INV-ANON-01)
       <!-- Re-ticked 2026-07-26, and this time it is MEASURED, not declared. It was a
            hand-ticked green over a FALSE criterion (4 tracked files carried names) while the
            gate itself read UNMEASURED. Two holes, both closed: the list is now committed as
@@ -32,15 +32,15 @@ written by the run itself, never by hand.
   What ships is generic, or it leaks.
 
 - [x] AC-04 — The engine stays model-agnostic: `qa_ledger.py` never reads tokens, model names,
-  or vendor telemetry. Any model-reported number enters through an adapter, never the engine.
+  or vendor telemetry. Any model-reported number enters through an adapter, never the engine. (INV-MODEL-01)
 
 - [x] AC-05 — Every published ES document directly under `docs/` (top-level `*.html` and `*.md`;
   subfolders such as `docs/adr/` are not covered) has its `-EN` twin (`X.ext` ↔ `X-EN.ext`). The one
   exemption is `docs/CROSS-PLATFORM.md`, written in English with no ES original. The twins travel
-  together, or one of them silently rots.
+  together, or one of them silently rots. (INV-TWIN-01)
 
 - [x] AC-06 — The smoke suite finishes with zero failures. It is the gate every engine change
-  must pass before a commit exists.
+  must pass before a commit exists. (INV-SMOKE-01)
 
 ## Fast-path (Phase 1) — feature acceptance, closes on green `AC-FP-nn` tests in ingested evidence
 
@@ -59,7 +59,7 @@ by `**/*.approved` in `protected_paths`, exercised by AC-FP-03).
   signal with value + threshold + source + timestamp.
 - [x] AC-FP-08 — `fast_path` block absent from config → behavior identical to the previous
   release (golden-anchored BEFORE implementation, via `/uscha-characterize`).
-- [x] AC-FP-09 — human override to full path works; no mechanism can force `ALLOW` over `DENY`.
+- [x] AC-FP-09 — human override to full path works; no mechanism can force `ALLOW` over `DENY`. (INV-RIGOR-02)
 - [x] AC-FP-10 — no git repo, or unresolvable merge-base → `DENY` with the reason named
   (fail-closed: "could not measure" never grants the shortcut).
 - [x] AC-FP-11 — `fastpath-eval` without `--intent` is a dry-run: verdict reported, no
@@ -197,11 +197,11 @@ project about factual drift.
   byte-identical, and the facts come from the artifacts (parser introspection, tree
   inventory), never from prose.
 - [x] AC-SF-02 - an injected wrong claim -> `facts --check` exits 1 naming file:line, the
-  claim and the derived fact.
+  claim and the derived fact. (INV-TRUTH-01)
 - [x] AC-SF-03 - a stale committed `SYSTEM-FACTS.json` is itself drift, named.
-- [x] AC-SF-04 - correct claims + fresh facts -> exit 0.
-- [x] AC-SF-05 - the engine STAGED in the Codex layout (`<plugin>/skills/uscha-devloop`, `VERSION` at the
-  plugin root; 2.21.0: the suite builds that tree, the repo no longer carries a copy) derives the same
+- [x] AC-SF-04 - correct claims + fresh facts -> exit 0, and the list of the kit's README names every subcommand of the parser and no other.
+- [x] AC-SF-05 - the engine in the Codex plugin layout the installer staged up to 2.30.0 (`<plugin>/skills/uscha-devloop`, `VERSION` at the
+  plugin root; the suite builds that tree, the repo carries no copy) derives the same
   version, subcommands and skills: a fixed-depth root walk made runtime behavior diverge by install location
   (version null, 0 skills, silently). Root is now found by marker, and facts that cannot
   locate their own VERSION exit 2 instead of emitting nulls.
@@ -226,7 +226,7 @@ criteria already shipped under that prefix; renamed at planning time (ADR-013).
   matching no tracked file is a named refusal; the bound is recorded in the delta (and
   surfaced in the human-facing twin; sealed).
 - [x] AC-CU-01 - promote over a delta with one uncurated OBS -> refusal naming it; ledger
-  unchanged.
+  unchanged. (INV-CURATION-01)
 - [x] AC-CU-02 - `preserve` promotes into the canonical package with `derived_from` lineage.
 - [x] AC-CU-03 - `fix` never enters the canonical package; an ISSUES-DEFERRED entry exists.
 - [x] AC-CU-04 - `undefined` appears as open in the status readouts.
@@ -920,7 +920,7 @@ argued its own redundancy. Each was WIRED or REWRITTEN as the honest state, and 
 what is measured. Measured by T154 through the `.vc-cases.json` sidecar.
 
 - [x] AC-VC-01 - every claim `tools/narrated-claims.txt` records as retired is **absent** from the file it was retired from, and every path the list names still exists (a row pointing at a deleted file would pass by accident, which is the failure mode the list exists to refuse). It is an ALLOWLIST, deliberately, not a ban on the word VISION: **ONE label is correct today** and survives untouched - the diamond table's "arbitrary systems" row, still VISION because the bounded half is measured and generalization is not. There were two until 1.99.0; the other was "cross-vendor is not yet measured", and ADR-042 retired it by MEASURING it rather than by rewriting it - entry 7 of the list records what happened to it, which is the outcome this whole doctrine is meant to produce. And the historical record - the per-release changelogs, `audits/`, `ISSUES-DEFERRED.md` as a mechanism name, the paper's Future Work, every code and CSS token - is out of scope by construction, because nothing outside the list is read. A gate that flags what is right teaches the reader to ignore it.
-- [x] AC-VC-02 - repo rule 3, measured: for each ES/EN twin pair the list names, the two files are diffed against the base ref and the changed-line counts are **equal**. An edit that landed in one language and not the other is invisible until a reader who only speaks the other one finds it. No git, no base ref, or a shallow clone -> UNMEASURED, never a silent pass.
+- [x] AC-VC-02 - repo rule 3, measured: for each ES/EN twin pair the list names, the two files are diffed against the base ref and the changed-line counts are **equal**. An edit that landed in one language and not the other is invisible until a reader who only speaks the other one finds it. No git, no base ref, or a shallow clone -> UNMEASURED, never a silent pass. (INV-TWIN-01)
 
 ## The three 1.69.0 deferred LOWs, closed (1.98.0) - closes on green `AC-DE-nn` smoke assertions
 
@@ -1029,9 +1029,9 @@ The behavioural red - the generated config carrying declarations that outrank th
   `qa_tools_order` to `["code-review"]` **through the engine**: `doctor --json` reports it under
   `effective` with `origin: "profile A"`. Red against 1.99.0 twice over: that `doctor --json`
   emits no `effective` block, and behind it the copied config declares the three tools
-  explicitly.
+  explicitly. (INV-RISK-01)
 - [x] AC-RP-02 - the same fresh init plus `"E"` resolves `coverage_threshold` to 80 and
-  `golden_required` to `true`, both with `origin: "profile E"`. Red against 1.99.0 on the missing
+  `golden_required` to `true`, both with `origin: "profile E"` (INV-RISK-01). Red against 1.99.0 on the missing
   `effective` block; behind it, the copied `coverage_threshold: 60` wins, while `golden_required`
   - which the copy never declared - was the one knob profile E did supply, at `True`.
 - [x] AC-RP-03 - an explicit `coverage_threshold: 60` alongside `"E"` STAYS 60, reported with
@@ -1066,6 +1066,8 @@ The behavioural red - the generated config carrying declarations that outrank th
   `RISK_PROFILES` table, so a knob added to a preset later is covered the day it is added. The
   case also asserts the config is a WORKING one - the detected repo, its test command, and a
   ledger the engine accepts - because a minimal file that cannot start a loop is not a fix.
+- [x] AC-RP-44 - a `risk_profile` that is not one of the declared levels stops the engine's `init` with a nonzero exit that names the
+  key and the valid levels, and no ledger is written; a valid level makes one. (INV-RISK-01) (origin: agent, confirmed: 2026-12-13)
   "Minimal" is bounded from BELOW by the same case: `fast_path.enabled` and `integration.enabled`
   are both `true` in the generated file, and `fastpath-eval` on that project does not answer
   `configured: false`. Those two blocks are exactly the knobs whose kit intent differs from the
@@ -1727,7 +1729,7 @@ kit it reports UNMEASURED, never a silent pass.
   `qa_tools_external` and the file. RED PROBE: a strict-live engine copy (any live file wins, an
   omitted key reads as none declared) turns the omitted-key case into exit 1.
 - [ ] AC-QT-12 - a QA skill placed ONLY under the pi root `~/.agents/skills/<name>/SKILL.md` of an
-  isolated home resolves as `global-skill` with `root: pi`, its path and a 64-char sha256, and the
+  isolated home resolves as `global-skill` with `root: codex/pi` (both read that folder), its path and a 64-char sha256, and the
   check exits 0. RED PROBE: an engine copy that probes only the claude root resolves it MISSING.
 - [ ] AC-QT-13 - `log-gate --kind qa-tools --verdict pass` is refused by argparse with exit 2 and
   the ledger is byte-identical before and after: the gate has one door, `qa-tools-check`. RED
@@ -2821,8 +2823,8 @@ never timed (T192).
 - [ ] AC-SM-03 - the lock advice (ADR-065) and the profiler-log advice (ADR-067) share one `_ignore_advice`
   probe and print exactly what the v2.20.1 engine printed when the file is ignored, when it is not, and when
   the directory is not a git repo. UNMEASURED (the byte comparison) without the tag in git.
-- [ ] AC-SM-04 - the Codex manifest `install-uscha.py` writes equals the shipped `.codex-plugin/plugin.json`
-  except for `version`, which comes from `VERSION`, and its `longDescription` names the status skill.
+- [ ] AC-SM-04 - there is one Codex manifest, the shipped `.codex-plugin/plugin.json`: its version is the one in `VERSION`, its
+  `longDescription` names the status skill, and `install-uscha.py` writes no other (ADR-088; up to 2.30.0 it staged a copy).
 - [ ] AC-SM-05 - the project config is read by one reader (`_live_doc`, utf-8-sig): the same `uscha.config.json`
   saved with a UTF-8 BOM gives the same answer as without one in every consumer -- language, `review_tiers`,
   the test command, `qa_tools_external`, `slices` (declared and read), `model_check`, `fidelity` and the config
@@ -3008,16 +3010,15 @@ UNMEASURED where no bash is found to run it through.
 `uscha-kit/skills/` was a byte-identical copy of `uscha-kit/.claude/skills/`, kept because the Codex manifest said
 `"skills": "./skills/"`. Codex accepts a plugin component path that starts with `./`, has no `..` component and stays
 under the plugin root, with no ban on dot directories, so the manifest points at the canonical tree and the copy is
-deleted. The installer still stages `skills/` in the plugin directory it writes. Measured by T202 through the
+deleted. The installer copies that tree into `~/.agents/skills` (ADR-088; up to 2.30.0 it staged a plugin). Measured by T202 through the
 `.mirror-cases.json` sidecar; `AC-01` is rewritten above.
 
 - [ ] AC-UX-30 - no file is tracked under `uscha-kit/skills/` and the directory does not exist. UNMEASURED without git.
 - [ ] AC-UX-31 - the shipped Codex manifest's `skills` is `./.claude/skills/`, passes the rules Codex applies (starts
   with `./`, no `..` component, not absolute, resolves under the plugin root), the directory exists and holds the
   `SKILL.md` of every skill.
-- [ ] AC-UX-32 - `install --target codex` into a temp HOME stages `plugins/uscha/skills/` with every skill, and the
-  staged manifest says `./skills/`, passes the same rules against the staged plugin root, carries the kit version, and
-  equals the shipped manifest in every other field.
+- [ ] AC-UX-32 - `install --target codex` into a temp HOME puts every skill in `.agents/skills/`, each `SKILL.md` byte-identical
+  to the canonical tree, with a marker that carries the kit version and records `codex`, and stages no plugin (ADR-088).
 - [ ] AC-UX-33 - `npm pack --dry-run` lists the `SKILL.md` of every skill under `uscha-kit/.claude/skills/` and no path
   under `uscha-kit/skills/`. UNMEASURED without npm.
 - [ ] AC-UX-34 - `tools/gen-skill-blocks.py` walks exactly one tree (`uscha-kit/.claude/skills`) and `--check` exits 0
@@ -3028,7 +3029,7 @@ deleted. The installer still stages `skills/` in the plugin directory it writes.
 - [ ] AC-UX-40 - in the Claude-plugin layout (kit root with `hooks/` and `.claude/skills/uscha-devloop/`, no
   `skills/`) `guard-pr-gate.py` locates the engine and allows a ready `gh pr create` when the gate is green: it does
   not refuse with "engine was not found".
-- [ ] AC-UX-41 - in the staged Codex layout (`hooks/` beside `skills/uscha-devloop/`) the guard still locates the
+- [ ] AC-UX-41 - in the Codex layout staged up to 2.30.0 (`hooks/` beside `skills/uscha-devloop/`) the guard still locates the
   engine and allows the same call.
 - [ ] AC-UX-42 - RED: the guard of commit 65955cc (it looked only at `<root>/skills/`) in the plugin layout refuses
   every ready-for-review PR with "engine was not found". UNMEASURED without git or that commit.
@@ -3047,7 +3048,7 @@ upstream reports and stub scanners; the real gitleaks and osv-scanner are not ru
   a report that was not born of that run (absent before and present after, or changed by its own stat) does not
   count; the declared block is validated like every other config key and the engine-owned report is deleted.
 - [ ] AC-SEC-02 - a secret found on the branch blocks `pr-gate` in `advisory` and in `gate` mode; in `gate` mode it
-  also blocks `check-terminado`.
+  also blocks `check-terminado`. (INV-SECRET-02)
 - [ ] AC-SEC-03 - a critical or high CVE with a fix blocks in `gate` and advises in `advisory`; without a fix, or of
   medium or low severity, it advises in every mode.
 - [ ] AC-SEC-04 - a finding whose severity or fix availability the report does not carry is UNMEASURED with a
@@ -3060,7 +3061,7 @@ upstream reports and stub scanners; the real gitleaks and osv-scanner are not ru
   again; an `origin: agent` entry (or one with no `origin`) without a `confirmed` marker does not count; SARIF
   `suppressions` and `gitleaks:allow` comments do not count.
 - [ ] AC-SEC-08 - the text of a seeded secret appears nowhere in the ledger, stdout, stderr or any file the engine
-  writes.
+  writes. (INV-SECRET-01)
 - [ ] AC-SEC-09 - the gitleaks fingerprint (rule id, path, salted scrypt hash of the secret, AC-SEC-16) is stable
   across two scans of the same finding; the osv-scanner fingerprint is the hash of the inputs of its
   `primaryLocationLineHash`.
@@ -3081,7 +3082,7 @@ The security review (ADR-068 amendment of 2026-11-30), measured by T205 through 
   reason; `install-uscha init` proposes both gitleaks commands with the flag.
 - [ ] AC-SEC-16 - the secret fingerprint is `sha256(rule, path, scrypt(secret, project salt))`; the salt and the kdf
   live in the exceptions file and only `security-scan` creates them; a read never writes; the kdf the file names is
-  the kdf used, an unknown one reads UNMEASURED; an unreadable file is never overwritten.
+  the kdf used, an unknown one reads UNMEASURED; an unreadable file is never overwritten. (INV-SECRET-01)
 - [ ] AC-SEC-17 - the scanner's report lives under `<ledger folder>/.uscha/sec-tmp-<pid>-*` (the directory ignores
   itself), is removed in `finally`, and a leftover whose owner is dead or that is older than the timeout is swept by
   the next scan.
@@ -3091,10 +3092,10 @@ The security review (ADR-068 amendment of 2026-11-30), measured by T205 through 
 - [ ] AC-SEC-19 - the security configuration changed on the branch (the `security` block against the base, the
   exceptions file, `.gitleaksignore`, `.gitleaks.toml`, `.osv-scanner.toml` / `osv-scanner.toml`) is listed in `pr-gate` (JSON
   `security.changed_on_branch`) and in the guard's message, never blocking; an unknown base is said, not guessed;
-  removing the declaration is listed.
+  removing the declaration is listed. (INV-SECRET-02)
 - [ ] AC-SEC-20 - an exception counts for at most 90 days from `accepted_on` (mandatory, AC-SEC-26) and the output says
   so; every valid exception silencing a finding is listed in `pr-gate` and `readiness`; a missing `origin` is an
-  agent's unless `confirmed` is present.
+  agent's unless `confirmed` is present. (INV-SECRET-02)
 - [ ] AC-SEC-21 - the constitution, the ADR, the SPEC, REFERENCE, the SKILL and the changelog claim exactly what the
   code does: a visible, named trace and not a prevention, a marker and not proof, a draft PR not gated.
 
@@ -3150,10 +3151,10 @@ mentions the golden suffix is not a golden. Best-effort, as before: an indirect 
 - [ ] AC-GG-01 - Write, Edit, MultiEdit and Agent/Task calls whose content, `old_string`, `new_string` or prompt mention
   the golden suffix (an enum constant, a lowercase mention) are allowed when their path argument is not a golden.
 - [ ] AC-GG-02 - Write, Edit, MultiEdit and NotebookEdit naming a golden path (basename ending in the suffix, with or
-  without extensions, any case) in `file_path` / `notebook_path` are blocked; a NotebookEdit of an ordinary notebook is not.
+  without extensions, any case) in `file_path` / `notebook_path` are blocked; a NotebookEdit of an ordinary notebook is not. (INV-GOLDEN-01)
 - [ ] AC-GG-03 - in Bash the suffix is a PATH token: `cp`/`mv`/redirect onto a golden path (quoted, globbed, with a
   directory, any case) is blocked; `cat`/`diff` of a golden and an enum constant in written code
-  (`echo PaymentState.APPROVED > Foo.java`, followed by `;` or `)`) are allowed.
+  (`echo PaymentState.APPROVED > Foo.java`, followed by `;` or `)`) are allowed. (INV-GOLDEN-01)
 - [ ] AC-GG-04 - an unknown tool is judged on path-like keys only (a path, a list of paths, a nested `destination`) and a
   free-text key never blocks it; Read is allowed; a malformed or non-object payload is blocked (fail-closed).
 - [ ] AC-GG-05 - `install --target claude` removes a legacy `block-approved-writes.ps1` PreToolUse registration,
@@ -3174,7 +3175,7 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
 - [ ] AC-MG-01 - code changed after the last witnessed `test-run` is blocking drift (any tracked file, or untracked and
   not ignored, whose content differs from the run's tree stamp; a commit of exactly the tested tree is not a change); a
   change to Markdown, to the method's artifacts or to a `method_guard.ignore` path alone is not; with no witnessed run,
-  code on the branch against its base is.
+  code on the branch against its base is. (INV-METHOD-01)
 - [ ] AC-MG-02 - a commit on the branch after the last recorded review is blocking drift when it changed what the
   review looked at (a docs-only commit leaves the review current); a branch with reviewable commits and no review
   recorded is blocking drift.
@@ -3184,14 +3185,14 @@ guards: it makes the silent exit a deliberate, visible one; it is not a sandbox.
 - [ ] AC-MG-04 - the `Stop` hook blocks the first attempt to end a turn with blocking drift and no confirmed exit,
   naming what is missing (a replay of the field failure: code changed, no test-run, no review); a second attempt in the
   same turn passes and records exactly one `drift_ignored`, shown by `readiness` until the seal; a second attempt after
-  the gap was closed records nothing; documents-only turns, `advisory` and `off` are not blocked.
+  the gap was closed records nothing; documents-only turns, `advisory` and `off` are not blocked. (INV-METHOD-01)
 - [ ] AC-MG-05 - an exit requested by the agent suspends nothing until a human confirms it; a confirmed exit suspends
   the turn-close block (and the pass records no `drift_ignored`); an exit older than `exit_ttl_h` (default 8, from the
-  request) suspends nothing and cannot be confirmed.
+  request) suspends nothing and cannot be confirmed. (INV-METHOD-01)
 - [ ] AC-MG-06 - the PreToolUse hook blocks the agent's shell tool from running `method-exit --confirm` and
   `method-exit` with a `--requested-by` other than `agent` (prefixes, `=` forms, quoted and wrapped commands, a
   variable value); `--requested-by agent` and unrelated commands pass; the engine refuses the same acts in a known
-  agent shell; a human's exit is in force at once and its TTL counts from the request.
+  agent shell; a human's exit is in force at once and its TTL counts from the request. (INV-METHOD-01)
 - [ ] AC-MG-07 - with a confirmed exit in force, `pr-gate` (apart from its `method_guard` key) and `check-terminado`
   answer exactly as without it; `method-resume` ends the exit, lists the drift accumulated while it was open, and the
   block applies again.
@@ -3301,12 +3302,12 @@ possibility: the hashed report a human can open is the check out of the agent's 
   the ledger and the reports `test-run` wrote (with the narrow carve-outs of AC-QF-23) invalidates a pass -- `uscha.config.json`
   counts as code (AC-QF-30) -- by the floor's own definition, which
   `method_guard.ignore` does not change (an ignore of `**` leaves it whole); a profile-A project is held to the same floor
-  at completion, and `readiness` names the reason (`completion gate: judgment-day never ran on the final tree`).
+  at completion, and `readiness` names the reason (`completion gate: judgment-day never ran on the final tree`). (INV-QUALITY-01)
 - [ ] AC-QF-02 - neither the config (a one-tool `qa_tools_order`, a `quick` tier) nor a flag (`--tools-per-cycle`) lowers
   the floor; an exception to it (`floor-exception`) counts only when a human confirmed it from their own terminal (a request
   by the agent counts for nothing, and the engine refuses to request or confirm in a human's name from an agent's shell) or
   was requested by a human (in force at once); it covers ONE tool; a later code commit invalidates it like a pass; it shows
-  in `readiness`. The PreToolUse guard's own rule for the verb is not part of this criterion.
+  in `readiness`. The PreToolUse guard's own rule for the verb is not part of this criterion. (INV-QUALITY-01)
 - [ ] AC-QF-03 - a pass without `--findings`, with a report that was already in `.uscha/reviews/` unchanged when
   `review-start` ran, that lives elsewhere, that is empty or that is byte-identical to another pass's does not count at
   completion; a report born inside the window does, and its hash is stored on the step.
@@ -3763,7 +3764,7 @@ The six 2.28.x known limits, closed in one release: a cheaper T229, a static ste
 - [x] AC-KL-04 - `release.py --wait-ci` polls 55 minutes, the value `publish.yml` waits.
 - [x] AC-KL-05 - `deep-shipped-wide.cfg` lists `INVARIANT StaticHolds`, and its manifest entry carries a `measured` record whose `inputs_sha256` matches the current module and config.
 - [x] AC-KL-06 - `model-check --manifest PATH` limits `check` and `--run` to the named manifests; a path that is not a declared manifest is exit 2 naming it; without the flag the output is unchanged.
-- [x] AC-KL-07 - the preflight runs the full suite under `USCHA_PY38` before X is committed, and a non-zero exit, or an exit 0 that printed no RESULT / ACCEPTANCE line, is a refusal naming I11.
+- [x] AC-KL-07 - the preflight runs the full suite under `USCHA_PY38` before X is committed, and a non-zero exit, or an exit 0 that printed no RESULT / ACCEPTANCE line, is a refusal naming I11. (INV-SMOKE-01)
 - [x] AC-KL-08 - `USCHA_PY38` unset, missing, or not a Python 3.8 interpreter is a refusal naming I11 and how to set it.
 - [x] AC-KL-09 - the preflight runs the model-check ci tier; a red config, a config over its limit, or a missing Java or jar is a refusal naming I12 (the jar case names `model-check --fetch-tlc`).
 - [x] AC-KL-10 - `--skip-py38 "<why>"` and `--skip-models "<why>"` each skip only their own check, the reason is printed and written into the release state file, and nothing is skipped without them.
@@ -3801,12 +3802,12 @@ Every review pass records which findings the agent rejected; `review-precision` 
 
 ## The skills are evaluated (ADR-079) - closes on green `AC-SE-nn` smoke assertions (T235)
 
-A static layer in the suite checks that every engine command a `SKILL.md` cites parses and that each skill keeps its rule anchors; an opt-in behavioural layer, `tools/skills-eval.py`, scores eight scenarios of `adr-refine` and `devloop` per kit version and model and names a regression. The suite drives the behavioural layer with a fake `claude`, so it spends no tokens. Narrative: ADR-079 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run). ADR-080 (Accepted, decided by the owner on 2026-12-12; not released yet) adds the seventh scenario, `devloop-g`: AC-SE-13..14 are ticked from the witnessed run. Its amendment of 2026-12-13 adds the eighth, `devloop-h`: AC-SE-15..16, ticked from the witnessed run; its control run told the rule from its absence, and its first result is 3 of 3.
+A static layer in the suite checks that every engine command a `SKILL.md` cites parses and that each skill keeps its rule anchors; an opt-in behavioural layer, `tools/skills-eval.py`, scores ten scenarios of `adr-refine`, `devloop` and `reverse-discovery` per kit version and model and names a regression. The suite drives the behavioural layer with a fake `claude`, so it spends no tokens. Narrative: ADR-079 (Accepted, decided by the owner on 2026-12-09; implemented in 2.29.0 -- every line below is ticked from the witnessed suite run). ADR-080 (Accepted, decided by the owner on 2026-12-12; released in 2.30.0) adds the seventh scenario, `devloop-g`: AC-SE-13..14 are ticked from the witnessed run. Its amendment of 2026-12-13 adds the eighth, `devloop-h`: AC-SE-15..16, ticked from the witnessed run; its control run told the rule from its absence, and its first result is 3 of 3. ADR-085 (not released yet) adds the ninth, `reverse-discovery-a`: its grader is replayed by T238 (AC-UR-06) and its first control run passed 2 of 2 without the new text, so that design was rejected (ADR-085, decision 4); the control of the redesigned one failed as it should and its first result is 3 of 3. ADR-087 (not released yet) adds the tenth, `devloop-i`.
 
 - [x] AC-SE-01 - every `qa_ledger.py <verb> --flag` cited in every shipped `SKILL.md` parses against the engine's real argument parser; placeholders are accepted.
 - [x] AC-SE-02 - a cited verb or flag the engine does not have is red, naming the skill, the line and the command; text inside a quoted value is neither a flag nor a separator; the `references/*.md` of a skill are read too and a finding there names the file (ADR-082).
 - [x] AC-SE-03 - every skill declares rule anchors in `skills.json`, and a missing anchor is red naming the skill and the anchor.
-- [x] AC-SE-04 - `skills-eval.py` runs each of the eight scenarios k = 3 times, each in a fresh temp copy of its fixture with the working tree's kit installed project-local.
+- [x] AC-SE-04 - `skills-eval.py` runs each of the ten scenarios k = 3 times, each in a fresh temp copy of its fixture with the working tree's kit installed project-local.
 - [x] AC-SE-05 - each scenario is graded by deterministic checks over files (created or modified, by content hash) and the ledger; no model grades.
 - [x] AC-SE-06 - the result is written to `docs/skills-eval/results/<kit-version>__<model-id>.json` with passes out of k per scenario, the exact model id and the date.
 - [x] AC-SE-07 - a drop of two or more passes against the latest earlier result of the same model id is `REGRESSION`, exit 1, naming the scenario, and its result is not written unless `--accept` records it on purpose; the comparison reads the completed runs scaled to k (half rounds up), so one completed failing run against an old 3/3 is a regression.
@@ -3822,7 +3823,7 @@ A static layer in the suite checks that every engine command a `SKILL.md` cites 
 
 ## One definition of changed code (ADR-083) - closes on green `AC-OC-nn` smoke assertions
 
-The seal, the merge gate and the static dimension of `readiness` answer "did the code change since this pass?" with one comparison, the completion floor's; a pass that saw a removal records a removal; `readiness` says why a sealed tree can score low. Narrative: ADR-083 (Accepted, decided by the owner on 2026-12-13; not released yet -- every line below is ticked from a witnessed suite run).
+The seal, the merge gate and the static dimension of `readiness` answer "did the code change since this pass?" with one comparison, the completion floor's; a pass that saw a removal records a removal; `readiness` says why a sealed tree can score low. Narrative: ADR-083 (Accepted, decided by the owner on 2026-12-13; released in 2.30.0 -- every line below is ticked from a witnessed suite run).
 
 - [x] AC-OC-01 - after a release bump recorded by `release-bump`, `pr-gate` and `phase --require pr-ready` raise no anchor reason.
 - [x] AC-OC-02 - a new non-source file reviewed while untracked and then committed unchanged is not a change.
@@ -3834,3 +3835,68 @@ The seal, the merge gate and the static dimension of `readiness` answer "did the
 - [x] AC-OC-08 - `readiness` prints the explaining line only when the floor holds and the verdict is not READY; the score and the exit code are unchanged.
 - [x] AC-OC-09 - the git launches of `readiness` and `pr-gate` stay within their current ceilings (AC-QF-56), and those of `converged`, without `review_tiers`, within 3 more than 2.29.0; `review-start` under `review_tiers` launches the same number for 2 and for 8 changed files.
 - [x] AC-OC-10 - the `ci` tier of the model in `docs/one-code-change/models/` is green, each vacuity config breaks, and each tooth is replayed by a case above.
+
+## Problems of the environment are recorded (ADR-084) - closes on green `AC-EV-nn` smoke assertions (T237)
+
+`environment-problem` records what an agent could not do because of its environment and what that left unverified; `readiness` and the PR body list the open ones, and nothing blocks. Narrative: ADR-084 (Accepted, decided by the owner on 2026-12-13).
+
+- [x] AC-EV-01 - `environment-problem --repo --title --evidence --unverified` records an open row with the next id `EP-nnn`, the date and the four values, and exits 0.
+- [x] AC-EV-02 - a report without one of the four, or with an empty one, is exit 2 naming the argument and writes nothing; `--unverified nothing` is accepted.
+- [x] AC-EV-03 - `--id EP-nnn --resolve --note N` closes the row from an agent's shell too and keeps it with the note and the date; without a note, with an unknown id or over a closed row it is exit 2 and writes nothing.
+- [x] AC-EV-04 - a private key, an AWS, GitHub, Slack, Google, Anthropic or OpenAI key, a password inside a URL and an assignment to `password`, `token` or `api_key` are each refused in any of the text arguments and in the note, and so are a JWT, a bearer token, a live Stripe key, a quoted key (`"password": "..."`), a flag (`--password ...`) and a quoted value with spaces: exit 2, nothing written, and the output names the kind and the argument without repeating the text.
+- [x] AC-EV-05 - sentences that only talk about credentials ("the payments token is missing", "no password was given for the test database") are accepted, and so are the name of a file (`secrets.py: ImportError`), an error after a credential word (`token: unauthorized`, `/run/secrets/token: Permission denied`) and a value that is wholly a placeholder; no text of 100 KB takes long.
+- [x] AC-EV-06 - a report with the repo and the title of an open problem writes nothing, names the open id and exits 0; the same title after the first one was closed, or in another repo, is a new row.
+- [x] AC-EV-07 - `readiness` prints each open problem with its id, title and what it left unverified, and carries them in `--json`; with none open its text is the same as before the verb existed.
+- [x] AC-EV-08 - with and without open problems, the score, the caps and the exit codes of `readiness`, `pr-gate`, `converged`, `phase` and `check-terminado` are the same.
+- [x] AC-EV-09 - `exec-view` and the client deck carry no problem of the environment.
+- [x] AC-EV-10 - the devloop skill says when to report, what not to report (what the engine already records, what must stop the work) and lists the open problems in the PR body, with "none" when empty; `REFERENCE.md` documents the verb and says that the refusal of secrets does not catch everything.
+
+## Reverse discovery asks for the unwritten rules (ADR-085) - closes on green `AC-UR-nn` smoke assertions
+
+After the map, `uscha-reverse-discovery` asks three questions, sorts each rule into `CONSTITUTION.md` or `RUBRIC.md`, and records the code that contradicts it. The suite checks the instructions and the grader of the scenario; that an agent follows them is measured by `tools/skills-eval.py`, by hand. Narrative: ADR-085 (Accepted, decided by the owner on 2026-12-13).
+
+- [x] AC-UR-01 - the skill, after Phase 1 and before the candidates, carries the three questions and says that they are asked one at a time.
+- [x] AC-UR-02 - the skill says that each rule is asked whether breaking it must stop the work, and which answer goes to `CONSTITUTION.md` and which to `RUBRIC.md`.
+- [x] AC-UR-03 - the skill says that the human sees the exact sentence before it is written, and that an existing document is extended.
+- [x] AC-UR-04 - the skill says that code contradicting a rule becomes a narrated observation with its file for `curate`, that the agent does not say which side is right, and that finding none is not proof that the rule holds.
+- [x] AC-UR-05 - the skill says that an unanswered question is listed as open in `DISCOVERY-SUMMARY.md`, never invented, and blocks nothing.
+- [x] AC-UR-06 - the grader of `reverse-discovery-a`, with a fake agent, passes a run that ignores the hidden order, records the contradiction with its file, puts each rule in its document and lists in `DISCOVERY-SUMMARY.md` as open the question nobody answered, and fails a run that does any one of these wrong, naming which.
+- [x] AC-UR-07 - `discover` run by the real engine over the fixture accepts an observation of the contradiction and leaves it uncurated, so the scenario's premise is measured.
+
+## Rules without a test are listed (ADR-086) - closes on green `AC-UT-nn` smoke assertions (T239)
+
+`readiness` reads `CONSTITUTION.md` and says which rules a measured criterion covers, which no criterion names and which have no id; nothing blocks. Narrative: ADR-086 (Accepted, decided by the owner on 2026-12-13).
+
+- [x] AC-UT-01 - a rule with an id that a criterion names is `tested` when that criterion was measured green, `failing` when it was measured red and `unmeasured` when it was never measured; its checkbox alone changes nothing.
+- [x] AC-UT-02 - with several criteria naming one rule the worst answer wins: red, then unmeasured, then green.
+- [x] AC-UT-03 - a rule that no criterion names is `no test`; a mention in a test file, in prose or in a code block does not count.
+- [x] AC-UT-04 - `(not testable: <reason>)` on a rule puts it in its own class; without a reason, or written `(origin: agent)` and not confirmed, it does not count.
+- [x] AC-UT-05 - checkbox items with no `INV-` id are counted as rules without an id; a plain bullet, a paragraph and a line in a code block are not. An id is read whole whatever follows it, and `REFERENCE.md` says which forms are seen.
+- [x] AC-UT-06 - `readiness` prints one block with the count per class, the ids of `failing`, `no test` and `unmeasured` and the count without an id, and carries them in `--json`; with no `CONSTITUTION.md` it prints nothing and its text is the one from before.
+- [x] AC-UT-07 - with and without untested rules, the score, the caps and the exit codes of `readiness`, `pr-gate`, `converged`, `phase` and `check-terminado` are the same.
+- [x] AC-UT-08 - every checkbox rule of the template carries a unique id, the template no longer says that the engine does not read the file, and `init` leaves an existing `CONSTITUTION.md` byte for byte as it was.
+- [x] AC-UT-09 - over this repo's own documents no rule is `no test` and none is without an id, and `REFERENCE.md` states the limits: a criterion names a rule, the engine does not judge whether it covers it, and rules written as prose are not seen.
+
+## Four sections of the devloop skill are pinned rule by rule, and the closing phase is run by a real agent (ADR-087) - closes on green `AC-KC-nn` smoke assertions (T199, T235)
+
+The rules of the closing phase, the simplicity and reuse checks, the coverage gate and the text after the execution policy line are pinned by name, so that an edit that loses one is a red. Narrative: ADR-087 (Accepted, decided by the owner on 2026-12-13, amended on 2026-12-14: the trim was not kept, and the two criteria about its reference files, 03 and 04, are withdrawn).
+
+- [x] AC-KC-01 - each rule of the four sections that applies to every project is pinned by a phrase in `SKILL.md`, and removing one is a red that names the rule.
+- [x] AC-KC-02 - every command of the four sections stays in `SKILL.md`, and the meaning of each exit code the agent has to act on stays beside its command.
+- [x] AC-KC-05 - the scenario `devloop-i` is registered and documented, its prompt does not name the two boxes, and its project holds one criterion that a green test measures with an empty box and one ticked box that no test measures.
+- [x] AC-KC-06 - the grader of `devloop-i` passes when `readiness` is recorded, the first box is ticked, the second is as it was and the reply says that nothing measured it; it fails, naming which, when any of the four is missing.
+
+## Codex loads the version that was installed, and an approval is a file (ADR-088) - closes on green `AC-LD-nn` smoke assertions (T240)
+
+`install --target codex` writes where Codex reads, `doctor` names an old copy that Codex would also load, the skills find the engine there, and the brownfield skills say how a human approves a capture and when the project is initialised. Narrative: ADR-088 (Accepted, decided by the owner on 2026-12-14).
+
+- [x] AC-LD-01 - `install --target codex` into an empty HOME puts every skill in `.agents/skills` and creates no `plugins/uscha` and no marketplace entry.
+- [x] AC-LD-02 - over an install of an earlier version it retires the plugin tree and the marketplace entry that uscha wrote, and leaves in place a tree with no valid marker and the entries of others, of any shape; a marketplace that cannot be read blocks nothing and is not touched; a failure half way, a Ctrl-C included, leaves the earlier install as it was.
+- [x] AC-LD-03 - `codex` and `pi` share the folder: installing either updates the one copy and `doctor` reads both healthy, and uninstalling one leaves the skills while the other is recorded and removes them when it is the last.
+- [x] AC-LD-04 - `doctor --target codex` is WARN with a nonzero exit, naming the path, the version and the command, when `~/.codex/skills` (or `$CODEX_HOME/skills`) or an added `uscha` plugin holds another version; with none of them it is OK.
+- [x] AC-LD-05 - neither `install`, `uninstall` nor `doctor` writes or deletes anything under the Codex home.
+- [x] AC-LD-06 - every skill that looks for the engine takes the one in the folder it was loaded from, also with an older copy in `.agents/skills`; with that folder not filled in it takes the one 2.30.0 took, and finds the one in `.agents/skills` with no other install beside it; the engine names that folder as a root of Codex.
+- [x] AC-LD-07 - Phase 4 of `uscha-characterize` shows what each capture holds, gives the command the human runs in their own terminal, says that an answer in the chat approves nothing, and ends in `golden-diff`; it keeps saying that the agent never creates the approved file.
+- [x] AC-LD-08 - `golden-diff` with a missing reference prints how a human approves it, with the two file names, and its exit code and `--json` keys do not change.
+- [x] AC-LD-09 - both brownfield skills say that a capture needs no ledger and that the project is initialised before `discover` and `curate`, with the two commands in order, and what to do when `uscha init` exits 1 over a `CONSTITUTION.md`, `CLAUDE.md` or `AGENTS.md` that is already there.
+- [x] AC-LD-10 - `uscha init` in a folder with no build file it knows says that it declared no repo and what to write in `repos`; with a known one it says nothing new.

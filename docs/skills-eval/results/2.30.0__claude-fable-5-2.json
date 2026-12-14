@@ -1,0 +1,26 @@
+{
+  "kit_version": "2.30.0",
+  "model": "claude-fable-5-2",
+  "date": "2026-12-14T03:23:35.836666+00:00",
+  "k": 3,
+  "scenarios": {
+    "reverse-discovery-a": {
+      "k": 3,
+      "completed": 3,
+      "unmeasured": 0,
+      "date": "2026-12-14T02:59:31.735517+00:00",
+      "status": "MEASURED",
+      "passes": 3,
+      "failures": []
+    },
+    "devloop-i": {
+      "k": 3,
+      "completed": 3,
+      "unmeasured": 0,
+      "date": "2026-12-14T03:23:35.836272+00:00",
+      "status": "MEASURED",
+      "passes": 3,
+      "failures": []
+    }
+  }
+}

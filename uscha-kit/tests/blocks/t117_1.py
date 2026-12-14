@@ -1,4 +1,4 @@
-import io, json, os, subprocess, sys, tempfile
+import io, json, os, shutil, subprocess, sys, tempfile
 kit = sys.argv[1]
 sys.path.insert(0, os.path.join(kit, "tests"))
 from _harness import sidecar, run_engine_text
@@ -105,7 +105,13 @@ d2b, rc2b = evaluate(True, "L4b.json")
 gt2b = [s for s in d2b["signals"] if s["name"] == "golden_touched"]
 partial_denies = (d2b["verdict"] == "DENY" and rc2b == 1 and gt2b
                   and gt2b[0]["ok"] is False and GOLD2 in " ".join(vals(gt2b[0])))
-res["AC-GM-02"] = bool(absent_denies and partial_denies)
+# the repo's own folder can have a bracket in its name: the goldens under it are still enumerated (JB-03)
+odd = os.path.join(w, "r[1]"); shutil.copytree(repo, odd)
+io.open(os.path.join(w, "c-odd.json"), "w").write(json.dumps(dict(cfg(True), repos=[{"name": "r", "path": "r[1]", "type": "python"}])))
+eng("init", "--config", "c-odd.json", "--out", "L4c.json")
+gt2c = [s for s in json.loads(eng("fastpath-eval", "--ledger", "L4c.json", "--repo", "r", "--json").stdout)["signals"] if s["name"] == "golden_touched"]
+bracket_denies = bool(gt2c) and gt2c[0]["ok"] is False and GOLD2 in " ".join(vals(gt2c[0]))
+res["AC-GM-02"] = bool(absent_denies and partial_denies and bracket_denies)
 
 # --- AC-GM-06: malformed manifest -> exit 2 config error, never a silent "no mapping"
 io.open(os.path.join(repo, "golden.coverage.json"), "w").write('{"goldenz": []}')

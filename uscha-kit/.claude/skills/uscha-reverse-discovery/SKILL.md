@@ -24,7 +24,7 @@ evidence-classed, content-addressed, and promoted to the contract only by a per-
 human verdict (ADR-013).**
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -162,6 +162,16 @@ Static analysis only. Extract, and write to `SYSTEM-MAP.md`:
   observation of the CURRENT layout, NOT a proposal for the new one).
 Everything here must be traceable to code. No "this seems to…", no guessed intent.
 
+## Phase 1b — The unwritten rules (ask)
+
+The map comes from the code; some rules live only in the people who maintain it. Ask three questions, ONE at a time, and wait for each answer: what change do you reject on sight; what breaks without anybody noticing; what do you always explain to a newcomer.
+
+For each rule in an answer, ask whether breaking it must stop the work. Yes: an invariant in `CONSTITUTION.md`. No: a criterion in `RUBRIC.md` (advisory unless the project declares otherwise). Show the human the exact sentence before you write it, and extend an existing document, never rewrite it.
+
+Then look in the code for what contradicts each rule. Each contradiction becomes a narrated observation `{type, statement, files}` in the list `discover --narrated` reads (Phase 3), so that `curate` puts it to the human. Never say which side is right, the rule or the code. Finding none is "no contradiction found", never "the rule holds".
+
+An unanswered question is not invented: list it as open in `DISCOVERY-SUMMARY.md`. Nothing blocks on it.
+
 ## Phase 2 — Characterize (fact)
 
 Capture the golden at the system boundaries by running the ORIGINAL code with REAL inputs.
@@ -172,11 +182,32 @@ Delegate to the `uscha-characterize` skill; if it is not installed, follow its c
   deterministic serialization (sorted keys, fixed float precision, explicit encoding).
 - Run the capture → `.received`. **STOP.** Return control to the human to review and
   approve the `.approved`.
+- An approval is a file: an answer in the chat approves nothing. Phase 4 of `uscha-characterize` says what to show of
+  each capture, the exact command the human runs in their own terminal (you never run it), and the `golden-diff` that
+  reports what is still missing. Follow it here.
 - **You NEVER create, rename, or edit a `.approved` file** (INV-GOLDEN-01). It is field
   truth; only a human approves it.
 - Corpus in order of value: real/recorded production inputs → hand-built edge cases →
   inputs of past bugs. A boundary whose corpus does not exercise its known branches is
   marked **PARTIAL**, never covered.
+
+## Phase 2b — Initialise the project (before Phase 3)
+
+The map and a capture are done before this: a capture needs no ledger and no `uscha.config.json`. `discover` and `curate`
+need both, and `discover` also needs the repo to be a git tree. Before the first of them, tell the human that the moment has
+come to initialise the project and run, in this order:
+
+```bash
+npx --yes @andresmassello/uscha@latest init --repo .   # `uscha init`: writes uscha.config.json, says so when it declared no repo
+python qa_ledger.py init --config uscha.config.json    # builds QA-LEDGER.json from that config
+```
+
+`uscha init` exits 1 and prints a `conflict` line when `CONSTITUTION.md`, `CLAUDE.md` or `AGENTS.md` already exist and differ from its
+templates. They stay as they are, and that is right: never use `--force` for it, it replaces them. Go on once `uscha.config.json` is there.
+
+Between the two, check `repos` in `uscha.config.json`: the ledger is built from it, and `<name>` below is a name from that
+list. From a kit checkout, `uscha init` is `python install-uscha.py init --repo <project>`. `qa_ledger.py` is in the
+`uscha-devloop` folder, beside this skill's own.
 
 ## Phase 3 — Candidates (the typed delta, quarantined)
 
@@ -212,8 +243,8 @@ A refusal naming uncurated ids means the pass is not done — never work around 
 ## Phase 5 — Summary (facts, no opinion)
 
 Write `DISCOVERY-SUMMARY.md`: the system map + the golden coverage report (which boundaries
-are captured and approved, which are PARTIAL and why). This is the fact base the human reads
-to write the migration SPEC. Do not editorialize.
+are captured and approved, which are PARTIAL and why) and which of the three questions of Phase 1b were answered and which stay open.
+This is the fact base the human reads to write the migration SPEC. Do not editorialize.
 
 ## What you do NOT do (the human's job)
 
@@ -263,7 +294,7 @@ That route is the **nominal** one, not the answer: the `Next:`/`Run:` you emit i
 ## Why this skill is safe by construction
 
 It lives entirely on the FACTS side of the facts-vs-prose line: static analysis and
-byte-capture, both verifiable. Unlike a prose-heuristic gate, there is no interpretation to
+byte-capture, both verifiable, plus the human's own sentences, written only after they have seen them. Unlike a prose-heuristic gate, there is no interpretation to
 get wrong — so there is nothing fragile to break. If a step would require guessing, it has
 left this skill's scope.
 

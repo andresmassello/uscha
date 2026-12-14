@@ -79,19 +79,21 @@ def case32():
                        errors="replace")
     if p.returncode != 0:
         return False, "install exit %d: %s" % (p.returncode, (p.stderr or p.stdout)[:120])
-    plug = os.path.join(home, "plugins", "uscha")
-    m = json.load(open(os.path.join(plug, ".codex-plugin", "plugin.json"), encoding="utf-8"))
-    if m.get("skills") != "./skills/":
-        return False, "staged manifest skills=%r, expected ./skills/" % m.get("skills")
-    bad = path_problem(plug, m["skills"]) or holds_every_skill(os.path.join(plug, "skills"))
+    if os.path.exists(os.path.join(home, "plugins")):
+        return False, "a plugin tree was staged (ADR-088: Codex reads ~/.agents/skills)"
+    land = os.path.join(home, ".agents", "skills")
+    bad = holds_every_skill(land)
     if bad:
-        return False, "staged tree: " + bad
-    shipped = json.load(open(os.path.join(kit, ".codex-plugin", "plugin.json"), encoding="utf-8"))
+        return False, "installed tree: " + bad
+    for n in skill_names():
+        with open(os.path.join(land, n, "SKILL.md"), "rb") as a, open(os.path.join(SKILLS, n, "SKILL.md"), "rb") as b:
+            if a.read() != b.read():
+                return False, "%s differs from the canonical tree" % n
     ver = open(os.path.join(kit, "VERSION"), encoding="utf-8").read().split()[-1]
-    keep = {k: v for k, v in m.items() if k not in ("skills", "version")}
-    if m.get("version") != ver or keep != {k: v for k, v in shipped.items() if k not in ("skills", "version")}:
-        return False, "the staged manifest differs from the shipped one beyond skills and version"
-    return True, "staged at plugins/uscha/skills/, manifest says ./skills/, %d skills" % len(skill_names())
+    m = json.load(open(os.path.join(land, "uscha-install.json"), encoding="utf-8"))
+    if m.get("version") != ver or m.get("targets") != ["codex"]:
+        return False, "marker version=%r targets=%r" % (m.get("version"), m.get("targets"))
+    return True, "installed at .agents/skills/ from the one tree, %d skills, no plugin staged" % len(skill_names())
 
 
 def case33():

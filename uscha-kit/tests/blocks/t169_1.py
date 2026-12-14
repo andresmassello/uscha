@@ -95,9 +95,9 @@ def project(home, profile=None, order=None, external=None):
     return d
 
 
-def qtc(d, home, engine=None):
+def qtc(d, home, engine=None, js=True):
     return eng(["qa-tools-check", "--repo", "app", "--iteration", "1",
-                "--ledger", "QA-LEDGER.json", "--json"], d, home, engine=engine)
+                "--ledger", "QA-LEDGER.json"] + (["--json"] if js else []), d, home, engine=engine)
 
 
 def as_json(r):
@@ -447,9 +447,11 @@ def measure():
     r = qtc(d, h)
     row = sources(as_json(r)).get("judgment-day") or {}
     p12 = []
-    if row.get("source") != "global-skill" or row.get("root") != "pi":
-        p12.append("source=%r root=%r, expected global-skill/pi" % (row.get("source"),
-                                                                   row.get("root")))
+    if row.get("source") != "global-skill" or row.get("root") != "codex/pi":
+        p12.append("source=%r root=%r, expected global-skill/codex/pi" % (row.get("source"),
+                                                                         row.get("root")))
+    if "[codex/pi root]" not in qtc(d, h, js=False).stdout:
+        p12.append("the text does not name both agents that read the folder")
     if not row.get("path") or os.path.realpath(row.get("path")) != os.path.realpath(sk):
         p12.append("path %r is not the pi-root skill" % row.get("path"))
     if not (isinstance(row.get("sha256"), str) and len(row.get("sha256")) == 64):
@@ -467,7 +469,7 @@ def measure():
             p12.append("a claude-root-only engine gave exit %s source %r -- the extra roots are "
                        "not load-bearing" % (rb.returncode, rbrow.get("source")))
     res["AC-QT-12"] = not p12
-    why["AC-QT-12"] = "; ".join(p12[:3]) or "a pi-root skill resolves with root, path and hash"
+    why["AC-QT-12"] = "; ".join(p12[:3]) or "a skill of the folder codex and pi share resolves with both names, path and hash"
 
     # --- AC-QT-13 (S3): log-gate --kind qa-tools is refused (exit 2), the ledger untouched.
     #     RED PROBE: a copy with qa-tools back in the --kind choices accepts it. ----------------

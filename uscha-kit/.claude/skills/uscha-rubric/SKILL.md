@@ -22,7 +22,7 @@ the grader — this skill just wraps the neutral prompt so Claude Code users get
 in one command. Never add Claude-specific behavior to the contract.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -120,10 +120,13 @@ only the method documents, never code, comments or commits. Engine output and ev
 2. **Validate structure first** (facts block):
 
 ```bash
-QL="./.claude/skills/uscha-devloop/qa_ledger.py"
+# <skill-dir> = the folder this SKILL.md was loaded from. Its engine comes first: another copy can be older.
+QL="<skill-dir>/../uscha-devloop/qa_ledger.py"
+[ -f "$QL" ] || QL="./.claude/skills/uscha-devloop/qa_ledger.py"
 [ -f "$QL" ] || QL="$HOME/.codex/skills/uscha-devloop/qa_ledger.py"
 [ -f "$QL" ] || QL="$HOME/plugins/uscha/skills/uscha-devloop/qa_ledger.py"
 [ -f "$QL" ] || QL="$HOME/.claude/skills/uscha-devloop/qa_ledger.py"
+[ -f "$QL" ] || QL="$HOME/.agents/skills/uscha-devloop/qa_ledger.py"
 python3 $QL spec-check --rubric RUBRIC.md    # exit 1 = fix the rubric before grading
 ```
 

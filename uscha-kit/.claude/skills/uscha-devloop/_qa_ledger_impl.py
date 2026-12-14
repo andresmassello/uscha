@@ -51,6 +51,8 @@ Usage (see `--help` on each subcommand):
   qa_ledger.py flag-blocker --repo backend-api --kind constitution --note "INV-XX breached" \
                            [--resolve]
   qa_ledger.py production-finding --repo backend-api --severity HIGH --title "..." --evidence "..."
+  qa_ledger.py environment-problem --repo backend-api --title "..." --evidence "..." --unverified "what did not run | nothing"
+  qa_ledger.py environment-problem --id EP-001 --resolve --note "how it was solved"   (ADR-084: an advice, nothing gates on it)
   qa_ledger.py spec-doubt --repo backend-api --kind spec-wrong --note "..." --evidence "..."
   qa_ledger.py spec-change-request --repo backend-api --source SD-001 --requested-change "..." --evidence "..."
   qa_ledger.py rebuild --mode baseline --config uscha.config.json [--out REBUILD-BASELINE.json]
@@ -281,7 +283,7 @@ _SHORT_WRITERS = frozenset((
     "spec-doubt", "spec-change-request", "log-gate", "smoke-ingest", "flag-blocker",
     "pr-opened-not-ready", "confirm-deferral", "fastpath-eval", "spec-drift", "operability",
     "qa-tools-check", "roundtrip", "curate", "promote", "fidelity", "compile-ingest", "escalate",
-    "resolve-escalation", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
+    "resolve-escalation", "environment-problem", "readiness", "rubric-ingest", "slice-integrate", "slice-drop",
     "method-exit", "method-resume", "drift-record", "floor-exception", "release-bump"))
 _LONG_WRITERS = frozenset(("test-run", "static-run", "cleanroom", "model-check", "corpus-run", "bootstrap-oracle",
                            "security-scan", "arch-run"))
@@ -5119,14 +5121,14 @@ def _global_skill_roots(home):
     one table, never retyped here): a Codex or pi machine keeps its skills in its OWN root, and
     probing only ~/.claude/skills false-blocked it (2.6.0 fresh review, S2). The claude root
     follows CLAUDE_CONFIG_DIR; the others sit under the home, exactly where the installer puts
-    them. Order is the table's, claude first."""
-    roots = []
+    them. Order is the table's, claude first. A folder two agents read is one entry that names both
+    (`codex/pi`), as `doctor` prints it."""
+    roots = {}
     for target, parts in SKILL_INSTALL_ROOTS:
-        if target == "claude":
-            roots.append((target, os.path.join(_claude_config_dir(home), "skills")))
-        else:
-            roots.append((target, os.path.join(home, *parts)))
-    return roots
+        root = (os.path.join(_claude_config_dir(home), "skills") if target == "claude"
+                else os.path.join(home, *parts))
+        roots.setdefault(root, []).append(target)
+    return [("/".join(sorted(targets)), root) for root, targets in roots.items()]
 
 
 def _sha256_file(path):
@@ -7031,6 +7033,127 @@ def cmd_production_finding(args):
     _save(args.ledger, ledger)
     print("[qa_ledger] production-finding %s logged: %s/%s -- %s" %
           (row["id"], args.repo, sev, args.title))
+
+
+# --------------------------------------------------------------------------- #
+# problems of the environment (ADR-084): an agent says what its environment kept it from doing and what that left
+# unverified, and carries on. An advice: no gate reads these rows, `readiness` lists the open ones and nothing else
+# moves. The ledger is committed with the project, so a report with text shaped like a secret is refused.
+# --------------------------------------------------------------------------- #
+# the shapes `gate-check` blocks on (_GC_SECRETS_HARD, defined further down) come first, then the kinds only this verb refuses
+# every quantifier next to another one is bounded: the text comes from a log and can be long
+_EP_SECRETS_EXTRA = [
+    ("Anthropic key", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20}")),
+    ("OpenAI key", re.compile(r"\bsk-(?:proj-[A-Za-z0-9_\-]{20}|[A-Za-z0-9]{20})")),
+    ("Stripe key", re.compile(r"\b[sr]k_live_[A-Za-z0-9]{10}")),
+    ("password in a URL", re.compile(r"[A-Za-z0-9+.\-]://[^\s/:@]{1,200}:[^\s/@]{1,200}@")),
+    ("JWT", re.compile(r"(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]{8,1000}\.[A-Za-z0-9_\-]")),
+    # 8+ characters with a digit or a capital in the middle: "bearer authentication" is two words
+    ("bearer token", re.compile(r"\b[Bb][Ee][Aa][Rr][Ee][Rr]\s{1,10}(?=[A-Za-z._~+/=\-]{0,200}(?:[0-9]|[a-z][A-Z]))[A-Za-z0-9._~+/=\-]{8}")),
+]
+# an assignment to a name with a credential word in it (`name=v`, `name: v`, `"name": "v"`), to `pass` or `pwd` (only with `=` or as a
+# quoted key), or the word after a flag (`--password v`). The value is a whole `<...>`, `$(...)` or `${{ ... }}`, a quoted text, or a word
+_EP_ASSIGN = re.compile(r"""(?ix)
+    (?: (?P<name>(?:password|passwd|secret|token(?!i[sz])|api[_-]?key|credentials?)[A-Za-z0-9_.\-]{0,40})(?:\\?["'])?\s{0,20}(?P<sep>[:=])
+      | (?<![A-Za-z])(?:pass|(?P<pwd>pwd))(?:\\?["']\s{0,20}[:=]|\s{0,20}=)
+      | --(?:[A-Za-z0-9]{1,30}-){0,4}(?:password|passwd|pass|pwd|secret|token|api-?key)(?=\s)(?!\s{1,20}-) )
+    \s{0,20}
+    (?: (?P<whole><[^<>\n]{1,80}>|\$\([^()\n]{0,200}\)|\$?\{\{[^{}\n]{0,200}\}\})(?=[\s"'.,;:)\]}]|$)
+      | \\?"(?P<dq>[^"\n]{8,200})" | \\?'(?P<sq>[^'\n]{8,200})' | \\?["']?(?P<bare>[^\s"']{8,200}) )""")
+# a value that says there is none ("password: missing") or only names where it is ("key=$API_KEY"): the WHOLE value, or it is refused
+_EP_PLACEHOLDER = re.compile(
+    r"^(?:<[^<>]+>|\$(?:env:)?(?:[A-Z_][A-Z0-9_]*|[a-z_]+)|\$\{[A-Za-z_]\w*\}|\$\([^()]*\)|\$?\{\{[^{}]*\}\}|%[A-Za-z_]\w*%|"
+    r"(?i:missing|unavailable|unset|empty|redacted|undefined|unknown|required|expired|invalid|absent|none|null|nothing|not[-_]?provided))[.,;:)\]}\\]*$")
+_EP_FILE_NAME = re.compile(r"(?i)\.(?:py|js|ts|json|ya?ml|toml|ini|cfg|conf|env|txt|md|xml|properties|java|go|rb|cs|sh|log)$")
+_EP_PATH = re.compile(r"^(?:[/~.]|[A-Za-z]:[/\\])")
+# the first word of an error after `name: ` ("token: unauthorized", "/run/secrets/token: Permission denied"): letters alone, no capital inside
+_EP_WORD = re.compile(r"^(?:[A-Za-z][a-z]*(?:[-_][a-z]+)*|[A-Za-z]+(?:Error|Exception))[.,;:)\]]*$")
+
+
+def _ep_assigns_secret(value):
+    pos = 0
+    while True:
+        m = _EP_ASSIGN.search(value, pos)
+        if m is None:
+            return False
+        text = m.group("dq") or m.group("sq") or m.group("bare")
+        if not (m.group("whole") or _EP_PLACEHOLDER.match(text)
+                or (m.group("sep") == ":" and _EP_FILE_NAME.search(m.group("name")))     # `secrets.py: ImportError` names a file
+                or (m.group("sep") == ":" and m.group("bare") and value[m.start("bare") - 1].isspace() and _EP_WORD.match(text))
+                or (m.group("pwd") and _EP_PATH.match(text))):                           # `PWD=/work/checkout` is a folder
+            return True
+        pos = m.start() + 1                      # not past it: what it read as a value can hold an assignment
+
+
+def _ep_secret_kind(value):
+    for label, rx in _GC_SECRETS_HARD + _EP_SECRETS_EXTRA:
+        if rx.search(value):
+            return label
+    return "credential assignment" if _ep_assigns_secret(value) else None
+
+
+def _ep_refuse(message):
+    print("[qa_ledger] environment-problem: " + message, file=sys.stderr)
+    sys.exit(2)
+
+
+def _ep_norm(title):
+    return " ".join(str(title).split()).casefold()
+
+
+def _open_environment_problems(ledger):
+    return sorted((r for r in ledger.get("environment_problems") or [] if r.get("status") == "open"),
+                  key=lambda r: r.get("id", ""))
+
+
+def cmd_environment_problem(args):
+    """Record an open problem of the environment (EP-nnn), or close one. Not a human act: the agent may close its own."""
+    fields = (("--repo", args.repo), ("--title", args.title), ("--evidence", args.evidence),
+              ("--unverified", args.unverified), ("--note", args.note))
+    if args.resolve:
+        need = (("--id", args.id), ("--note", args.note))
+        extra = [n for n, v in fields[:4] if v is not None]
+    else:
+        need = fields[:4]
+        extra = [n for n, v in (("--id", args.id), ("--note", args.note)) if v is not None]
+    for name, value in need:
+        if not _has_text(value):
+            _ep_refuse("%s is required and must not be empty (nothing was recorded)" % name)
+    if extra:
+        _ep_refuse("%s does not go with %s (nothing was recorded)" % (", ".join(extra), "--resolve" if args.resolve else "a report"))
+    for name, value in fields + (("--id", args.id),):
+        kind = _ep_secret_kind(value) if isinstance(value, str) else None
+        if kind:
+            _ep_refuse("%s looks like a %s; nothing was recorded. Say what is missing, not its value, and report again" % (name, kind))
+    ledger = _load(args.ledger)
+    rows = ledger.get("environment_problems") or []
+    if args.resolve:
+        row = next((r for r in rows if r.get("id") == args.id), None)
+        if row is None:
+            _ep_refuse("unknown id '%s' (nothing was recorded)" % args.id)
+        if row.get("status") != "open":
+            _ep_refuse("%s is not open (status '%s'); only an open problem is closed" % (args.id, row.get("status")))
+        row["status"] = "closed"
+        row["resolved_at"] = _now()
+        row["note"] = args.note
+        _save(args.ledger, ledger)
+        print("[qa_ledger] environment-problem %s closed -- %s" % (row["id"], args.note))
+        return
+    if args.repo not in ledger.get("repos", {}):
+        _ep_refuse("unknown repo '%s' (nothing was recorded)" % args.repo)
+    key = _ep_norm(args.title)
+    for row in _open_environment_problems(ledger):
+        if row.get("repo") == args.repo and _ep_norm(row.get("title", "")) == key:
+            print("[qa_ledger] environment-problem %s is already open for %s/%s; nothing was recorded" %
+                  (row["id"], args.repo, row.get("title")))
+            return
+    row = {"id": _next_prefixed_id(rows, "EP"), "at": _now(), "status": "open", "repo": args.repo,
+           "title": args.title, "evidence": args.evidence, "unverified": args.unverified,
+           "note": None, "resolved_at": None}
+    ledger["environment_problems"] = rows + [row]
+    _save(args.ledger, ledger)
+    print("[qa_ledger] environment-problem %s open: %s -- %s -- unverified: %s" %
+          (row["id"], args.repo, args.title, args.unverified))
 
 
 def cmd_spec_doubt(args):
@@ -9462,9 +9585,9 @@ def cmd_fastpath_eval(args):
                     # touching the unmapped one's source -> ALLOW. Same glob shape cmd_golden_diff
                     # already uses to locate goldens; no new mechanism.
                     _sfx = ".appro" + "ved"
-                    _hits = set(glob.glob(os.path.join(repo_path, "**", "*" + _sfx),
+                    _hits = set(glob.glob(os.path.join(glob.escape(repo_path), "**", "*" + _sfx),
                                           recursive=True))
-                    _hits |= set(glob.glob(os.path.join(repo_path, "**", "*" + _sfx + ".*"),
+                    _hits |= set(glob.glob(os.path.join(glob.escape(repo_path), "**", "*" + _sfx + ".*"),
                                            recursive=True))
                     _tree = set()
                     for _p in _hits:
@@ -16263,7 +16386,22 @@ def _md_unfenced(text):
     return "\n".join(l for k, l in enumerate(lines) if k not in fenced)
 
 
-def _parse_acceptance_items(path, section=None):
+_MD_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])\s")
+
+
+def _md_item_continuation(lines, idx, skip=()):
+    """The lines that wrap the list item that starts at `lines[idx]`: the non-blank lines under it, up to a blank line, a heading, a fence (`skip` holds
+    the indexes of fenced lines) or the next list item of any depth (a nested item is its own item, never part of its parent's text)."""
+    out = []
+    for k in range(idx + 1, len(lines)):
+        ln = lines[k].rstrip("\r\n")
+        if k in skip or not ln.strip() or ln.lstrip().startswith("#") or _MD_LIST_ITEM.match(ln):
+            break
+        out.append(ln)
+    return out
+
+
+def _parse_acceptance_items(path, section=None, continuation=False):
     """Checkboxes markdown de ACCEPTANCE, con ID trazable opcional por criterio
     ('- [ ] AC-01 — cuando X entonces Y'). Los IDs se normalizan por numero
     (AC-01 == AC_1 == ac1 — los nombres de test de python/go no admiten '-') y,
@@ -16272,7 +16410,8 @@ def _parse_acceptance_items(path, section=None):
     item = {'id': 'AC-n'|'AC-FAM-n'|None, 'checked', 'text'}.
 
     `section`: the headings whose text IS the filter (any case) select their section and its subsections; only when there is none does
-    the filter select every heading that contains it, without subsections (the reading of every release before the exact one)."""
+    the filter select every heading that contains it, without subsections (the reading of every release before the exact one).
+    `continuation`: each item also carries `cont`, the lines that wrap it (ADR-086); without it the items are exactly what they always were."""
     if not path or not os.path.exists(path):
         return [], False
     items = []
@@ -16313,9 +16452,12 @@ def _parse_acceptance_items(path, section=None):
                 continue
             body = s[5:].strip()
             cid, end = _ac_id_of(body)
-            items.append({"id": cid,
-                          "checked": checked,
-                          "text": body[end:].strip()})
+            item = {"id": cid,
+                    "checked": checked,
+                    "text": body[end:].strip()}
+            if continuation:
+                item["cont"] = _md_item_continuation(all_lines, idx, fenced)
+            items.append(item)
     except OSError:
         return [], False
     return items, True
@@ -16613,8 +16755,8 @@ _MIRADOR_TITLE = {
     "IN PROGRESS": "Under construction",
     # NOT READY has no fixed title: it is score-aware (see cmd_dashboard, kit 1.41.2).
 }
-# los 7 invariantes de la CONSTITUTION (lista fija: el engine NO lee CONSTITUTION.md
-# por diseno). El status se infiere del gate persistido donde hay mapeo; los que no
+# los 7 invariantes de la CONSTITUTION (lista fija: el mirador NO lee CONSTITUTION.md por
+# diseno; `readiness` la lee solo para listar reglas sin test, ADR-086). El status se infiere del gate persistido donde hay mapeo; los que no
 # tienen gate (Seguridad, Dominio) quedan null — nunca se inventan.
 _MIRADOR_INV = ["Security", "Domain", "Simplicity", "Reuse", "Golden",
                 "Effective tests", "Gate integrity"]
@@ -18450,7 +18592,7 @@ def cmd_readiness(args):
 
     # ADR / acceptance completion (feature-level)
     acc_path = args.acceptance or defaults.get("acceptance_file")
-    acc_items, acc_found = _parse_acceptance_items(acc_path, args.section)
+    acc_items, acc_found = _parse_acceptance_items(acc_path, args.section, continuation=True)
     done = sum(1 for i in acc_items if i["checked"])
     total = len(acc_items)
     adr_dim = (done / total) if total else 0.0
@@ -18474,16 +18616,17 @@ def cmd_readiness(args):
     # like a red testcase.
     smoke_closed, smoke_red = _smoke_ac_verdicts(ledger)
 
+    def _ac_red(cid):
+        d = ac_tags.get(cid)
+        # red evidence of ANY kind: a red testcase, a FAILED tagged smoke check, a FAILING tagged corpus run (ADR-046)
+        return bool(d and d["red"]) or cid in smoke_red or cid in corpus_red
+
     def _ac_closed(cid):
         d = ac_tags.get(cid)
         # fail-closed FIRST, always: red evidence of ANY kind outranks every green one,
         # because the cheapest way to fake a closed criterion is to add a green beside a red.
-        if d and d["red"]:
+        if _ac_red(cid):
             return False          # red evidence vetoes, whatever else says (fail-closed)
-        if cid in smoke_red:
-            return False          # a FAILED tagged smoke check is red evidence too
-        if cid in corpus_red:
-            return False          # and so is a FAILING tagged corpus run (ADR-046)
         if d and d["green"] >= 1:
             return True
         return cid in corpus_closed or cid in smoke_closed
@@ -18816,6 +18959,15 @@ def cmd_readiness(args):
     _esc = _escapes_by_layer(ledger)
     if _esc is not None:
         out["escapes_by_layer"] = _esc
+    _eps = _open_environment_problems(ledger)          # ADR-084: advisory and CONDITIONAL -- with none open the payload and the text are the prior ones
+    if _eps:
+        out["environment_problems"] = _eps
+    # ADR-086: advisory and CONDITIONAL -- a project with no CONSTITUTION.md keeps the prior payload and text. The criteria are read whole (not
+    # through --section), so a rule's class does not depend on the scope asked for.
+    _ut_items = acc_items if args.section is None else _parse_acceptance_items(acc_path, None, continuation=True)[0]
+    _utr = _constitution_rules_state(_ready_root, _ut_items, _ac_closed, _ac_red)
+    if _utr is not None:
+        out["constitution_rules"] = _utr
     _arch_memo = {}
     _arch = dict((rn_, _arch_state(ledger, args.ledger, rn_, _arch_memo)) for rn_ in ledger["repos"])
     if any(v is not None for v in _arch.values()):        # ADR-078: conditional -- a project that declares nothing keeps its payload
@@ -19001,6 +19153,14 @@ def cmd_readiness(args):
         more = "" if len(production_open) <= 3 else f" +{len(production_open)-3} more"
         print(f"  ! production findings open: {labels}{more} -- real field "
               f"feedback; reopen discovery/SPEC in the next cycle")
+    if _eps:
+        print(f"  ! environment problems open: {len(_eps)} -- recorded by the agent, they gate nothing; "
+              f"each names what it left unverified")
+        for _ep in _eps:
+            print("    %s %s/%s -- unverified: %s" % (_ep.get("id"), _ep.get("repo"), " ".join(str(_ep.get("title")).split()),
+                                                     " ".join(str(_ep.get("unverified")).split())))
+    for _ln in _constitution_rules_lines(_utr):
+        print(_ln)
     if spec_doubts_open:
         labels = ", ".join(f"{s.get('id')}({s.get('kind')}/{s.get('severity')})"
                            for s in spec_doubts_open[:3])
@@ -21069,6 +21229,132 @@ def _agent_origin_line(ao):
             % (ao["n_unconfirmed"], _agent_origin_names(ao)))
 
 
+# --------------------------------------------------------------------------- #
+# rules without a test (ADR-086): which rules of CONSTITUTION.md does a measured criterion cover?
+# --------------------------------------------------------------------------- #
+# ADVISORY: it reads one file, names ids and counts, and gates nothing -- no score, cap or exit code moves. A rule is a list item whose id is
+# `INV-<NAME>-<nn>`: the bold shape the ir-extract reads (`- **INV-X-01 -- Title.**`, same `_IR_INV_LINE`), with or without a checkbox. A checkbox
+# item with no such id is "without an id"; a plain bullet, a paragraph, a fenced block and an HTML comment are not rules. A criterion NAMES a rule
+# when the id appears in the criterion's line or in the lines that wrap it; the engine sees the name, never whether the criterion covers the rule.
+# the bold shape of `_IR_INV_LINE` without its closing `**` on the same line: a title may wrap (INV-METHOD-01 does), and a rule the pattern missed
+# would be one nobody is told about
+# the lookahead keeps the id whole: without it `INV-SEC-01:` stops inside itself and reads `INV-SEC` (CR-02)
+_UT_BOLD_ID = re.compile(r"^\s*[-*+]\s*\*\*(INV-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9]|-[A-Za-z0-9])\s*[\u2014\u2013-]")
+_UT_LOOSE_ID = re.compile(r"^\**\s*(INV-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
+_UT_NOT_TESTABLE = re.compile(r"\(not testable:([^)]*)\)", re.I)
+_UT_BOX = re.compile(r"^\s*[-*+]\s*\[[ xX]\]\s*(.*)$")
+_UT_LIST = re.compile(r"^\s*[-*+]\s")
+_UT_HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
+UT_CLASSES = ("tested", "failing", "unmeasured", "no_test", "not_testable")
+
+
+def _ut_blank_comments(text):
+    return _UT_HTML_COMMENT.sub(lambda m: "\n" * m.group().count("\n"), text)
+
+
+def _ut_read_rules(text):
+    """(rules, without_id) of a CONSTITUTION.md text: rules = [(id, span text)] in file order, duplicates kept; without_id = the count of
+    checkbox items with no id. Fenced blocks and HTML comments are blanked first, so neither holds a rule."""
+    lines = text.splitlines()
+    fenced = _md_fenced(lines)
+    masked = _ut_blank_comments("\n".join("" if k in fenced else ln for k, ln in enumerate(lines))).split("\n")
+    rules, without_id = [], 0
+    for k, ln in enumerate(masked):
+        if not _UT_LIST.match(ln):
+            continue
+        box = _UT_BOX.match(ln)
+        if box:
+            rest = box.group(1)
+            m = _UT_BOLD_ID.match("- " + rest)
+            rid = m.group(1) if m else (_UT_LOOSE_ID.match(rest).group(1) if _UT_LOOSE_ID.match(rest) else None)
+            if rid is None:
+                without_id += 1 if rest.strip() else 0
+                continue
+        else:
+            m = _UT_BOLD_ID.match(ln)
+            if not m:
+                continue
+            rid = m.group(1)
+        span = "\n".join([ln] + _md_item_continuation(masked, k))
+        rules.append((rid.upper(), span))
+    return rules, without_id
+
+
+def _ut_marked_not_testable(span):
+    """True when the rule carries `(not testable: <reason>)` with a reason, and -- if an agent wrote it (`origin: agent`) -- every such marker
+    has a real `confirmed: YYYY-MM-DD` (the ADR-044 grammar); an unconfirmed or malformed one counts for nothing."""
+    span = _AO_INLINE_CODE_RX.sub("", span)
+    if not any(m.group(1).strip() for m in _UT_NOT_TESTABLE.finditer(span)):
+        return False
+    for m in _AO_MARK_RX.finditer(span):
+        cm = _AO_CONF_RX.search(m.group("rest") or "")
+        if cm is None or not _lc_valid_date(cm.group("value")):
+            return False
+    return True
+
+
+def _constitution_rules_state(root, acc_items, closed, red):
+    """The `constitution_rules` object of `readiness --json`, or None when the project has no CONSTITUTION.md. `acc_items` come from
+    `_parse_acceptance_items(..., continuation=True)`; `closed(cid)` / `red(cid)` are readiness's own verdicts per criterion, so a rule never
+    reads fresher or staler than the criterion that names it. A file that cannot be read is `{"unreadable": true}`, never an error."""
+    path = os.path.join(root, "CONSTITUTION.md")
+    if not os.path.lexists(path):
+        return None
+    base = {"file": "CONSTITUTION.md", "advisory": True}
+    try:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
+            text = fh.read()
+    except (OSError, ValueError):
+        return dict(base, unreadable=True)
+    rules, without_id = _ut_read_rules(text)
+    named = {}
+    for it in acc_items:
+        if not it.get("id"):
+            continue
+        body = _ut_blank_comments("\n".join([it.get("text") or ""] + list(it.get("cont") or [])))
+        for rid in {x.rstrip("-").upper() for x in _IR_INV_REF.findall(body)}:
+            named.setdefault(rid, set()).add(it["id"])
+    out = dict(base, total=0, without_id=without_id, duplicate_ids=[])
+    out.update((c, []) for c in UT_CLASSES)
+    seen = set()
+    for rid, span in rules:
+        if rid in seen:                       # one rule, however many times its id is declared: the first declaration speaks
+            if rid not in out["duplicate_ids"]:
+                out["duplicate_ids"].append(rid)
+            continue
+        seen.add(rid)
+        cids = sorted(named.get(rid) or ())
+        if cids:
+            cls = "failing" if any(red(c) for c in cids) else "unmeasured" if any(not closed(c) for c in cids) else "tested"
+        else:
+            cls = "not_testable" if _ut_marked_not_testable(span) else "no_test"
+        out[cls].append(rid)
+    out["total"] = len(seen)
+    return out
+
+
+def _constitution_rules_lines(st, limit=12):
+    """The readiness block for `_constitution_rules_state`: [] when there is no CONSTITUTION.md."""
+    if st is None:
+        return []
+    if st.get("unreadable"):
+        return ["  ! rules without a test (CONSTITUTION.md, ADR-086): UNMEASURED -- the file could not be read"]
+
+    def names(label, ids):
+        more = "" if len(ids) <= limit else " +%d more" % (len(ids) - limit)
+        return "    %s: %s%s" % (label, ", ".join(ids[:limit]), more)
+
+    act = bool(st["failing"] or st["unmeasured"] or st["no_test"] or st["without_id"] or st["duplicate_ids"])
+    head = ("  %s rules without a test (CONSTITUTION.md, ADR-086): %d with an id -- %d tested, %d failing, %d unmeasured, %d no test, %d not testable; "
+            "%d without an id" % ("!" if act else "\u00b7", st["total"], len(st["tested"]), len(st["failing"]), len(st["unmeasured"]),
+                                  len(st["no_test"]), len(st["not_testable"]), st["without_id"]))
+    lines = [head]
+    for label, key in (("failing", "failing"), ("unmeasured", "unmeasured"), ("no test", "no_test"), ("declared twice", "duplicate_ids")):
+        if st[key]:
+            lines.append(names(label, st[key]))
+    return lines
+
+
 def _spec_check_text(text):
     lines = text.split("\n")
     n = len(lines)
@@ -21439,6 +21725,19 @@ def _golden_approved_path(rec):
     return os.path.join(d, app_base)
 
 
+def _golden_approval_help(rec, app):
+    """How a human approves one capture (ADR-088). A name with a quote in it stays one argument in both shells."""
+    rec, app = os.path.abspath(rec), os.path.abspath(app)
+    ps = ["'%s'" % re.sub("(['\u2018-\u201b])", r"\1\1", p) for p in (rec, app)]     # PowerShell reads curly quotes as quotes
+    sh = ["'%s'" % p.replace(os.sep, "/").replace("'", "'\\''") for p in (rec, app)]
+    return ("  a missing reference is approved by a HUMAN: read the received file and, if it is right, run ONE of these in "
+            "your own terminal\n"
+            "  (an answer in the chat approves nothing, and the agent never runs it). For the first one:\n"
+            "    PowerShell:   Copy-Item -LiteralPath %s -Destination %s\n"
+            "    POSIX shell:  cp -- %s %s\n"
+            "  then run golden-diff again: it names what is still missing" % tuple(ps + sh))
+
+
 GOLDEN_SCRUB_FILE = "golden.scrub.json"
 GOLDEN_DIVERGENCES_FILE = "golden.divergences.json"
 
@@ -21580,8 +21879,9 @@ def _golden_label_counts(fixtures):
 
 def cmd_golden_diff(args):
     root = args.dir or "."
-    hits = set(glob.glob(os.path.join(root, "**", "*.received.*"), recursive=True))
-    hits |= set(glob.glob(os.path.join(root, "**", "*.received"), recursive=True))
+    at = glob.escape(root)                                       # a folder named `app [2]` is a folder, not a pattern
+    hits = set(glob.glob(os.path.join(at, "**", "*.received.*"), recursive=True))
+    hits |= set(glob.glob(os.path.join(at, "**", "*.received"), recursive=True))
     received = [p for p in sorted(hits) if os.path.isfile(p)]   # skip dirs matched by glob
     rules = _load_scrub_rules(root)
     labels = _load_golden_labels(getattr(args, "labels", None))
@@ -21712,6 +22012,9 @@ def cmd_golden_diff(args):
               + (" (declared volatiles masked)" if matched_scrubbed else ""))
     else:
         print("  the .approved is field truth: if the diff is right a HUMAN approves it — the agent never touches it")
+        missing = next((f for f in fixtures if f["result"] == "missing_approved"), None)
+        if missing:
+            print(_golden_approval_help(missing["received"], missing["approved"]))
     sys.exit(0 if passed else 1)
 
 
@@ -21934,14 +22237,18 @@ def _doctor_probe_hook(shell, command, cwd, env):
 # ADVISORY, always: this reports, it never gates. `doctor` already exits 1 only on errors, and an
 # outdated install is a WARN -- the operator may be pinning a version on purpose.
 SKILL_KIT_MARK = re.compile(r"uscha kit:\s*(\d+\.\d+\.\d+)")
-# Where install-uscha.py puts the skills: TARGETS = ("codex", "claude") + SKILL_ROOTS. Retyped
+# Where install-uscha.py puts the skills: ~/.claude/skills + SKILL_ROOTS. Retyped
 # here rather than imported because install-uscha.py lives at the KIT ROOT and is not installed
 # alongside the engine -- an installed engine could not import it. Kept in one place so the
 # drift, if it ever happens, is one table against one table.
+# codex and pi read the same folder (ADR-088). CODEX_PLUGIN_ROOT is where the kit staged a Codex
+# plugin up to 2.30.0: nothing writes it any more, and an old copy there is still recognised.
+CODEX_PLUGIN_ROOT = ("plugins", "uscha", "skills")
 SKILL_INSTALL_ROOTS = (
     ("claude", (".claude", "skills")),
-    ("codex", ("plugins", "uscha", "skills")),
     ("pi", (".agents", "skills")),
+    ("codex", (".agents", "skills")),
+    ("codex", CODEX_PLUGIN_ROOT),
     ("cursor", (".cursor", "skills")),
     ("copilot", (".copilot", "skills")),
     ("gemini", (".gemini", "skills")),
@@ -21999,12 +22306,16 @@ def _installed_skill_report(root, kit_version):
 
 
 def _installed_skill_roots(args):
-    """(target, root) pairs to inspect: the caller's `--installed` when given, else every root
-    the installer knows, under the user's home."""
+    """([targets], root) to inspect: the caller's `--installed` when given, else every root
+    the installer knows, under the user's home. A folder two targets read is one entry."""
     if getattr(args, "installed", None):
-        return [("--installed", d) for d in args.installed]
+        return [(["--installed"], d) for d in args.installed]
     home = os.path.expanduser("~")
-    return [(t, os.path.join(home, *parts)) for t, parts in SKILL_INSTALL_ROOTS]
+    roots = {}
+    for name, parts in SKILL_INSTALL_ROOTS:
+        roots.setdefault(parts, []).append(name)
+    return [(sorted(targets), os.path.join(home, *parts)) for parts, targets in roots.items()
+            if parts != CODEX_PLUGIN_ROOT or os.path.isdir(os.path.join(home, *parts))]
 
 
 def _rubric_template_path():
@@ -22137,15 +22448,17 @@ def cmd_doctor(args):
     kit_version, version_src = _engine_kit_version()
     skills_installed = []
     absent = []
-    for target, sroot in _installed_skill_roots(args):
+    for (target, *others), sroot in _installed_skill_roots(args):
         rep = _installed_skill_report(sroot, kit_version)
+        shared = {"shared_with": others} if others else {}
         if rep is None:
-            absent.append((target, sroot))
-            skills_installed.append({"target": target, "root": sroot,
-                                     "status": "not installed", "installed": None,
-                                     "kit": kit_version, "skills": [], "unmarked": []})
+            absent.extend([target] + others)
+            skills_installed.append(dict({"target": target, "root": sroot,
+                                          "status": "not installed", "installed": None,
+                                          "kit": kit_version, "skills": [], "unmarked": []}, **shared))
             continue
         rep["target"] = target
+        rep.update(shared)
         skills_installed.append(rep)
         fix = (f"re-install: python install-uscha.py install --target {target} "
                f"(or `uscha install`)")
@@ -22153,13 +22466,13 @@ def cmd_doctor(args):
             shown = rep["installed"] or "no `kit:` marker (block rendered before 2.2.0)"
             warn(f"SKILLS OUTDATED at {sroot}: installed {shown} < kit {kit_version}", fix)
         elif rep["status"] == "current":
-            ok(f"skills {target}: current (kit {kit_version})", sroot)
+            ok(f"skills {'/'.join([target] + others)}: current (kit {kit_version})", sroot)
         else:
             warn(f"skills {target}: version UNMEASURED at {sroot}",
                  "the installed blocks carry a marker this engine cannot compare "
                  f"(installed {rep['installed']!r}, kit {kit_version!r})")
     if absent:
-        ok("skills not installed for: " + ", ".join(t for t, _ in absent),
+        ok("skills not installed for: " + ", ".join(absent),
            "not an error -- the kit installs per agent, one target at a time")
     if kit_version is None:
         warn("kit version not readable: installed-skill freshness is UNMEASURED",
@@ -24097,6 +24410,22 @@ def build_parser():
                     help="with --resolve: who decided (required; refused from an agent's shell)")
     ppf.add_argument("--resolve", action="store_true")
     ppf.set_defaults(func=cmd_production_finding)
+
+    pep = sub.add_parser(
+        "environment-problem",
+        help="ADR-084: record (or close) a problem of the environment and what it left unverified; "
+             "readiness lists the open ones, nothing blocks")
+    add_ledger(pep)
+    pep.add_argument("--id", default=None, help="EP-nnn to close (with --resolve)")
+    pep.add_argument("--repo", default=None)
+    pep.add_argument("--title", default=None)
+    pep.add_argument("--evidence", default=None,
+                     help="a short pointer (a path, a command, an error name); a text shaped like a secret is refused")
+    pep.add_argument("--unverified", default=None,
+                     help="what was left unverified because of it; write `nothing` when it affected nothing")
+    pep.add_argument("--note", default=None, help="with --resolve: how it was solved (required)")
+    pep.add_argument("--resolve", action="store_true", help="close the problem; an agent may run it")
+    pep.set_defaults(func=cmd_environment_problem)
 
     psd = sub.add_parser(
         "spec-doubt",

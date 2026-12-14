@@ -1,6 +1,6 @@
 # uscha-kit
 
-**Kit version:** v2.30.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
+**Kit version:** v2.31.0 <!-- uscha:version --> · **[uscha.dev](https://uscha.dev)**
 
 Spec-driven orchestrator + multi-repo QA for Claude Code, with a deterministic ledger.
 **Ten skills** (`uscha-discovery`, `uscha-adr-refine`, `uscha-devloop`, `uscha-sysdoc`, `uscha-reverse-discovery`,
@@ -71,6 +71,8 @@ what only advises — live in **[`REFERENCE.md`](REFERENCE.md)** (shipped in the
 - [Executive acceptance view (ADR-072) - what does the acceptance report say, in one page?](REFERENCE.md#executive-acceptance-view-adr-072---what-does-the-acceptance-report-say-in-one-page)
 - [Review precision (ADR-077) - which findings were wrong, per tool and per release?](REFERENCE.md#review-precision-adr-077---which-findings-were-wrong-per-tool-and-per-release)
 - [Architecture fitness (ADR-078) - does the declared boundary hold?](REFERENCE.md#architecture-fitness-adr-078---does-the-declared-boundary-hold)
+- [Environment problems (ADR-084) - what did the environment keep from being verified?](REFERENCE.md#environment-problems-adr-084---what-did-the-environment-keep-from-being-verified)
+- [Rules without a test (ADR-086) - which rules of the CONSTITUTION does no measured criterion cover?](REFERENCE.md#rules-without-a-test-adr-086---which-rules-of-the-constitution-does-no-measured-criterion-cover)
 
 ## End-to-end flow
 
@@ -315,7 +317,9 @@ not found or times out is an ERROR `hook <name>: NOT RUNNABLE` naming the exit c
 line (only a plain `[interpreter] <script>` naming a shipped guard under `~/.claude/hooks` or the kit's
 `hooks/` is run; any other registered command is reported as not probed) · and, in the installer's
 `doctor`, a warning while the retired `block-approved-writes.ps1` is still registered next to the `.py`
-(`install` removes it) · and if there is a
+(`install` removes it) · and, for `--target codex`, **any other uscha copy that Codex would load** (2.31.0, ADR-088):
+`~/.codex/skills`, the plugin staged by 2.30.0 and before, an added `uscha` plugin — another version there is a WARN with
+exit 1 that names the path, the version and the fix; see [`INSTALL.md`](INSTALL.md) · and if there is a
 `uscha.config.json` in the cwd:
 config parseable (one that is not JSON is reported as an error, the file and the JSON error with its line and
 column, and every check that does not need it still runs; every other command refuses on it),
@@ -332,6 +336,7 @@ reports both versions:
 ```bash
 python3 ~/.claude/skills/uscha-devloop/qa_ledger.py doctor --json
 # -> "kit_version" and "skills_installed": [{target, root, status, installed, kit}]
+#    Codex and pi read one folder: it is one row, target "codex", "shared_with": ["pi"]
 python3 .../qa_ledger.py doctor --installed /some/other/skills   # repeatable
 ```
 
@@ -344,8 +349,8 @@ finding as one line above its readout.
 
 The comparison needs BOTH halves, so the installer ships the second one: `install` copies
 `uscha-kit/VERSION` beside the installed skills as **`.uscha-kit-VERSION`**
-(`~/.claude/skills/.uscha-kit-VERSION`, and the equivalent root for `pi`, `cursor`, `copilot`,
-`gemini` and `cline`; the Codex plugin carries the same file at its plugin root), and `uninstall`
+(`~/.claude/skills/.uscha-kit-VERSION`, and the equivalent root for `codex`, `pi`, `cursor`, `copilot`,
+`gemini` and `cline`), and `uninstall`
 removes it. The name is namespaced on purpose: `~/.claude/skills/` is a directory the kit does not
 own, and a copy called `VERSION` would overwrite whatever else lived under that name and delete it
 on uninstall. **A foreign `VERSION` is never written and never removed** (`AC-SK-08`).
@@ -367,7 +372,8 @@ both to OFF and the kit means them ON — without them `fastpath-eval` would ans
 `DENY configured: false` on a fresh project and readiness would measure five dimensions instead
 of six. Every other knob is absent on purpose and resolves to the engine default. The kit's own
 `uscha-kit/uscha.config.json` is the **comprehensive reference** — every knob at the kit's
-value, to read and copy from — and is no longer copied into projects.
+value, to read and copy from — and is no longer copied into projects. With no build file it knows, `init` says that the
+config declares no repo, prints an example entry and the accepted types, and adds a `no_repo` key to `--json` (2.31.0).
 
 `uscha init` also writes a minimal `.gitignore` (kit 2.4.0), scoped to the detected repo type
 (`__pycache__/`, `*.pyc`, `.pytest_cache/`, `.coverage` for python; `node_modules/` for node; and
@@ -590,7 +596,7 @@ python3 $QL simplicity-check --diff changes.diff --json        # consumed by usc
 
 ## Ledger subcommands
 
-`bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - escalate - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-start - review-tier - roundtrip - rubric-ingest - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (80 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
+`arch-run - bench - bench-curate - bench-r2 - bench-roundtrip - bootstrap-oracle - bootstrap-variance - check-coverage - check-terminado - cleanroom - compile-ingest - compile-validate - confirm-deferral - converged - corpus-run - curate - curation-check - cycle - dashboard - discover - doctor - drift - drift-record - environment-problem - escalate - exec-view - execution-policy - facts - fastpath-eval - fidelity - flag-blocker - floor-exception - gate-check - golden-coverage - golden-diff - ingest-gate - init - ir-extract - ir-render - lang-compare - log-gate - log-step - method-exit - method-resume - model-check - operability - oscillation - phase - pit-check - pr-gate - pr-opened-not-ready - production-finding - profile - promote - qa-tools-check - readiness - rebuild - regression-check - release-bump - resolve-escalation - review-precision - review-start - review-tier - roundtrip - rubric-ingest - security-scan - simplicity-check - slice-drop - slice-integrate - slice-plan - smoke-ingest - snapshot - spec-change-request - spec-check - spec-doubt - spec-drift - static-run - summary - test-run - top - waste-check` - the exact current `qa_ledger.py` parser surface (81 subcommands, derived from `SYSTEM-FACTS.json`, itself introspected from `build_parser()`); each supports `--help`.
 
 **Method guard (2.23.0, ADR-069).** `drift` measures five signals against the ledger (code after the last witnessed
 `test-run` and a commit after the last review block; three more advise); on Claude Code the `Stop` hook stops the first

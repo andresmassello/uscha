@@ -7,27 +7,30 @@ spec = importlib.util.spec_from_file_location("iu", sys.argv[1])
 iu = importlib.util.module_from_spec(spec); spec.loader.exec_module(iu)
 home = pathlib.Path(tempfile.mkdtemp())
 try:
-    plugin = home / "plugins" / iu.PLUGIN_NAME
-    plugin.mkdir(parents=True)
-    (plugin / "SENTINEL.txt").write_text("ORIGINAL")
+    # since 2.31.0 (ADR-088) the skills land in ~/.agents/skills; what must survive a failed swap is the copy
+    # that was there AND the plugin an earlier version staged
+    skill, plugin = home / ".agents" / "skills" / "uscha-devloop", home / "plugins" / iu.PLUGIN_NAME
+    for d in (skill, plugin):
+        d.mkdir(parents=True)
+        (d / "SENTINEL.txt").write_text("ORIGINAL")
+    (plugin / "uscha-install.json").write_text('{"name": "uscha", "target": "codex", "version": "2.30.0"}')
     real = os.replace
     def failing(src, dst, *a, **k):
-        # only the stage->plugin swap fails (e.g. a Windows AV lock on the fresh stage
-        # tree); the backup->plugin restore must still succeed
-        if pathlib.Path(dst) == plugin and "staging" in str(src):
+        # only the staged->installed swap fails (e.g. a Windows AV lock on the fresh stage
+        # tree); the backup->installed restore must still succeed
+        if pathlib.Path(dst) == skill and "staged" in str(src):
             raise PermissionError("simulated stage-swap failure")
         return real(src, dst, *a, **k)
     iu.os.replace = failing
     raised = False
     try:
-        iu.install_codex(home, "copy", False, [])
+        iu.install_skills_only("codex", home, "copy", False, [])
     except BaseException:
         raised = True
     finally:
         iu.os.replace = real
-    s = plugin / "SENTINEL.txt"
-    ok = (raised and s.exists() and s.read_text() == "ORIGINAL"
-          and not list((home / "plugins").glob(".*backup*")))
+    ok = (raised and all((d / "SENTINEL.txt").exists() and (d / "SENTINEL.txt").read_text() == "ORIGINAL" for d in (skill, plugin))
+          and not list(home.glob(".uscha-*")) and not list((home / "plugins").glob(".*")))
     sys.exit(0 if ok else 1)
 finally:
     shutil.rmtree(home, ignore_errors=True)

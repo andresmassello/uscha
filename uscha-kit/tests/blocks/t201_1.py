@@ -254,7 +254,14 @@ def case21():
         on = on.replace("uscha-status, uscha-exec-deck", "uscha-status")   # ...and its name closes the detail list
         on = drop_mk_row(on, bool(extra))         # ADR-075: the one always-shown row the base engine does not have
         if extra:                                 # both sides re-dumped alike, so only content is compared
-            oo = json.dumps(json.loads(oo), indent=2, ensure_ascii=False)
+            base_doc = json.loads(oo)
+            rows = {r["target"]: r for r in base_doc["skills_installed"]}
+            if not all(rows[t]["status"] == "not installed" for t in ("codex", "pi")):
+                return False, "the fake home is not empty: %r" % (rows,)
+            # ADR-088: codex and pi read one folder, so the base's two rows are one row that names both
+            rows["codex"].update(root=rows["pi"]["root"], shared_with=["pi"])
+            base_doc["skills_installed"].remove(rows["pi"])
+            oo = json.dumps(base_doc, indent=2, ensure_ascii=False)
         if (cn, norm(on, pairs_new), en) != (co, norm(oo, pairs_old), eo):
             return False, "a healthy config with no registered hook reads differently (%s): exit %s vs %s" % (
                 "json" if extra else "text", cn, co)

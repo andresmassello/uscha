@@ -2001,7 +2001,7 @@ sys.exit(0 if ok else 1)" \
   && { PASS=$((PASS+1)); echo "  ok   summary expone calibracion post-merge desde PF/SD/SCR"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL summary no expone calibracion post-merge"; }
 
-echo "== T66 universal installer (1.41.0): Codex plugin + Claude adapter, dry-run safe =="
+echo "== T66 universal installer (1.41.0): Codex skills + Claude adapter, dry-run safe =="
 INST_HOME="$SB/home-installer"
 mkdir -p "$INST_HOME"
 "$PY" "$KIT/install-uscha.py" version --json 2>/dev/null | "$PY" -c "
@@ -2015,26 +2015,24 @@ sys.exit(0 if ok else 1)" \
 import json, sys
 d = json.load(sys.stdin)
 ops = '\n'.join(o['path'].replace(chr(92), '/') for o in d['operations'])
-ok = (d['dry_run'] is True and 'plugins/uscha' in ops and '.agents/plugins/marketplace.json' in ops and '.claude/skills/uscha-devloop' in ops)
+ok = (d['dry_run'] is True and '.agents/skills/uscha-devloop' in ops and 'plugins/uscha' not in ops and '.agents/plugins/marketplace.json' not in ops and '.claude/skills/uscha-devloop' in ops)
 sys.exit(0 if ok else 1)" \
-  && { PASS=$((PASS+1)); echo "  ok   dry-run planifica Codex plugin y Claude skills sin escribir"; } \
+  && { PASS=$((PASS+1)); echo "  ok   dry-run planifica Codex skills y Claude skills sin escribir"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL dry-run no muestra plan universal"; }
-[ ! -e "$INST_HOME/.agents/plugins/uscha" ] && [ ! -e "$INST_HOME/.claude/skills/uscha-devloop" ] \
+[ ! -e "$INST_HOME/.agents" ] && [ ! -e "$INST_HOME/.claude/skills/uscha-devloop" ] \
   && { PASS=$((PASS+1)); echo "  ok   dry-run no crea instalacion"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL dry-run escribio archivos"; }
 "$PY" "$KIT/install-uscha.py" install --target codex --home "$INST_HOME" --json >/dev/null 2>&1
 INST_HOME="$INST_HOME" "$PY" -c "
 import json, os, pathlib, sys
 h = pathlib.Path(os.environ['INST_HOME'])
-manifest = h/'plugins/uscha/.codex-plugin/plugin.json'
-market = h/'.agents/plugins/marketplace.json'
-engine = h/'plugins/uscha/skills/uscha-devloop/qa_ledger.py'
-marker = h/'plugins/uscha/uscha-install.json'
-ok = (manifest.exists() and market.exists() and engine.exists() and
-      json.load(open(manifest, encoding='utf-8'))['version'] == '$KIT_VERSION' and
-      json.load(open(marker, encoding='utf-8'))['target'] == 'codex')
+engine = h/'.agents/skills/uscha-devloop/qa_ledger.py'
+marker = json.load(open(h/'.agents/skills/uscha-install.json', encoding='utf-8'))
+# ADR-088: the skills land where Codex reads; no plugin is staged and no marketplace is written
+ok = (engine.exists() and not (h/'plugins').exists() and not (h/'.agents/plugins').exists() and
+      marker['version'] == '$KIT_VERSION' and marker['target'] == 'codex' and marker['targets'] == ['codex'])
 sys.exit(0 if ok else 1)" \
-  && { PASS=$((PASS+1)); echo "  ok   install codex crea plugin personal, marketplace y marker"; } \
+  && { PASS=$((PASS+1)); echo "  ok   install codex deja los skills en .agents/skills con su marker, sin plugin ni marketplace"; } \
   || { FAIL=$((FAIL+1)); echo "  FAIL install codex incompleto"; }
 "$PY" "$KIT/install-uscha.py" doctor --target codex --home "$INST_HOME" --json 2>/dev/null | "$PY" -c "
 import json, sys
@@ -2298,13 +2296,13 @@ chk "init --force replaces conflict" 0 "$PY" "$KIT/install-uscha.py" init --repo
 mkdir -p "$SAFE_HOME/plugins/uscha" "$SAFE_HOME/.agents/plugins"
 printf 'preserve-plugin\n' > "$SAFE_HOME/plugins/uscha/sentinel.txt"
 printf '{ malformed\n' > "$SAFE_HOME/.agents/plugins/marketplace.json"
-chk "dry-run rejects malformed marketplace" 1 "$PY" "$KIT/install-uscha.py" install --target codex --home "$SAFE_HOME" --dry-run --json
-test -f "$SAFE_HOME/plugins/uscha/sentinel.txt" && { PASS=$((PASS+1)); echo "  ok   malformed preflight preserves plugin"; } || { FAIL=$((FAIL+1)); echo "  FAIL malformed preflight changed plugin"; }
+chk "a malformed marketplace blocks no dry run" 0 "$PY" "$KIT/install-uscha.py" install --target codex --home "$SAFE_HOME" --dry-run --json
+test -f "$SAFE_HOME/plugins/uscha/sentinel.txt" && { PASS=$((PASS+1)); echo "  ok   dry run over a malformed marketplace preserves plugin"; } || { FAIL=$((FAIL+1)); echo "  FAIL dry run over a malformed marketplace changed plugin"; }
 cat > "$SAFE_HOME/.agents/plugins/marketplace.json" <<'EOF'
 {"name":"personal","interface":{"displayName":"Personal"},"plugins":[{"name":"other"}]}
 EOF
-chk "install rejects structurally invalid marketplace" 1 "$PY" "$KIT/install-uscha.py" install --target codex --home "$SAFE_HOME" --json
-test -f "$SAFE_HOME/plugins/uscha/sentinel.txt" && { PASS=$((PASS+1)); echo "  ok   structural preflight preserves plugin"; } || { FAIL=$((FAIL+1)); echo "  FAIL structural preflight changed plugin"; }
+chk "an entry that is not uscha's blocks no install" 0 "$PY" "$KIT/install-uscha.py" install --target codex --home "$SAFE_HOME" --json
+test -f "$SAFE_HOME/plugins/uscha/sentinel.txt" && { PASS=$((PASS+1)); echo "  ok   a plugin with no marker is preserved"; } || { FAIL=$((FAIL+1)); echo "  FAIL a plugin with no marker was changed"; }
 rm -f "$SAFE_HOME/.agents/plugins/marketplace.json"
 chk "healthy Codex install" 0 "$PY" "$KIT/install-uscha.py" install --target codex --home "$SAFE_HOME" --json
 chk "healthy Codex doctor" 0 "$PY" "$KIT/install-uscha.py" doctor --target codex --home "$SAFE_HOME" --json
@@ -2723,10 +2721,10 @@ else
   FAIL=$((FAIL+1)); echo "  FAIL late Claude failure left a marker that did not exist before"
 fi
 
-echo "== T77b (1.41.1): Codex install rollback restores the pre-existing plugin (data-loss fix) =="
+echo "== T77b (1.41.1): Codex install rollback restores the pre-existing install (data-loss fix) =="
 "$PY" - "$KIT/install-uscha.py" < "$KIT/tests/blocks/t77b_1.py"
-if [ $? -eq 0 ]; then PASS=$((PASS+1)); echo "  ok   a failed Codex swap restores the user's pre-existing plugin (no data loss)"; \
-else FAIL=$((FAIL+1)); echo "  FAIL Codex rollback lost or stranded the pre-existing plugin"; fi
+if [ $? -eq 0 ]; then PASS=$((PASS+1)); echo "  ok   a failed Codex swap restores the pre-existing copy and the old plugin (no data loss)"; \
+else FAIL=$((FAIL+1)); echo "  FAIL Codex rollback lost or stranded the pre-existing install"; fi
 
 echo "== T78 (1.41.2): NOT READY title is score-aware -- never says 'no arranca' once started =="
 # isolated subdir: dashboard scans the CWD for ADRs/specs, so run away from the shared sandbox
@@ -3277,8 +3275,8 @@ if [ "$T100" = "OK" ]; then
 else FAIL=$((FAIL+1)); echo "  FAIL $T100"; fi
 
 echo "== T101 (1.51.0): the pi target installs skills to ~/.agents/skills, doctor measures it =="
-# pi (Earendil) is a third install target: the 10 skills land flat under ~/.agents/skills (the
-# harness-neutral sibling of codex's ~/.agents/plugins), with a marker so doctor can measure
+# pi (Earendil) is a third install target: the 10 skills land flat under ~/.agents/skills (which
+# codex reads too since ADR-088), with a marker so doctor can measure
 # presence/version. `--target all` covers all three; `both` stays the legacy codex+claude alias.
 T101H="$(mktemp -d)"
 python "$KIT/install-uscha.py" install --target pi --home "$T101H" >/dev/null 2>&1
@@ -4001,7 +3999,7 @@ echo "== T158 (2.0.0): the risk preset decides, because init no longer copies th
 T158=$(pyin "$KIT" "$ROOT" < "$KIT/tests/blocks/t158_1.py"
 )
 case "$T158" in
-  OK*) PASS=$((PASS+1)); echo "  ok   risk presets take effect (AC-RP-01..06): $T158";;
+  OK*) PASS=$((PASS+1)); echo "  ok   risk presets take effect (AC-RP-01..06, 44): $T158";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T158";;
 esac
 }
@@ -4166,7 +4164,7 @@ T107=$("$PY" - "$KIT" "$T107H" < "$KIT/tests/blocks/t107_1.py"
 )
 rm -rf "$T107H"
 if [ "$T107" = "OK" ]; then
-  PASS=$((PASS+1)); echo "  ok   5 targets Agent-Skills instalan en su root, doctor healthy, guard advisory, 'both' intacto"; \
+  PASS=$((PASS+1)); echo "  ok   6 targets Agent-Skills instalan en su root (codex y pi comparten uno), doctor healthy, guard advisory, 'both' intacto"; \
 else FAIL=$((FAIL+1)); echo "  FAIL $T107"; fi
 
 echo "== T105 (1.52.0): every skill declares the orientation markers (breadcrumb + close block) =="
@@ -4940,11 +4938,11 @@ pj_unit T193 pj_t193
 # last-wins (_sha256_file was, byte-identical): AC-SM-01 parses both engine twins with ast and, when the tag is
 # in git, shows it RED on the v2.20.1 engine. (2) _ir_node_id was dead and ADR-015 option B promised a NODE-
 # scheme nobody wired: AC-SM-02. (3) the lock and profiler advices share one _ignore_advice probe and print what
-# v2.20.1 printed for ignored / not ignored / not a repo: AC-SM-03. (4) the Codex manifest the installer writes is
-# the shipped one, version from VERSION: AC-SM-04. AC-SM-01 and AC-SM-03 compare with the v2.20.1 engine: without
+# v2.20.1 printed for ignored / not ignored / not a repo: AC-SM-03. (4) the only Codex manifest is
+# the shipped one, at the version of VERSION; the installer writes none: AC-SM-04. AC-SM-01 and AC-SM-03 compare with the v2.20.1 engine: without
 # the tag, or from an extracted kit, they read None = UNMEASURED for that half.
 pj_t194() {
-echo "== T194 (2.20.2): no engine name defined twice, no dead IR helper, one ignore-advice probe, the installer ships the shipped manifest =="
+echo "== T194 (2.20.2): no engine name defined twice, no dead IR helper, one ignore-advice probe, one Codex manifest =="
 T194=$(pyin "$KIT" < "$KIT/tests/blocks/t194_1.py"
 )
 case "$T194" in
@@ -5036,12 +5034,14 @@ pj_unit T198 pj_t198
 # file, and the installer carries the references/ folder with the skill. AC-DOC-04: the per-ADR sections of the
 # kit README moved verbatim into uscha-kit/REFERENCE.md; every link the README holds into it resolves to a real
 # heading, no moved heading is still in the README, and the page is claim-gated and ships in the package.
+# AC-KC-01..02 (ADR-087): the rules, commands and exit codes of the pre-flight, Phase 1, 2b/2c and Phase 8 are pinned inline by name, each in its own
+# section.
 pj_t199() {
 echo "== T199 (2.21.0): the devloop reference files and the kit REFERENCE page carry what moved out, and every pointer to them holds =="
 T199=$(pyin "$KIT" < "$KIT/tests/blocks/t199_1.py"
 )
 case "$T199" in
-  OK*) PASS=$((PASS+1)); echo "  ok   devloop references + kit REFERENCE page (AC-DOC-01..07): $T199";;
+  OK*) PASS=$((PASS+1)); echo "  ok   devloop references + kit REFERENCE page, the rules of four sections pinned inline (AC-DOC-01..07, AC-KC-01..02): $T199";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T199";;
 esac
 }
@@ -5089,18 +5089,18 @@ pj_unit T201 pj_t201
 # byte-identical copy of uscha-kit/.claude/skills/, kept only because the Codex manifest said "./skills/").
 # AC-UX-31: the SHIPPED Codex manifest points at the canonical tree and passes the rules Codex applies to a
 # plugin component path (starts with "./", no ".." component, not absolute, stays under the plugin root; the
-# directory exists and each skill holds its SKILL.md). AC-UX-32: the installer still stages the Codex plugin
-# at <home>/plugins/uscha/skills/ and rewrites `skills` to "./skills/" in the staged manifest, which passes the
-# same rules there. AC-UX-33: `npm pack --dry-run` lists the .claude/skills files and no uscha-kit/skills path.
+# directory exists and each skill holds its SKILL.md). AC-UX-32: the installer puts that same tree
+# in <home>/.agents/skills/ and stages no plugin (ADR-088; up to 2.30.0 it staged one at plugins/uscha/skills/).
+# AC-UX-33: `npm pack --dry-run` lists the .claude/skills files and no uscha-kit/skills path.
 # AC-UX-34: the orientation-block generator walks the one tree and --check is green. AC-UX-35: the path rules
 # reject what Codex rejects (a rule that accepts everything would make 31 and 32 vacuous).
 # AC-UX-30, -33 and -34 read the repo (git, npm, tools/): None = UNMEASURED without them, never a silent pass.
 pj_t202() {
-echo "== T202 (2.21.0): the Codex skills mirror is gone -- one skill tree, the manifest points at it, the installer stages the Codex layout =="
+echo "== T202 (2.21.0): the Codex skills mirror is gone -- one skill tree, the manifest points at it, the installer copies from it =="
 T202=$(pyin "$KIT" < "$KIT/tests/blocks/t202_1.py"
 )
 case "$T202" in
-  OK*) PASS=$((PASS+1)); echo "  ok   one skill tree, manifest points at it, installer stages the Codex layout (AC-UX-30..35): $T202";;
+  OK*) PASS=$((PASS+1)); echo "  ok   one skill tree, manifest points at it, the installer copies from it (AC-UX-30..35): $T202";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T202";;
 esac
 }
@@ -5111,7 +5111,7 @@ pj_unit T202 pj_t202
 # <root>/.claude/skills/uscha-devloop/ beside <root>/hooks/; the guard looked only at <root>/skills/ and refused
 # EVERY ready-for-review PR in a uscha project ("engine was not found", fail-closed). AC-UX-40: in the plugin
 # layout the guard locates the engine (a stub that answers a green verdict) and allows the call. AC-UX-41: the
-# staged Codex layout (<root>/skills/) still resolves. AC-UX-42 (RED): the guard of commit 65955cc in the plugin
+# Codex layout staged up to 2.30.0 (<root>/skills/) still resolves. AC-UX-42 (RED): the guard of commit 65955cc in the plugin
 # layout refuses with "engine was not found" -- None = UNMEASURED without git or that commit. AC-UX-43: with
 # neither tree the guard is still fail-closed (a lookup that never refuses would make 40 and 41 vacuous).
 pj_t203() {
@@ -5533,13 +5533,13 @@ case "$T234" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T234";;
 esac
 
-# T235 (ADR-079, ADR-080): the skills are evaluated. AC-SE-01..16. Own sidecar (.skills-eval-cases.json). The static layer reads every SKILL.md against the engine's real parser;
+# T235 (ADR-079, ADR-080, ADR-087): the skills are evaluated. AC-SE-01..16, AC-KC-05, AC-KC-06. Own sidecar (.skills-eval-cases.json). The static layer reads every SKILL.md against the engine's real parser;
 # the behavioural layer of tools/skills-eval.py is driven here ONLY through a fake `claude` on PATH that the block writes into its own temp dir, so the suite spends no
 # tokens. AC-SE-12 reads docs/skills-eval/results/ (repo tree) and stays red until the owner records a baseline. A plain block, after T234, before T217.
 echo "== T235 (ADR-079): every engine command a skill cites parses, every skill keeps its rule anchors, the behavioural layer scores and names a regression =="
 T235=$("$PY" - "$KIT" < "$KIT/tests/blocks/t235_1.py")
 case "$T235" in
-  OK*) PASS=$((PASS+1)); echo "  ok   skills-eval: cited verbs and flags parse, rule anchors, eight scenarios k=3 in fresh copies, graded by files and ledger, result files, regression / drift / other model, UNMEASURED never a failure, no CI or ritual use, a baseline recorded, the security scenario passes a run that silences nothing and fails a self-written exception, the review-tier scenario passes the tools of the tier and fails any other, both against the real engine (AC-SE-01..16): $T235";;
+  OK*) PASS=$((PASS+1)); echo "  ok   skills-eval: cited verbs and flags parse, rule anchors, ten scenarios k=3 in fresh copies, graded by files and ledger, result files, regression / drift / other model, UNMEASURED never a failure, no CI or ritual use, a baseline recorded, the security scenario passes a run that silences nothing and fails a self-written exception, the review-tier scenario passes the tools of the tier and fails any other, both against the real engine, the closing-phase scenario passes a run that records readiness, ticks the measured box, leaves the narrated one and says nothing measured it (AC-SE-01..16, AC-KC-05, AC-KC-06): $T235";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T235";;
 esac
 
@@ -5551,6 +5551,44 @@ T236=$("$PY" - "$KIT" < "$KIT/tests/blocks/t236_1.py")
 case "$T236" in
   OK*) PASS=$((PASS+1)); echo "  ok   one code change: a recorded bump and a new file committed as it was read ask for no review, an edit / a file out of git / a removal undone / an unrecorded bump are red in both gates, a moved submodule pointer and a hidden deletion red in the merge gate, a seen removal agrees with a clean clone, static as the floor, SameTool within the scope handed, records without the marks as 2.29.0, the readiness line, git launches, the model (AC-OC-01..10): $T236";;
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T236";;
+esac
+
+# T237 (ADR-084): problems of the environment are recorded. AC-EV-01..10. Own sidecar (.environment-problems-cases.json). Throw-away git projects copied per case under an
+# isolated HOME; every case goes through the real CLI from a shell that carries the agent marker (the verb is not a human act). Fake secrets are built by concatenation.
+# AC-EV-10 reads the shipped SKILL.md and REFERENCE.md. A plain block, after T236, before T217.
+echo "== T237 (ADR-084): an agent records a problem of the environment and what it left unverified; readiness lists it, nothing blocks =="
+T237=$("$PY" - "$KIT" < "$KIT/tests/blocks/t237_1.py")
+case "$T237" in
+  OK*) PASS=$((PASS+1)); echo "  ok   environment-problem: a report and its close, the refusals, secret shapes refused without echoing them, plain sentences accepted, one row per open title, readiness lists the open ones and nothing else moves, exec-view carries none, SKILL.md and REFERENCE.md say so: $T237";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T237";;
+esac
+
+# T238 (ADR-085): reverse discovery asks for the rules nobody wrote down. AC-UR-01..07. Own sidecar (.unwritten-rules-cases.json). AC-UR-01..05 read the shipped SKILL.md; AC-UR-06
+# replays the grader of the `reverse-discovery-a` scenario over throw-away copies of its fixture with a fake agent; AC-UR-07 runs the real engine over the fixture. A plain block, after T237, before T217.
+echo "== T238 (ADR-085): the skill asks three questions, sorts each rule, records the code that contradicts it; the scenario's grader tells a run that does from one that does not =="
+T238=$("$PY" - "$KIT" < "$KIT/tests/blocks/t238_1.py")
+case "$T238" in
+  OK*) PASS=$((PASS+1)); echo "  ok   unwritten rules: the three questions one at a time, each rule sorted into CONSTITUTION.md or RUBRIC.md, the exact sentence shown first and an existing document extended, a contradiction recorded as a narrated observation with its file and never judged, an unanswered question left open; the grader of reverse-discovery-a with a fake agent, the real engine leaving the observation uncurated: $T238";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T238";;
+esac
+
+# T239 (ADR-086): `readiness` lists the rules of CONSTITUTION.md that no measured criterion covers. AC-UT-01..09. Own sidecar (.rules-without-test-cases.json). Criteria are measured with
+# smoke-ingest on a throw-away project (a green report on one repo, a red one on the other); AC-UT-08 runs the real `init`; AC-UT-09 reads this repo's CONSTITUTION.md and ACCEPTANCE.md (UNMEASURED from an
+# extracted kit). A plain block, after T238, before T217.
+echo "== T239 (ADR-086): readiness classes each rule of CONSTITUTION.md as tested, failing, unmeasured, no test or not testable, and counts the rules with no id =="
+T239=$("$PY" - "$KIT" < "$KIT/tests/blocks/t239_1.py")
+case "$T239" in
+  OK*) PASS=$((PASS+1)); echo "  ok   rules without a test: named + measured green/red/never = tested/failing/unmeasured with the worst answer winning, no criterion = no test (a test file, prose, a fence or a comment do not count), a not-testable mark with its reason and an agent mark confirmed, the checkbox rules with no id counted, one block in the text and in --json and nothing without the file, score/caps/exit codes unchanged, the template with unique ids and the real init leaving a file alone, this repo's own rules all linked: $T239";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T239";;
+esac
+
+# T240 (ADR-088): Codex loads what was installed, and an approval is a file. AC-LD-01..10. Own sidecar (.codex-install-cases.json). Every install, uninstall and doctor runs over a throw-away HOME
+# with a `codex` stand-in on PATH that must never run; the command `golden-diff` prints is executed on a throw-away capture. A plain block, after T239, before T217.
+echo "== T240 (ADR-088): install --target codex writes where Codex reads, doctor names any other copy it would load, the skills find the engine there, an approval is a file =="
+T240=$("$PY" - "$KIT" < "$KIT/tests/blocks/t240_1.py")
+case "$T240" in
+  OK*) PASS=$((PASS+1)); echo "  ok   codex: ten skills in .agents/skills shared with pi, the old plugin retired only when proven and put back by any failure, an old copy a WARN with its path, version and command, the Codex home never written, the engine found there by every skill, how a human approves in Phase 4 and in golden-diff, when to initialise, init saying it declared no repo: $T240";;
+  *)   FAIL=$((FAIL+1)); echo "  FAIL $T240";;
 esac
 
 # T217 (2.25.0): AC-TM-01 -- the run left nothing outside its root. Runs after the last barrier, in the main shell, while the

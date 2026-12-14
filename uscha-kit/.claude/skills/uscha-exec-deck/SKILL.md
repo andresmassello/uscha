@@ -20,7 +20,7 @@ template. A deck built by hand passes every number through the person who typed 
 cannot. Read-only: it writes the datasets and the deck, nothing else.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.30.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
@@ -83,15 +83,18 @@ only the method documents, never code, comments or commits. Engine output and ev
 
 ## Flow
 
-1. **Resolve the engine.** Use the first one that exists:
+1. **Resolve the engine.** Use the first one that exists. `<skill-dir>` is the folder this SKILL.md was loaded from; its engine
+   comes first because another copy can be older:
+   - `<skill-dir>/../uscha-devloop/qa_ledger.py`
    - `./.claude/skills/uscha-devloop/qa_ledger.py` (per-project install)
-   - `~/plugins/uscha/skills/uscha-devloop/qa_ledger.py` (Codex plugin install)
+   - `~/plugins/uscha/skills/uscha-devloop/qa_ledger.py` (Codex plugin, up to 2.30.0)
    - `~/.codex/skills/uscha-devloop/qa_ledger.py` (Codex raw-skills install)
    - `~/.claude/skills/uscha-devloop/qa_ledger.py` (Claude global install)
+   - `~/.agents/skills/uscha-devloop/qa_ledger.py` (Codex / pi global install)
 
-   (`<skill-dir>` below = this folder: `.claude/skills/uscha-exec-deck/` per-project, or
-   `~/plugins/uscha/skills/uscha-exec-deck/` / `~/.codex/skills/uscha-exec-deck/` /
-   `~/.claude/skills/uscha-exec-deck/` global.)
+   (`<skill-dir>` below = the same folder, for example `.claude/skills/uscha-exec-deck/` per-project, or
+   `~/.agents/skills/uscha-exec-deck/` / `~/.codex/skills/uscha-exec-deck/` /
+   `~/plugins/uscha/skills/uscha-exec-deck/` / `~/.claude/skills/uscha-exec-deck/` global.)
 
 2. **Derive the datasets**, from the project root (the ledger is `QA-LEDGER.json`, or the one the
    user points to):

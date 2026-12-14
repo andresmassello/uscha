@@ -34,7 +34,7 @@ are no backport branches. `npx @andresmassello/uscha@latest` is the supported en
 
 | Component | Why it matters |
 |---|---|
-| `uscha-kit/install-uscha.py` | writes into `~/.claude`, `~/.agents`, `~/.cursor`, … and registers a hook |
+| `uscha-kit/install-uscha.py` | writes into `~/.claude`, `~/.agents`, `~/.cursor`, … and registers a hook; removes the `~/plugins/uscha` an earlier version left; reads `~/.codex` and never writes there |
 | `uscha-kit/hooks/block-approved-writes.py` | a `PreToolUse` hook — it sees every tool call |
 | `bin/uscha.js` | the npm entry point that launches the Python installer |
 | `qa_ledger.py` report parsers | ingest JUnit/coverage/linter XML and JSON from your build |

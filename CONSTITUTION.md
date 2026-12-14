@@ -14,6 +14,7 @@ readiness until a human `--resolve`s it.
 
 - **INV-CANON-01 — The canonical source of the kit is `uscha-kit/`.** Zips and doc snapshots in
   Downloads are builds; in any conflict, this repo wins.
+  (not testable: it says which copy wins in a conflict, and a person applies it) (origin: agent, confirmed: 2026-12-13)
 
 - **INV-TRUTH-01 — No document may claim what the engine does not do.** Every claim in `docs/`
   must be backed by what `qa_ledger.py` actually does. Under-claim, then wire, then re-claim.

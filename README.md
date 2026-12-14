@@ -56,7 +56,7 @@ binary on PATH reads "binary found, not wired into Claude". The MCP check reads 
 configuration, for `--target codex` too. It only reports: it installs nothing, asks nothing and
 runs none of the commands it prints, and it never changes an exit code.
 
-**Kit v2.30.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
+**Kit v2.31.0** <!-- uscha:version --> · [uscha.dev](https://uscha.dev) ·
 [changelog](https://github.com/andresmassello/uscha/blob/main/uscha-kit/CHANGELOG.md)
 (the per-release changelogs live in the repo, not in the npm tarball)
 
@@ -96,7 +96,7 @@ and see which file, which test, and when.
 | `/uscha-status` | One-line progress readout, in chat |
 | `/uscha-exec-deck` | Client-facing acceptance deck (HTML, offline, EN/ES) rendered from the measured datasets; marked as a draft when the evidence is not current |
 
-**A measurement engine** (`qa_ledger.py`, 80 subcommands, Python stdlib) that ingests
+**A measurement engine** (`qa_ledger.py`, 81 subcommands, Python stdlib) that ingests
 evidence from **11 language stacks** — maven, gradle, ant, python, node, go, rust, dotnet,
 cpp, swift, flutter — and computes a readiness score with hard caps and visible provenance.
 
@@ -107,9 +107,9 @@ The target and install-path columns mirror `TARGETS`/`SKILL_ROOTS` in the instal
 
 | target | agent | installs to | INV-GOLDEN-01 | exercised against a real agent |
 |---|---|---|---|---|
-| `codex` | Codex | `~/plugins/uscha` | advisory | **yes** |
+| `codex` | Codex | `~/.agents/skills` (shared with `pi`) | advisory | **yes** |
 | `claude` | Claude Code | `~/.claude/skills` | **enforced** (PreToolUse hook, best-effort) | **yes** |
-| `pi` | pi (Earendil) | `~/.agents/skills` | advisory | no — placement + read-back only |
+| `pi` | pi (Earendil) | `~/.agents/skills` (shared with `codex`) | advisory | no — placement + read-back only |
 | `cursor` | Cursor | `~/.cursor/skills` | advisory | no — placement + read-back only |
 | `copilot` | VS Code / Copilot | `~/.copilot/skills` | advisory | no — placement + read-back only |
 | `gemini` | Gemini CLI | `~/.gemini/skills` | advisory | no — placement + read-back only |
@@ -270,7 +270,7 @@ automatic tool can perform: a human verdict.
    from the compiled code: 0.815 measured (12 archetypes) — names AND behaviour
 ```
 
-**What each arrow is, in the engine (80 subcommands, all measured):**
+**What each arrow is, in the engine (81 subcommands, all measured):**
 
 | Leg | Subcommands | What it establishes |
 |---|---|---|
