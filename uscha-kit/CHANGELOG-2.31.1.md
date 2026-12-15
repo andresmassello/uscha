@@ -77,4 +77,4 @@ Five rounds, each with code-review, judgment-day (two blind judges in round 2) a
   review's and the floor's) are against different commits, so none of the calls repeats and nothing was changed. This release states no count: two
   measurements of it disagreed.
 
-Suite: __SUITE__ checks · 0 fail; acceptance __ACC__.
+Suite: 534 checks · 0 fail; acceptance 1035/1037.

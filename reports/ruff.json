@@ -1048,25 +1048,6 @@
     "code": "E402",
     "end_location": {
       "column": 26,
-      "row": 8600
-    },
-    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
-    "fix": null,
-    "location": {
-      "column": 1,
-      "row": 8600
-    },
-    "message": "Module level import not at top of file",
-    "name": "module-import-not-at-top-of-file",
-    "noqa_row": 8600,
-    "severity": "error",
-    "url": "https://docs.astral.sh/ruff/rules/module-import-not-at-top-of-file"
-  },
-  {
-    "cell": null,
-    "code": "E402",
-    "end_location": {
-      "column": 24,
       "row": 8601
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
@@ -1083,20 +1064,39 @@
   },
   {
     "cell": null,
+    "code": "E402",
+    "end_location": {
+      "column": 24,
+      "row": 8602
+    },
+    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 8602
+    },
+    "message": "Module level import not at top of file",
+    "name": "module-import-not-at-top-of-file",
+    "noqa_row": 8602,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/module-import-not-at-top-of-file"
+  },
+  {
+    "cell": null,
     "code": "E741",
     "end_location": {
       "column": 54,
-      "row": 9800
+      "row": 9801
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 53,
-      "row": 9800
+      "row": 9801
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 9800,
+    "noqa_row": 9801,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1105,17 +1105,17 @@
     "code": "E741",
     "end_location": {
       "column": 36,
-      "row": 9855
+      "row": 9856
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 35,
-      "row": 9855
+      "row": 9856
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 9855,
+    "noqa_row": 9856,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1124,17 +1124,17 @@
     "code": "B904",
     "end_location": {
       "column": 53,
-      "row": 10390
+      "row": 10391
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 10390
+      "row": 10391
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 10390,
+    "noqa_row": 10391,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1143,17 +1143,17 @@
     "code": "B904",
     "end_location": {
       "column": 55,
-      "row": 10472
+      "row": 10473
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 10472
+      "row": 10473
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 10472,
+    "noqa_row": 10473,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1162,17 +1162,17 @@
     "code": "B904",
     "end_location": {
       "column": 105,
-      "row": 10481
+      "row": 10482
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 10481
+      "row": 10482
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 10481,
+    "noqa_row": 10482,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1181,7 +1181,7 @@
     "code": "E731",
     "end_location": {
       "column": 103,
-      "row": 10926
+      "row": 10927
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": {
@@ -1191,11 +1191,11 @@
           "content": "def _SX_DIGEST(v):\n    return isinstance(v, str) and (v in (\"absent\", \"dir\") or _SX_HEX.match(v) is not None)",
           "end_location": {
             "column": 103,
-            "row": 10926
+            "row": 10927
           },
           "location": {
             "column": 1,
-            "row": 10926
+            "row": 10927
           }
         }
       ],
@@ -1203,11 +1203,11 @@
     },
     "location": {
       "column": 1,
-      "row": 10926
+      "row": 10927
     },
     "message": "Do not assign a `lambda` expression, use a `def`",
     "name": "lambda-assignment",
-    "noqa_row": 10926,
+    "noqa_row": 10927,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/lambda-assignment"
   },
@@ -1216,17 +1216,17 @@
     "code": "E702",
     "end_location": {
       "column": 29,
-      "row": 12082
+      "row": 12083
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 28,
-      "row": 12082
+      "row": 12083
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 12082,
+    "noqa_row": 12083,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1235,17 +1235,17 @@
     "code": "E702",
     "end_location": {
       "column": 32,
-      "row": 12090
+      "row": 12091
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 31,
-      "row": 12090
+      "row": 12091
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 12090,
+    "noqa_row": 12091,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1254,17 +1254,17 @@
     "code": "E702",
     "end_location": {
       "column": 29,
-      "row": 12111
+      "row": 12112
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 28,
-      "row": 12111
+      "row": 12112
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 12111,
+    "noqa_row": 12112,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1273,17 +1273,17 @@
     "code": "E702",
     "end_location": {
       "column": 29,
-      "row": 12115
+      "row": 12116
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 28,
-      "row": 12115
+      "row": 12116
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 12115,
+    "noqa_row": 12116,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1292,17 +1292,17 @@
     "code": "E741",
     "end_location": {
       "column": 31,
-      "row": 12311
+      "row": 12335
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 30,
-      "row": 12311
+      "row": 12335
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 12311,
+    "noqa_row": 12335,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1311,17 +1311,17 @@
     "code": "E741",
     "end_location": {
       "column": 28,
-      "row": 12472
+      "row": 12511
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 27,
-      "row": 12472
+      "row": 12511
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 12472,
+    "noqa_row": 12511,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1330,17 +1330,17 @@
     "code": "E741",
     "end_location": {
       "column": 32,
-      "row": 16386
+      "row": 16427
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 31,
-      "row": 16386
+      "row": 16427
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 16386,
+    "noqa_row": 16427,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1349,17 +1349,17 @@
     "code": "E741",
     "end_location": {
       "column": 78,
-      "row": 16429
+      "row": 16470
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 77,
-      "row": 16429
+      "row": 16470
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 16429,
+    "noqa_row": 16470,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1368,17 +1368,17 @@
     "code": "B034",
     "end_location": {
       "column": 32,
-      "row": 16932
+      "row": 16973
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 16932
+      "row": 16973
     },
     "message": "`re.split` should pass `maxsplit` and `flags` as keyword arguments to avoid confusion due to unintuitive argument positions",
     "name": "re-sub-positional-args",
-    "noqa_row": 16932,
+    "noqa_row": 16973,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/re-sub-positional-args"
   },
@@ -1387,17 +1387,17 @@
     "code": "E741",
     "end_location": {
       "column": 32,
-      "row": 17172
+      "row": 17213
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 31,
-      "row": 17172
+      "row": 17213
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 17172,
+    "noqa_row": 17213,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1406,17 +1406,17 @@
     "code": "E741",
     "end_location": {
       "column": 27,
-      "row": 17175
+      "row": 17216
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 26,
-      "row": 17175
+      "row": 17216
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 17175,
+    "noqa_row": 17216,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1425,17 +1425,17 @@
     "code": "E741",
     "end_location": {
       "column": 59,
-      "row": 17180
+      "row": 17221
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 58,
-      "row": 17180
+      "row": 17221
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 17180,
+    "noqa_row": 17221,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1444,17 +1444,17 @@
     "code": "E741",
     "end_location": {
       "column": 10,
-      "row": 17283
+      "row": 17324
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 17283
+      "row": 17324
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 17283,
+    "noqa_row": 17324,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1463,17 +1463,17 @@
     "code": "B007",
     "end_location": {
       "column": 16,
-      "row": 18669
+      "row": 18710
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 12,
-      "row": 18669
+      "row": 18710
     },
     "message": "Loop control variable `node` not used within loop body",
     "name": "unused-loop-control-variable",
-    "noqa_row": 18669,
+    "noqa_row": 18710,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-loop-control-variable"
   },
@@ -1482,17 +1482,17 @@
     "code": "E741",
     "end_location": {
       "column": 14,
-      "row": 20125
+      "row": 20166
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 13,
-      "row": 20125
+      "row": 20166
     },
     "message": "Ambiguous variable name: `l`",
     "name": "ambiguous-variable-name",
-    "noqa_row": 20125,
+    "noqa_row": 20166,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/ambiguous-variable-name"
   },
@@ -1501,17 +1501,17 @@
     "code": "E702",
     "end_location": {
       "column": 29,
-      "row": 20506
+      "row": 20547
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 28,
-      "row": 20506
+      "row": 20547
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 20506,
+    "noqa_row": 20547,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1520,17 +1520,17 @@
     "code": "E702",
     "end_location": {
       "column": 42,
-      "row": 20506
+      "row": 20547
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 41,
-      "row": 20506
+      "row": 20547
     },
     "message": "Multiple statements on one line (semicolon)",
     "name": "multiple-statements-on-one-line-semicolon",
-    "noqa_row": 20506,
+    "noqa_row": 20547,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
   },
@@ -1539,17 +1539,17 @@
     "code": "B904",
     "end_location": {
       "column": 96,
-      "row": 21543
+      "row": 21619
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 21542
+      "row": 21618
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 21542,
+    "noqa_row": 21618,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1558,7 +1558,7 @@
     "code": "F541",
     "end_location": {
       "column": 68,
-      "row": 22517
+      "row": 22593
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": {
@@ -1568,11 +1568,11 @@
           "content": "\"hook .ps1 registered but no powershell/pwsh on PATH\"",
           "end_location": {
             "column": 68,
-            "row": 22517
+            "row": 22593
           },
           "location": {
             "column": 14,
-            "row": 22517
+            "row": 22593
           }
         }
       ],
@@ -1580,11 +1580,11 @@
     },
     "location": {
       "column": 14,
-      "row": 22517
+      "row": 22593
     },
     "message": "f-string without any placeholders",
     "name": "f-string-missing-placeholders",
-    "noqa_row": 22517,
+    "noqa_row": 22593,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/f-string-missing-placeholders"
   },
@@ -1593,17 +1593,17 @@
     "code": "B904",
     "end_location": {
       "column": 74,
-      "row": 23073
+      "row": 23149
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 23073
+      "row": 23149
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 23073,
+    "noqa_row": 23149,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1612,7 +1612,7 @@
     "code": "E731",
     "end_location": {
       "column": 61,
-      "row": 23342
+      "row": 23418
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": {
@@ -1622,11 +1622,11 @@
           "content": "def strip(p):\n        return (p[len(prefix) + 1:] if prefix else p)",
           "end_location": {
             "column": 61,
-            "row": 23342
+            "row": 23418
           },
           "location": {
             "column": 5,
-            "row": 23342
+            "row": 23418
           }
         }
       ],
@@ -1634,11 +1634,11 @@
     },
     "location": {
       "column": 5,
-      "row": 23342
+      "row": 23418
     },
     "message": "Do not assign a `lambda` expression, use a `def`",
     "name": "lambda-assignment",
-    "noqa_row": 23342,
+    "noqa_row": 23418,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/lambda-assignment"
   },
@@ -1647,17 +1647,17 @@
     "code": "B904",
     "end_location": {
       "column": 52,
-      "row": 23532
+      "row": 23608
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 9,
-      "row": 23531
+      "row": 23607
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 23531,
+    "noqa_row": 23607,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1666,17 +1666,17 @@
     "code": "B904",
     "end_location": {
       "column": 79,
-      "row": 25169
+      "row": 25245
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 13,
-      "row": 25169
+      "row": 25245
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 25169,
+    "noqa_row": 25245,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -1685,7 +1685,7 @@
     "code": "F841",
     "end_location": {
       "column": 20,
-      "row": 26674
+      "row": 26750
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": {
@@ -1695,11 +1695,11 @@
           "content": "_rtype",
           "end_location": {
             "column": 20,
-            "row": 26674
+            "row": 26750
           },
           "location": {
             "column": 15,
-            "row": 26674
+            "row": 26750
           }
         }
       ],
@@ -1707,11 +1707,11 @@
     },
     "location": {
       "column": 15,
-      "row": 26674
+      "row": 26750
     },
     "message": "Local variable `rtype` is assigned to but never used",
     "name": "unused-variable",
-    "noqa_row": 26674,
+    "noqa_row": 26750,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-variable"
   },
@@ -1720,17 +1720,17 @@
     "code": "B904",
     "end_location": {
       "column": 57,
-      "row": 27994
+      "row": 28070
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\.claude\\skills\\uscha-devloop\\_qa_ledger_impl.py",
     "fix": null,
     "location": {
       "column": 13,
-      "row": 27994
+      "row": 28070
     },
     "message": "Within an `except` clause, raise exceptions with `raise ... from err` or `raise ... from None` to distinguish them from errors in exception handling",
     "name": "raise-without-from-inside-except",
-    "noqa_row": 27994,
+    "noqa_row": 28070,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/raise-without-from-inside-except"
   },
@@ -6603,6 +6603,25 @@
   },
   {
     "cell": null,
+    "code": "E402",
+    "end_location": {
+      "column": 22,
+      "row": 174
+    },
+    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t123_1.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 174
+    },
+    "message": "Module level import not at top of file",
+    "name": "module-import-not-at-top-of-file",
+    "noqa_row": 174,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/module-import-not-at-top-of-file"
+  },
+  {
+    "cell": null,
     "code": "E401",
     "end_location": {
       "column": 47,
@@ -7089,6 +7108,25 @@
     "noqa_row": 86,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/multiple-statements-on-one-line-semicolon"
+  },
+  {
+    "cell": null,
+    "code": "E402",
+    "end_location": {
+      "column": 22,
+      "row": 115
+    },
+    "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t125_1.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 115
+    },
+    "message": "Module level import not at top of file",
+    "name": "module-import-not-at-top-of-file",
+    "noqa_row": 115,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/module-import-not-at-top-of-file"
   },
   {
     "cell": null,
@@ -19597,7 +19635,7 @@
     "code": "B007",
     "end_location": {
       "column": 13,
-      "row": 382
+      "row": 384
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t237_1.py",
     "fix": {
@@ -19607,11 +19645,11 @@
           "content": "_repo",
           "end_location": {
             "column": 13,
-            "row": 382
+            "row": 384
           },
           "location": {
             "column": 9,
-            "row": 382
+            "row": 384
           }
         }
       ],
@@ -19619,11 +19657,11 @@
     },
     "location": {
       "column": 9,
-      "row": 382
+      "row": 384
     },
     "message": "Loop control variable `repo` not used within loop body",
     "name": "unused-loop-control-variable",
-    "noqa_row": 382,
+    "noqa_row": 384,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-loop-control-variable"
   },
@@ -19632,7 +19670,7 @@
     "code": "B007",
     "end_location": {
       "column": 24,
-      "row": 382
+      "row": 384
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t237_1.py",
     "fix": {
@@ -19642,11 +19680,11 @@
           "content": "_ev",
           "end_location": {
             "column": 24,
-            "row": 382
+            "row": 384
           },
           "location": {
             "column": 22,
-            "row": 382
+            "row": 384
           }
         }
       ],
@@ -19654,11 +19692,11 @@
     },
     "location": {
       "column": 22,
-      "row": 382
+      "row": 384
     },
     "message": "Loop control variable `ev` not used within loop body",
     "name": "unused-loop-control-variable",
-    "noqa_row": 382,
+    "noqa_row": 384,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-loop-control-variable"
   },
@@ -19667,7 +19705,7 @@
     "code": "B007",
     "end_location": {
       "column": 13,
-      "row": 462
+      "row": 464
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t237_1.py",
     "fix": {
@@ -19677,11 +19715,11 @@
           "content": "_repo",
           "end_location": {
             "column": 13,
-            "row": 462
+            "row": 464
           },
           "location": {
             "column": 9,
-            "row": 462
+            "row": 464
           }
         }
       ],
@@ -19689,11 +19727,11 @@
     },
     "location": {
       "column": 9,
-      "row": 462
+      "row": 464
     },
     "message": "Loop control variable `repo` not used within loop body",
     "name": "unused-loop-control-variable",
-    "noqa_row": 462,
+    "noqa_row": 464,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-loop-control-variable"
   },
@@ -19702,7 +19740,7 @@
     "code": "B007",
     "end_location": {
       "column": 28,
-      "row": 462
+      "row": 464
     },
     "filename": "C:\\Work\\AI\\SpecLoop\\uscha-kit\\tests\\blocks\\t237_1.py",
     "fix": {
@@ -19712,11 +19750,11 @@
           "content": "_un",
           "end_location": {
             "column": 28,
-            "row": 462
+            "row": 464
           },
           "location": {
             "column": 26,
-            "row": 462
+            "row": 464
           }
         }
       ],
@@ -19724,11 +19762,11 @@
     },
     "location": {
       "column": 26,
-      "row": 462
+      "row": 464
     },
     "message": "Loop control variable `un` not used within loop body",
     "name": "unused-loop-control-variable",
-    "noqa_row": 462,
+    "noqa_row": 464,
     "severity": "error",
     "url": "https://docs.astral.sh/ruff/rules/unused-loop-control-variable"
   },
