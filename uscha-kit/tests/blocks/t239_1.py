@@ -8,7 +8,7 @@ ENG = os.path.join(kit, ".claude", "skills", "uscha-devloop", "qa_ledger.py")
 INSTALLER = os.path.join(kit, "install-uscha.py")
 NL = chr(10)
 res, why = {}, {}
-# ADR-086 (AC-UT-01..09): `readiness` lists the rules of CONSTITUTION.md that no measured criterion covers. A criterion is measured here with
+# ADR-086 (AC-UT-01..10): `readiness` lists the rules of CONSTITUTION.md that no measured criterion covers. A criterion is measured here with
 # smoke-ingest (a green report on one repo closes the criteria it names, a red report on the other vetoes them): it is the shortest honest evidence.
 OWN = tempfile.mkdtemp(prefix="uscha-ut-")          # every temp dir of this block lives under it
 HOME_ISO = os.path.join(OWN, "home")
@@ -218,7 +218,7 @@ def case05():
            + "- [x] **INV-B-01 — ticked.** x" + NL
            + "- [ ] Secrets never in logs          <!-- CWE-532 -->" + NL
            + "- [ ] Another one without an id" + NL
-           + "  - [ ] a nested one without an id" + NL
+           + "  - [ ] a nested one without an id" + NL + "- [ ]" + NL        # an empty box is no item without an id
            + "- **INV-C-01 — a plain bold bullet.**" + NL
            + "- A plain bullet with no id" + NL
            + "A paragraph that says INV-D-01 is a rule." + NL + NL
@@ -239,17 +239,17 @@ def case05():
     d2 = proj("c05b", con.replace(NL, chr(13) + NL), acc("- [ ] AC-01 - nothing"))
     if classes(rj(d2)) != classes(o) or (rj(d2) or {}).get("without_id") != 3:
         bad.append("a CRLF file reads differently")
-    # the id is read whole whatever follows it: a colon, the closing bold, more text. A plain bullet with none of the dashes is not a rule.
+    # the id is read whole whatever follows it: a colon, the closing bold, more text; in a plain bullet too (JA2-03). A plain bullet with no BOLD id is prose.
     con3 = ("# Constitution" + NL + "- [ ] **INV-SEC-01: a colon.** x" + NL + "- [ ] **INV-SEC-02: another.** x" + NL + "- [ ] **INV-SEC-03** closed first" + NL
             + "- [ ] INV-SEC-04: no bold" + NL + "- **INV-SEC-05: a plain bullet with a colon.**" + NL + "- **INV-SEC-06**: a plain bullet closed first" + NL
             + "- **INV-SEC-07 - a hyphen.** x" + NL + "- **INV-SEC-08--no space.** x" + NL)
     o3 = rj(proj("c05d", con3, acc("- [ ] AC-01 - (INV-SEC-01)")))
-    expect(o3, {"unmeasured": ["INV-SEC-01"], "no_test": ["INV-SEC-02", "INV-SEC-03", "INV-SEC-04", "INV-SEC-07", "INV-SEC-08"]}, "what follows the id", bad)
+    expect(o3, {"unmeasured": ["INV-SEC-01"], "no_test": ["INV-SEC-02", "INV-SEC-03", "INV-SEC-04", "INV-SEC-05", "INV-SEC-06", "INV-SEC-07", "INV-SEC-08"]}, "what follows the id", bad)
     if o3 and (o3.get("without_id") != 0 or o3.get("duplicate_ids")):
         bad.append("what follows the id: without_id %r, duplicates %r" % (o3.get("without_id"), o3.get("duplicate_ids")))
     with io.open(os.path.join(kit, "REFERENCE.md"), encoding="utf-8") as fh:
         ref = " ".join(fh.read().split())
-    if "a plain bullet whose id is followed by anything but a dash is not seen" not in ref:
+    if "a plain bullet is seen only when its id is in bold" not in ref:
         bad.append("REFERENCE.md does not say which forms are seen")
     return (not bad), "; ".join(bad[:8]) or "checkbox items with no INV id are counted (nested too); a plain bullet, a paragraph, a code block and a comment are not; a title that wraps over lines still has its id; a duplicated id is one rule and is named"
 
@@ -454,6 +454,21 @@ def case09():
     return (not bad), "; ".join(bad[:5]) or "over this repo's own documents %s rule(s) have an id, none is without a test or without an id, with or without a measurement beside them, and REFERENCE.md states the three limits" % o1.get("total")
 
 
+# ---- AC-UT-10 --------------------------------------------------------------------------------------------------------------------------
+def case10():
+    bad = []
+    con = ("# Constitution" + NL + "- **INV-SEC-01:** a colon after the id, outside the bold" + NL + "- **INV-SEC-02.** a full stop after the id" + NL
+           + "- **INV-SEC-03** the bold closes at the id" + NL + "+ **INV-SEC-04:** a plus bullet" + NL + "- **INV-SEC-05-b:** a longer id is read whole" + NL
+           + "- INV-SEC-06: no bold on the id is prose" + NL + "- **INV-SEC-08 text** the id is followed by a space and a word" + NL
+           + "- **INV-SEC-09:** a rule" + NL + "- **INV-SEC-11 \u2013 an en dash title.** x" + NL + "- **INV-SEC-12 :** a space before the colon" + NL
+           + "- **INV-SEC-13 .** a space before the full stop" + NL + "- A plain bullet naming INV-SEC-10 in passing" + NL)
+    o = rj(proj("c10", con, acc("- [ ] AC-01 - (INV-SEC-05-B)")))
+    expect(o, {"unmeasured": ["INV-SEC-05-B"], "no_test": ["INV-SEC-01", "INV-SEC-02", "INV-SEC-03", "INV-SEC-04", "INV-SEC-09", "INV-SEC-11", "INV-SEC-12", "INV-SEC-13"]}, "bold id then : . or **", bad)
+    if o and (o.get("total") != 9 or o.get("without_id") != 0):
+        bad.append("total %r (wanted 9), without_id %r (wanted 0)" % (o.get("total"), o.get("without_id")))
+    return (not bad), "; ".join(bad[:5]) or "a plain bullet whose bold id is followed by a colon, a full stop or the closing bold is a rule with its whole id; no bold id, and an id followed by a space and a word are not"
+
+
 def safe(fn):
     try:
         return fn()
@@ -471,6 +486,7 @@ res["AC-UT-06"], why["AC-UT-06"] = safe(case06)
 res["AC-UT-07"], why["AC-UT-07"] = safe(case07)
 res["AC-UT-08"], why["AC-UT-08"] = safe(case08)
 res["AC-UT-09"], why["AC-UT-09"] = safe(case09)
+res["AC-UT-10"], why["AC-UT-10"] = safe(case10)
 st.rmtree_robust(OWN)
 sidecar(kit, ".rules-without-test-cases.json", res)
 bad = [k for k, v in res.items() if v is False]

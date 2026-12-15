@@ -5572,7 +5572,7 @@ case "$T238" in
   *)   FAIL=$((FAIL+1)); echo "  FAIL $T238";;
 esac
 
-# T239 (ADR-086): `readiness` lists the rules of CONSTITUTION.md that no measured criterion covers. AC-UT-01..09. Own sidecar (.rules-without-test-cases.json). Criteria are measured with
+# T239 (ADR-086): `readiness` lists the rules of CONSTITUTION.md that no measured criterion covers. AC-UT-01..10. Own sidecar (.rules-without-test-cases.json). Criteria are measured with
 # smoke-ingest on a throw-away project (a green report on one repo, a red one on the other); AC-UT-08 runs the real `init`; AC-UT-09 reads this repo's CONSTITUTION.md and ACCEPTANCE.md (UNMEASURED from an
 # extracted kit). A plain block, after T238, before T217.
 echo "== T239 (ADR-086): readiness classes each rule of CONSTITUTION.md as tested, failing, unmeasured, no test or not testable, and counts the rules with no id =="

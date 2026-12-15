@@ -100,7 +100,7 @@ with the thirteen criteria already shipped under that prefix with different mean
   renderer for the `.md` twin.
 - Skill: `uscha-reverse-discovery` evolves again — candidates phase emits the delta,
   curation phase drives `curate` per-OBS.
-- Tests: smoke T123+, criteria `AC-DD-01..06`, `AC-CU-01..06` per the M1 handoff (renamed).
+- Tests: smoke T123+, criteria `AC-DD-01..06`, `AC-CU-01..06` per the M1 handoff (renamed); `AC-CU-07..09` came with 2.31.1 (the rendered view is not a candidate).
 
 ## Verification
 - [ ] discovery over a fixture emits well-formed delta; every OBS carries id/type/class/provenance (AC-DD-01)

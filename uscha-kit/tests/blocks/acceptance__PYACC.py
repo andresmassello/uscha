@@ -202,11 +202,11 @@ FAMILIES = (
     (".facts-cases.json", "system-facts", "T122",                   # T0, ADR-012
      _seq("AC-SF", 1, 5)),
     (".delta-cases.json", "candidate-delta", "T123",                # Diamond M1, ADR-013
-     _seq("AC-DD", 1, 7) + _seq("AC-CU", 1, 6)),
+     _seq("AC-DD", 1, 7) + _seq("AC-CU", 1, 9)),
     (".fidelity-cases.json", "fidelity", "T124",                    # Diamond M1, ADR-014
      _seq("AC-FV", 1, 6)),
     (".ir-cases.json", "ir", "T125",                                # Diamond M2, ADR-015
-     _seq("AC-IR", 1, 6)),
+     _seq("AC-IR", 1, 7)),
     (".compile-cases.json", "compile", "T126",                      # Diamond M3, ADR-016
      _seq("AC-CC", 1, 7)),
     (".bootstrap-cases.json", "bootstrap", "T127",                  # Diamond M4, ADR-017
@@ -558,7 +558,7 @@ FAMILIES = (
      _seq("AC-UR", 1, 7)),
     # AC-UT-09 reads the repo root (CONSTITUTION.md, ACCEPTANCE.md): None = UNMEASURED from an extracted kit.
     (".rules-without-test-cases.json", "rules-without-a-test", "T239",        # ADR-086
-     _seq("AC-UT", 1, 9)),
+     _seq("AC-UT", 1, 10)),
     (".codex-install-cases.json", "codex-loads-installed", "T240",           # ADR-088
      _seq("AC-LD", 1, 10)),
     # AC-FW-09 and AC-FW-10 read git and the repo root (site/sync-docs.sh, tools/release.py): None = UNMEASURED from an extracted kit.

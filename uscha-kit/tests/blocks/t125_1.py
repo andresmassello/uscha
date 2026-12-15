@@ -110,6 +110,81 @@ vir = json.loads(eng("fidelity", "--ledger", "L.json", "--repo", "r", "--ir",
 res["AC-IR-06"] = (v0 == 1.0 and vir["value"] == v0
                    and "IR path query" in vir["provenance"])
 
+# --- AC-IR-07: `ir-extract` reads the same rules as `readiness`, whole, from one reader: the plain bullet and the checkbox, a title that wraps, a
+# fenced block and an HTML comment alike (the template ships 39 rules; a project that follows it must get a graph with rules)
+import importlib.util
+_sp = importlib.util.spec_from_file_location("impl125", os.path.join(os.path.dirname(ENG), "_qa_ledger_impl.py"))
+impl = importlib.util.module_from_spec(_sp)
+_sp.loader.exec_module(impl)
+w7 = tempfile.mkdtemp()
+files7 = set()
+
+
+def ir_rules(text):
+    d = tempfile.mkdtemp(dir=w7)
+    io.open(os.path.join(d, "CONSTITUTION.md"), "w", newline="", encoding="utf-8").write(text)
+    nodes = [nd for nd in impl._extract_ir(d, {})["nodes"] if nd["type"] == "INV"]
+    files7.update(nd["source"]["file"] for nd in nodes)
+    rows = [(nd["id"], nd["statement"], nd["source"]["line"]) for nd in nodes]
+    return sorted(rows, key=lambda r: r[2])          # the graph lists its nodes by id; the file order is the line
+
+
+def ready_ids(text):
+    out = []
+    for rid, _ in impl._ut_read_rules(text)[0]:
+        if rid not in out:
+            out.append(rid)
+    return out
+
+
+con7 = ("# Constitution\n\n- **INV-SEC-01:** a colon outside the bold\n- **INV-SEC-02.** a full stop\n- **INV-SEC-03** closed first\n"
+        "- **INV-SEC-04 \x2d\x2d a dash.** x\n- **INV-SEC-05: a colon inside the bold.** x\n- **INV-SEC-06-b:** a longer id\n"
+        "- INV-SEC-07: no bold on the id is prose\n- **INV-SEC-08 text** the id is followed by a word\n"
+        "- [ ] **INV-CB-01 \x2d\x2d a checkbox title.** body\n- [x] **INV-CB-02: ticked.** body\n- [ ] INV-CB-03: no bold\n"
+        "- **INV-WR-01 \x2d\x2d a title that wraps\n  over two lines.** body\n"
+        "- [ ] **INV-WR-02 \x2d\x2d a checkbox title that wraps\n  over three\n  lines.** body\n"
+        "```\n- **INV-FE-01 \x2d\x2d in a fence.**\n- [ ] **INV-FE-02 \x2d\x2d in a fence.**\n```\n"
+        "<!-- - **INV-HC-01 \x2d\x2d in a comment.** -->\n<!--\n- [ ] **INV-HC-02 \x2d\x2d in a comment.**\n-->\n"
+        "- **INV-SEC-01 \x2d\x2d declared twice.** y\n+ **INV-SEC-09:** a plus bullet\n")
+got7 = ir_rules(con7)
+ids7 = [r[0] for r in got7]
+st7 = dict((r[0], r[1]) for r in got7)
+want7 = ["INV-SEC-01", "INV-SEC-02", "INV-SEC-03", "INV-SEC-04", "INV-SEC-05", "INV-SEC-06-B", "INV-CB-01", "INV-CB-02", "INV-CB-03", "INV-WR-01", "INV-WR-02", "INV-SEC-09"]
+ok7 = (ids7 == want7 and ids7 == ready_ids(con7)
+       and st7["INV-SEC-01"] == "a colon outside the bold" and st7["INV-SEC-04"] == "a dash" and st7["INV-SEC-05"] == "a colon inside the bold"
+       and st7["INV-CB-01"] == "a checkbox title" and st7["INV-WR-01"] == "a title that wraps over two lines"
+       and st7["INV-WR-02"] == "a checkbox title that wraps over three lines" and st7["INV-CB-03"] == "no bold" and st7["INV-SEC-09"] == "a plus bullet"
+       and dict((r[0], r[2]) for r in got7)["INV-WR-01"] == 14)
+# the statement of a rule (CR-04, JA-02, JA-03, JB-01, JB-02, IM-01, IM-02): the title ends at the closing `**` only when the id sat inside the bold;
+# after a closed bold ONE separator goes and a hyphen that starts a word stays; a rule that is an id alone has an empty statement
+con8 = ("- **INV-ST-01** \u2014 a dash after the closed bold\n- **INV-ST-02 \u2013 an en dash title.** x\n- [ ] INV-ST-03 \u2014 foo **bar**\n- **INV-ST-04**\n"
+        "- [ ] INV-ST-05 -- foo **bar** baz\n- **INV-ST-06- \u2014 T.** x\n- [ ] INV-ST-07 must hold; **never** break it\n"
+        "- **INV-ST-08** -h flag is rejected\n- **INV-ST-09 -- a title that\n\n  continues after a blank line.** body\n- **INV-ST-10 :** a space before the colon\n"
+        "- **INV-ST-11 .** a space before the full stop\n- **INV-ST-12 -- never closed, and still said\n- **INV-ST-13 -- a title ** x\n"
+        "- **INV-ST-14 \u2014 an em dash title.** x\n- **INV-ST-15 -- --flag is rejected.** b\n- [ ] INV-ST-16. a full stop after the id\n"
+        "- [ ] INV-ST-17 \u2013 an en dash after the id\n- [ ] INV-ST-18 --flag is a word\n- [ ] INV-ST-19 -h flag\n- [ ] INV-ST-20 -- -- one separator goes\n")
+st8 = dict((r[0], r[1]) for r in ir_rules(con8))
+want8 = {"INV-ST-01": "a dash after the closed bold", "INV-ST-02": "an en dash title", "INV-ST-03": "foo **bar**", "INV-ST-04": "",
+         "INV-ST-05": "foo **bar** baz", "INV-ST-06": "T", "INV-ST-07": "must hold; **never** break it", "INV-ST-08": "-h flag is rejected",
+         "INV-ST-09": "a title that", "INV-ST-10": "a space before the colon", "INV-ST-11": "a space before the full stop",
+         "INV-ST-12": "never closed, and still said", "INV-ST-13": "a title",
+         "INV-ST-14": "an em dash title", "INV-ST-15": "--flag is rejected", "INV-ST-16": "a full stop after the id",
+         "INV-ST-17": "an en dash after the id", "INV-ST-18": "--flag is a word", "INV-ST-19": "-h flag", "INV-ST-20": "-- one separator goes"}
+ok7 = ok7 and st8 == want8 and files7 == {"CONSTITUTION.md"}
+if st8 != want8:
+    print("AC-IR-07 statements", dict((k, (st8.get(k), v)) for k, v in want8.items() if st8.get(k) != v))
+shipped = [os.path.join(kit, "templates", "CONSTITUTION.md"), os.path.join(os.path.dirname(kit), "CONSTITUTION.md")]
+nshipped = []
+for path in shipped:
+    if os.path.isfile(path):
+        text = io.open(path, encoding="utf-8-sig").read()
+        same = [r[0] for r in ir_rules(text)] == ready_ids(text)
+        nshipped.append(len(ready_ids(text)))
+        ok7 = ok7 and same and len(ready_ids(text)) > 0
+res["AC-IR-07"] = ok7
+if not ok7:
+    print("AC-IR-07 got", got7, "readiness", ready_ids(con7), "shipped rules", nshipped)
+
 sidecar(kit, ".ir-cases.json", res)
 bad = [k for k, v in res.items() if not v]
 print("OK %d cases" % len(res) if not bad else "BAD " + ",".join(sorted(bad)))

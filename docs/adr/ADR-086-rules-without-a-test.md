@@ -62,9 +62,9 @@ Options considered:
 
 - Affected paths: the engine (`readiness` text and JSON), `uscha-kit/templates/CONSTITUTION.md`, `REFERENCE.md`, this repo's `CONSTITUTION.md` and
   `ACCEPTANCE.md`.
-- Patterns: `_IR_INV_LINE` and `_IR_INV_REF` for the ids, the acceptance parser and its measured results, ADR-084's conditional block.
+- Patterns: `_ut_rule_items` (which `ir-extract` reads too) and `_IR_INV_REF` for the ids, the acceptance parser and its measured results, ADR-084's conditional block.
 - Tests: RED first, one block (T239), one case per criterion.
 
 ## Verification
 
-- [ ] `AC-UT-01..09` green in the suite (T239).
+- [ ] `AC-UT-01..10` green in the suite (T239).

@@ -603,6 +603,19 @@ any candidate lacks a verdict, `pr-ready` is blocked naming it (INV-CURATION-01)
 quarantine is measured, not promised. No `discovery/` directory -> the feature does not
 exist and nothing changes.
 
+`curation-check` also reads the typed delta `discovery/CANDIDATE-DELTA.json` (ADR-013), the state `phase` reads:
+exit 2 when it is malformed or edited, exit 1 while an observation has no verdict (the text names the first three
+ids), exit 0 when every observation has one (`undefined` is a verdict). With ADR-009 candidates beside it the worst
+state wins (2 over 1 over 0). `--json` keeps its keys and adds `delta` (`null` with no delta). The rendered
+`CANDIDATE-DELTA.md` is a view, not a candidate, and only while `CANDIDATE-DELTA.json` is beside it (exact file
+name, and only when its first line, after an optional BOM, is exactly the banner line `discover` writes, LF or CRLF; a file of that
+name with any other first line (empty, blank, `---`, an edited banner) is checked like any candidate, so a malformed one is exit 2 and
+named; the name is the engine's: a hand-written candidate must not use it, because `discover` overwrites that file; the name is compared exactly, so a view renamed
+to another case, such as `Candidate-Delta.md`, is checked as a candidate and stays exit 2 even after `discover`: rename it back): without the JSON the view alone is reported as malformed,
+saying to restore the JSON (from git or a copy) or to run `discover` again with the same `--narrated` input (that malformed entry carries `view: true` in `--json`). With both files
+deleted `curation-check` finds nothing to judge and exits 0, while `promote` refuses. A JSON root that is not an object, or an
+observation id that is not a string, is a named exit 2; the text line then reads `unreadable or edited`. A project with no delta gets the output it always had. Measured by T123 (AC-CU-07..09).
+
 ## Oracle divergences + roundtrip (slice 2)
 
 A `fix` verdict means the new system must NOT match the legacy golden - and that divergence
@@ -1530,9 +1543,11 @@ Measured by T237 (AC-EV-01..10). Narrative: ADR-084. No measurement of ours says
 nothing checks can sit in the file for years and nobody sees it. `readiness` now reads the file and says which rules a measured criterion covers.
 Nothing blocks: the block is advisory and no verb reads it.
 
-- **What is a rule.** A list item whose id is `INV-<NAME>-<nn>`: `- **INV-VERSION-01 -- Title.**` (the shape `ir-extract` reads) or the same as a
+- **What is a rule.** A list item whose id is `INV-<NAME>-<nn>`: `- **INV-VERSION-01 -- Title.**` or the same as a
   checkbox, `- [ ] **INV-SEC-01 -- Title.**` (the shape of the template). In a checkbox the id can be followed by anything
-  (`**INV-SEC-01: Title.**`, `**INV-SEC-01** Title`, no bold at all); a plain bullet whose id is followed by anything but a dash is not seen. A checkbox item with no
+  (`**INV-SEC-01: Title.**`, `**INV-SEC-01** Title`, no bold at all); a plain bullet is seen only when its id is in bold and is followed by a dash, a
+  colon, a full stop (a space may come before it) or the closing `**` (`- **INV-SEC-01:** t`, `- **INV-SEC-01.** t`, `- **INV-SEC-01** t`), and the id is read whole. `ir-extract` takes its `INV` nodes from the
+  same reader, so it reads the same rules and ids (a title that wraps is joined with single spaces into its statement). A checkbox item with no
   such id is counted as a rule **without an id**. A plain bullet with no such id, a paragraph, a fenced block and an HTML comment are not rules. A rule is its line and the lines that wrap it (up to a blank line, a heading,
   a fence or the next list item). The same id declared twice is one rule (the first declaration speaks) and is named.
 - **How a rule gets a test.** A criterion of the acceptance file *names a rule* by writing its id in its line or in the lines that wrap it
@@ -1555,9 +1570,9 @@ Nothing blocks: the block is advisory and no verb reads it.
 - **What it does not do.**
   - A criterion *names* a rule; the engine does not judge whether the criterion covers it. A criterion can name a rule and test something else: whether
     the link is honest is for the person who wrote it and the one who reviews it.
-  - Rules written as prose (a plain bullet without a bold id and a dash, a paragraph) are not seen, not even as rules without an id.
+  - Rules written as prose (a plain bullet without a bold id, a paragraph) are not seen, not even as rules without an id.
   - `no test` and the count without an id read the two documents and nothing else, so they do not depend on whether the ledger is fresh; `tested`,
     `failing` and `unmeasured` are as fresh as the evidence of the criterion that names the rule.
   - It does not detect a breach of a rule: that is still `flag-blocker`.
 
-Measured by T239 (AC-UT-01..09). Narrative: ADR-086.
+Measured by T239 (AC-UT-01..10). Narrative: ADR-086.

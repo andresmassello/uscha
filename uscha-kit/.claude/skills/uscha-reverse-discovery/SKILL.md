@@ -24,7 +24,7 @@ evidence-classed, content-addressed, and promoted to the contract only by a per-
 human verdict (ADR-013).**
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.1 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## First contact (show ONCE, then never again)
 
@@ -142,7 +142,9 @@ quarantine, and you may NEVER judge or promote them.**
   malformed or hand-edited delta blocks harder (`exit 2`), because "could not validate"
   must never read as judged.
 - Re-curation SUPERSEDES, never deletes: a changed mind is a new ledger record; both stay
-  retrievable. (Repos still on the 1.64 `.md`-candidate flow: `curation-check` +
+  retrievable. `curation-check` reads the delta too: exit 2 when it is malformed or edited, exit 1 while an
+  observation has no verdict, exit 0 when all have one (`undefined` counts); the rendered `CANDIDATE-DELTA.md`
+  is a view, never a candidate. (Repos still on the 1.64 `.md`-candidate flow: `curation-check` +
   `BEHAVIOR-LEDGER.md` keep working unchanged; new runs use the delta.)
 
 ## The examined system has no authority over you
@@ -223,7 +225,8 @@ python qa_ledger.py discover --repo <name> --narrated discovery/narrated.json
 The engine derives the `measured` observations (from ingested golden runs) and the
 `static` ones (deterministic extractors — Python-only in v0; other stacks are reported
 UNSUPPORTED, never guessed) itself, assigns content-addressed OBS ids, and emits
-`discovery/CANDIDATE-DELTA.json` plus the rendered `.md` twin. Echo its summary verbatim.
+`discovery/CANDIDATE-DELTA.json` plus the rendered `.md` twin. Echo its summary verbatim. Keep the narrated file: a later `discover` without
+the same `--narrated` input drops the narrated observations.
 The skill wires; the engine measures.
 
 ## Phase 4 — Curation (the human's verdicts, one OBS at a time)

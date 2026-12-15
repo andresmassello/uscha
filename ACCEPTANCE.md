@@ -233,6 +233,9 @@ criteria already shipped under that prefix; renamed at planning time (ADR-013).
 - [x] AC-CU-05 - re-curation supersedes without deleting; both records retrievable.
 - [x] AC-CU-06 - no CLI/skill path performs curation without an explicit human verdict per
   OBS (absence of batch-accept asserted).
+- [x] AC-CU-07 - the view `discover` renders (`discovery/CANDIDATE-DELTA.md`) is not a candidate while `CANDIDATE-DELTA.json` is beside it: with every observation judged (`undefined` counts) `curation-check` exits 0, `promote` succeeds, `phase --require pr-ready` exits 0 once the reviews are current, and `phase`, `roundtrip` and `dashboard` never name the view; without the JSON the view is reported as malformed, in a message that says the delta is missing and to run `discover`, and `curation-check`, `phase` and `promote` all refuse; a fresh `discover` leaves no format error. (origin: agent, confirmed: 2026-12-14)
+- [x] AC-CU-08 - `curation-check` also reads the typed delta, as `phase` does: exit 1 naming the observations without a verdict, exit 2 when the delta is malformed or edited, exit 0 when all have one; next to ADR-009 candidates the worst state wins (2 over 1 over 0), `--json` adds `delta` (null when there is none), and a project with no delta prints what it printed before. (origin: agent, confirmed: 2026-12-14)
+- [x] AC-CU-09 - INV-CURATION-01 is not weakened by AC-CU-07: a hand-written candidate with no frontmatter is still exit 2 and named by `curation-check` and `phase`, a file whose name only resembles the view (`CANDIDATE-DELTA-OLD.md`) is still a candidate, and a pending observation, an edited delta and a view without its delta each still stop `phase` and `promote`. (origin: agent, confirmed: 2026-12-14)
 - [x] AC-FV-01 - fidelity emits all v0 dimensions with per-dimension provenance.
 - [x] AC-FV-02 - a file with no canonical/OBS lineage -> `unexplained_code` > 0, file named.
 - [x] AC-FV-03 - configuring any advisory-class dimension as blocking -> engine refusal
@@ -256,6 +259,7 @@ criteria already shipped under that prefix; renamed at planning time (ADR-013).
   mis-read.
 - [x] AC-IR-06 - `fidelity --ir` answers `curation_closure` as a graph path query and
   reproduces v0's FIELD-RUN-001 number.
+- [x] AC-IR-07 - `ir-extract` takes its `INV` nodes from the same reader of `CONSTITUTION.md` as `readiness`: the same ordered ids, whole (never `INV-SEC` out of `INV-SEC-01:`), for the plain bullet and the checkbox, a title that wraps, with a fenced block and an HTML comment read by neither, over the shipped template and this repo's file. (origin: agent, confirmed: 2026-12-14)
 
 ## Diamond M3 (ADR-016) - the LLM is a compiler with a validated output contract
 
@@ -3876,6 +3880,7 @@ After the map, `uscha-reverse-discovery` asks three questions, sorts each rule i
 - [x] AC-UT-07 - with and without untested rules, the score, the caps and the exit codes of `readiness`, `pr-gate`, `converged`, `phase` and `check-terminado` are the same.
 - [x] AC-UT-08 - every checkbox rule of the template carries a unique id, the template no longer says that the engine does not read the file, and `init` leaves an existing `CONSTITUTION.md` byte for byte as it was.
 - [x] AC-UT-09 - over this repo's own documents no rule is `no test` and none is without an id, and `REFERENCE.md` states the limits: a criterion names a rule, the engine does not judge whether it covers it, and rules written as prose are not seen.
+- [x] AC-UT-10 - `readiness` counts as a rule a plain bullet whose bold id is followed by a colon, a full stop (a space may come before either) or the closing bold (`- **INV-X-01:** t`), with its whole id; a plain bullet whose id is not in bold stays prose. (origin: agent, confirmed: 2026-12-14)
 
 ## Four sections of the devloop skill are pinned rule by rule, and the closing phase is run by a real agent (ADR-087) - closes on green `AC-KC-nn` smoke assertions (T199, T235)
 

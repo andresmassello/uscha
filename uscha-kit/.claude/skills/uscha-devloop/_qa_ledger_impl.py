@@ -8213,7 +8213,8 @@ def _derive_phase(ledger, name, node, k, qa_order):
     _cu = _curation_state(_cu_cfg.get("path", "."))
     if _cu is not None:
         if _cu["malformed"] or _cu["ledger_errors"] or _cu["append_only"] == "violation":
-            _bits = [m["candidate"] for m in _cu["malformed"][:3]]
+            _bits = [m["errors"][0] if m.get("view") else m["candidate"]
+                     for m in _cu["malformed"][:3]]
             if _cu["ledger_errors"]:
                 _bits.append(BEHAVIOR_LEDGER_FILE + " malformed")
             if _cu["append_only"] == "violation":
@@ -12227,6 +12228,18 @@ def _bl_append_only(repo_path, rel):
     return "ok" if cur_n.startswith(head_n) else "violation"
 
 
+def _is_delta_view(path):
+    """True when the file's first line, after an optional BOM, is exactly the banner line `discover` writes at the top of the rendered delta
+    view (`_render_delta_md`; the view's first line since 1.69.0). Whole line, LF or CRLF: anything else (empty, a blank first line, `---`,
+    an edited banner) is not the view and is read as a candidate, so what cannot be recognised fails closed."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace", newline="") as fh:
+            first = fh.readline()
+    except OSError:
+        return False
+    return first.rstrip("\r\n") == "<!-- %s -->" % _DELTA_BANNER
+
+
 def _curation_state(repo_path):
     """Everything the gate needs, from one scan. None = feature unused (no discovery/):
     behavior identical to a release where this code does not exist (AC-RD-07)."""
@@ -12238,6 +12251,17 @@ def _curation_state(repo_path):
              "append_only": None, "unjudged": [], "promote_as_is": [],
              "promote_with_declared_divergence": [], "excluded": []}
     for f in cands:
+        if f == CANDIDATE_DELTA_TWIN and _is_delta_view(os.path.join(disc, f)):
+            # The view `discover` renders (ADR-013) is not an ADR-009 candidate, and only while its delta is beside it: a view whose delta is
+            # gone stays malformed (entry marked `view`). That blocks the view alone: with BOTH files deleted there is nothing here to judge and
+            # `curation-check` exits 0 (`promote` still refuses). Exact name only, and only when the file's first line is the banner the engine
+            # writes: any other file of this name is checked like any candidate (and `discover` overwrites that name, so none should use it).
+            if not os.path.isfile(os.path.join(disc, CANDIDATE_DELTA_FILE)):
+                state["malformed"].append({"candidate": f, "view": True, "errors": [
+                    "the rendered view %s is here but its delta %s is not -- restore the JSON from git or a copy, or run `discover` "
+                    "again with the same --narrated input (without it the narrated observations are lost)"
+                    % (CANDIDATE_DELTA_TWIN, CANDIDATE_DELTA_FILE)]})
+            continue
         data, errs = _parse_candidate(os.path.join(disc, f))
         if data:
             for ref in data["refs"]:
@@ -12343,9 +12367,11 @@ def cmd_roundtrip(args):
 
 def cmd_curation_check(args):
     """The INV-CURATION-01 gate, measured. Exit 2: malformation or tampering (config-error
-    class -- candidates that cannot be validated, a ledger that cannot be trusted). Exit 1:
-    valid candidates awaiting a human verdict (the quarantine holding). Exit 0: every
-    candidate judged, or the feature unused."""
+    class -- candidates that cannot be validated, a ledger that cannot be trusted, a typed
+    delta that is malformed or edited). Exit 1: valid candidates, or observations of the typed
+    delta, awaiting a human verdict (the quarantine holding). Exit 0: every candidate and every
+    observation judged (`undefined` is a verdict), or the feature unused. The typed delta is
+    read through `_delta_state`, the state `phase` reads; its rendered view is not a candidate."""
     ledger = _load(args.ledger)
     _repo_node(ledger, args.repo)
     repo_path = _scope_path(ledger, args.repo)
@@ -12357,15 +12383,17 @@ def cmd_curation_check(args):
             print("CURATION %s: no %s/ directory -- feature unused, nothing to gate."
                   % (args.repo, CANDIDATE_DIR))
         sys.exit(0)
+    dl = _delta_state(ledger, args.repo, repo_path)
     out = dict(st)
-    out.update({"repo": args.repo, "in_use": True})
+    out.update({"repo": args.repo, "in_use": True, "delta": dl})
     hard = bool(st["malformed"] or st["ledger_errors"]
-                or st["append_only"] == "violation")
+                or st["append_only"] == "violation" or (dl and dl["malformed"]))
+    pending = bool(st["unjudged"] or (dl and dl["uncurated"]))
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
         print("CURATION %s: %d candidate(s), %d judged, %d awaiting verdict"
-              % (args.repo, len(st["candidates"]) + len(st["malformed"]),
+              % (args.repo, len(st["candidates"]) + sum(1 for m in st["malformed"] if not m.get("view")),
                  len(st["promote_as_is"]) + len(st["promote_with_declared_divergence"])
                  + len(st["excluded"]), len(st["unjudged"])))
         for m in st["malformed"]:
@@ -12379,7 +12407,18 @@ def cmd_curation_check(args):
             print("  -- append-only: UNMEASURED (no git) -- reported, never claimed as pass")
         for f in st["unjudged"]:
             print("  .. %s: awaiting human verdict (blocks forward)" % f)
-    sys.exit(2 if hard else (1 if st["unjudged"] else 0))
+        if dl is not None:
+            if dl["malformed"]:
+                print("DELTA %s: unreadable or edited, so not counted" % args.repo)
+                print("  !! %s: %s" % (CANDIDATE_DELTA_FILE, "; ".join(dl["malformed"][:3])))
+            else:
+                print("DELTA %s: %d observation(s), %d judged, %d awaiting verdict"
+                      % (args.repo, dl["total"], dl["curated"], len(dl["uncurated"])))
+            if dl["uncurated"]:
+                print("  .. OBS without a human verdict: " + ", ".join(dl["uncurated"][:3])
+                      + (" (+%d)" % (len(dl["uncurated"]) - 3) if len(dl["uncurated"]) > 3 else "")
+                      + " (blocks forward)")
+    sys.exit(2 if hard else (1 if pending else 0))
 
 
 
@@ -12790,6 +12829,8 @@ def _load_delta(repo_path):
             delta = json.load(fh)
     except (OSError, ValueError) as exc:
         return {}, ["unreadable: %s" % exc]
+    if not isinstance(delta, dict):
+        return {}, ["the JSON root is not an object"]
     obs = delta.get("observations")
     if not isinstance(obs, list):
         return {}, ["no observations list"]
@@ -12799,6 +12840,9 @@ def _load_delta(repo_path):
             errors.append("observation %d: not an object" % i)
             continue
         oid = o.get("id")
+        if not isinstance(oid, str):
+            errors.append("observation %d: id is not a string" % i)
+            continue
         if o.get("type") not in OBS_TYPES:
             errors.append("%s: type %r" % (oid or i, o.get("type")))
         if o.get("evidence_class") not in EVIDENCE_CLASSES:
@@ -12831,7 +12875,8 @@ def _load_delta(repo_path):
         want = _delta_seal(obs, delta.get("repo"), delta.get("path"))
         if seal != want:
             errors.append("integrity seal %s does not match the delta content -- observations, "
-                          "repo or path was hand-edited (regenerate via `discover`)"
+                          "repo or path was hand-edited (restore the JSON from git or a copy, or run `discover` again "
+                          "with the same --narrated input: without it the narrated observations are lost)"
                           % ("missing" if seal is None else repr(seal)))
     return delta, errors
 
@@ -13331,7 +13376,6 @@ IR_EDGE_TYPES = ("REQ->AC", "AC->EVIDENCE", "DECISION->INV", "OBS->CURATION",
                  "CURATION->canonical", "supersedes", "derived_from")
 # broader than _AC_ID: the forward package uses sub-namespaced ids (AC-DD-07, AC-FV-06)
 _IR_AC_LINE = re.compile(r"^\s*[-*]\s*\[[ xX]\]\s*(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b\s*[-—:]*\s*(.*)$")
-_IR_INV_LINE = re.compile(r"^\s*[-*]\s*\*\*(INV-[A-Za-z0-9-]+)\s*[—-]+\s*(.*?)\*\*")
 _IR_ADR_REF = re.compile(r"\bADR-0*(\d+)\b")
 _IR_INV_REF = re.compile(r"\bINV-[A-Za-z0-9-]+\b")
 _IR_SUPERSEDE = re.compile(r"(?i)supersed\w*\s+(ADR-0*\d+)")
@@ -13378,16 +13422,13 @@ def _extract_ir(repo_path, ledger):
             untyped.append({"text": s[5:].strip(), "source": src,
                             "reason": "acceptance checkbox without a traceable AC-id"})
 
-    # INV nodes <- CONSTITUTION.md `- **INV-XXX-NN — Title.**` headings
+    # INV nodes <- the rules of CONSTITUTION.md, read as `readiness` reads them (`_ut_rule_items`); a duplicated id is the first one
     con_lines = _ir_read_lines(os.path.join(repo_path, "CONSTITUTION.md")) or []
     inv_ids = set()
-    for n, ln in enumerate(con_lines, 1):
-        m = _IR_INV_LINE.match(ln)
-        if m:
-            add({"id": m.group(1).upper(), "type": "INV",
-                 "statement": m.group(2).strip().rstrip("."),
-                 "source": {"file": "CONSTITUTION.md", "line": n}})
-            inv_ids.add(m.group(1).upper())
+    for rid, n, span in _ut_rule_items("\n".join(con_lines)):
+        add({"id": rid, "type": "INV", "statement": _ut_rule_statement(span),
+             "source": {"file": "CONSTITUTION.md", "line": n}})
+        inv_ids.add(rid)
 
     # DECISION nodes <- docs/adr/*.md (native ADR-NNN id, title, file); edges to the INVs the
     # ADR governs/states, and supersedes edges -- both from references already in the body.
@@ -21233,14 +21274,15 @@ def _agent_origin_line(ao):
 # rules without a test (ADR-086): which rules of CONSTITUTION.md does a measured criterion cover?
 # --------------------------------------------------------------------------- #
 # ADVISORY: it reads one file, names ids and counts, and gates nothing -- no score, cap or exit code moves. A rule is a list item whose id is
-# `INV-<NAME>-<nn>`: the bold shape the ir-extract reads (`- **INV-X-01 -- Title.**`, same `_IR_INV_LINE`), with or without a checkbox. A checkbox
+# `INV-<NAME>-<nn>`: `- **INV-X-01 -- Title.**`, with or without a checkbox; `ir-extract` reads the rules through the same `_ut_rule_items`. A checkbox
 # item with no such id is "without an id"; a plain bullet, a paragraph, a fenced block and an HTML comment are not rules. A criterion NAMES a rule
 # when the id appears in the criterion's line or in the lines that wrap it; the engine sees the name, never whether the criterion covers the rule.
-# the bold shape of `_IR_INV_LINE` without its closing `**` on the same line: a title may wrap (INV-METHOD-01 does), and a rule the pattern missed
-# would be one nobody is told about
-# the lookahead keeps the id whole: without it `INV-SEC-01:` stops inside itself and reads `INV-SEC` (CR-02)
-_UT_BOLD_ID = re.compile(r"^\s*[-*+]\s*\*\*(INV-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)(?![A-Za-z0-9]|-[A-Za-z0-9])\s*[\u2014\u2013-]")
-_UT_LOOSE_ID = re.compile(r"^\**\s*(INV-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
+# a title may wrap (INV-METHOD-01 does) and a rule the pattern missed would be one nobody is told about
+_UT_ID = r"INV-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+# a plain bullet whose BOLD id opens a rule: a dash, a colon, a full stop (a space may come before any of them) or the closing `**` follows the id. The
+# lookahead keeps the id whole: `INV-SEC-01:` is `INV-SEC-01`, never `INV-SEC` (CR-02)
+_UT_BOLD_ID = re.compile(r"^\s*[-*+]\s*\*\*(" + _UT_ID + r")(?![A-Za-z0-9]|-[A-Za-z0-9])(?=\s*[\u2014\u2013:.-]|\*\*)")
+_UT_LOOSE_ID = re.compile(r"^\**\s*(" + _UT_ID + ")")
 _UT_NOT_TESTABLE = re.compile(r"\(not testable:([^)]*)\)", re.I)
 _UT_BOX = re.compile(r"^\s*[-*+]\s*\[[ xX]\]\s*(.*)$")
 _UT_LIST = re.compile(r"^\s*[-*+]\s")
@@ -21254,7 +21296,42 @@ def _ut_blank_comments(text):
 
 def _ut_read_rules(text):
     """(rules, without_id) of a CONSTITUTION.md text: rules = [(id, span text)] in file order, duplicates kept; without_id = the count of
-    checkbox items with no id. Fenced blocks and HTML comments are blanked first, so neither holds a rule."""
+    checkbox items with no id (`_ut_scan_rules` reads them)."""
+    items, without_id = _ut_scan_rules(text)
+    return [(rid, "\n".join(span)) for rid, _, span in items], without_id
+
+
+def _ut_rule_items(text):
+    """The rules of `_ut_scan_rules`, without the count: what `ir-extract` reads."""
+    return _ut_scan_rules(text)[0]
+
+
+_UT_STMT_ID = re.compile(r"^[-*+]\s*(?:\[[ xX]\]\s*)?(\**)\s*" + _UT_ID)
+# the separator after an id that sits INSIDE a bold: a dash run (and further dash runs that stand alone, `- --`), a colon or a full stop
+_UT_SEP_IN_BOLD = re.compile(r"^\s*(?:[:.]|[\u2014\u2013-]+(?:\s+[\u2014\u2013-]+(?=\s|$))*)?\s*")
+# the separator after a closed bold or after an id that is not bold: ONE, and a hyphen that starts a word (`-h flag`) is not one
+_UT_SEP_AFTER = re.compile(r"^\s*(?:[:.]|[\u2014\u2013]+|-+(?![A-Za-z0-9-]))?\s*")
+
+
+def _ut_rule_statement(span):
+    """The statement of a rule: the lines of the rule joined with single spaces, without the bullet, the checkbox, the bold and the id. With the id
+    inside a bold the title ends at the closing `**` (an unclosed bold keeps the text it has); with the bold closed at the id, or no bold, it is the
+    whole text after the id, `**` and all. A rule that holds only its id has an empty statement."""
+    text = " ".join(x.strip() for x in span)
+    m = _UT_STMT_ID.match(text)
+    rest = text[m.end():]
+    if not m.group(1):
+        rest = _UT_SEP_AFTER.sub("", rest, 1)
+    else:
+        rest = _UT_SEP_IN_BOLD.sub("", rest, 1)
+        rest = _UT_SEP_AFTER.sub("", rest[2:], 1) if rest.startswith("**") else rest.split("**", 1)[0]
+    return rest.strip().rstrip(".")
+
+
+def _ut_scan_rules(text):
+    """([(id, line number from 1, [the rule's lines])], without_id): the one reader of the rules of CONSTITUTION.md, for `readiness` and for `ir-extract`.
+    In file order, duplicates kept; without_id = the count of checkbox items with no id. Fenced blocks and HTML comments are blanked first, so
+    neither holds a rule."""
     lines = text.splitlines()
     fenced = _md_fenced(lines)
     masked = _ut_blank_comments("\n".join("" if k in fenced else ln for k, ln in enumerate(lines))).split("\n")
@@ -21275,8 +21352,7 @@ def _ut_read_rules(text):
             if not m:
                 continue
             rid = m.group(1)
-        span = "\n".join([ln] + _md_item_continuation(masked, k))
-        rules.append((rid.upper(), span))
+        rules.append((rid.upper(), k + 1, [ln] + _md_item_continuation(masked, k)))
     return rules, without_id
 
 
@@ -24027,7 +24103,7 @@ def build_parser():
     pfp.set_defaults(func=cmd_fastpath_eval)
 
     pcu = sub.add_parser("curation-check",
-                         help="the INV-CURATION-01 gate: candidates, verdicts, append-only ledger (ADR-009/010)")
+                         help="the INV-CURATION-01 gate: candidates and the typed delta, verdicts, append-only ledger (ADR-009/010)")
     pcu.add_argument("--ledger", default="QA-LEDGER.json")
     pcu.add_argument("--repo", required=True)
     pcu.add_argument("--json", action="store_true")

@@ -212,7 +212,9 @@ MORE = [BS + Q + "pass" + "word" + BS + Q + ": " + BS + Q + "hunter2" + "hunter2
         "secrets.py: tok" + "en=abcd1234efgh", "tok" + "en=$TOKEN_A pass" + "word=hunter2hunter2", "config.auth.tok" + "en.prod=abcd1234efgh", "PGPASS" + "WORD=abcd1234efgh",
         "bea" + "rer abcdefGhijklmnop", "ey" + "JhbGciOiJIUzI1NiJ9" + "." + "abc" + ".def", "rk_" + "live_" + "a1B2" * 4,
         # after `name: `, letters alone are a word of a sentence; quoted, with a digit, with capitals inside or after `=` they are a value
-        "pass" + "word: hunter2hunter2", "pass" + "word: CorrectHorseBattery", "pass" + "word: " + Q + "abcdefghijk" + Q, "pass" + "word=abcdefghijk"]
+        "pass" + "word: hunter2hunter2", "pass" + "word: CorrectHorseBattery", "pass" + "word: " + Q + "abcdefghijk" + Q, "pass" + "word=abcdefghijk",
+        # no space after the colon: the value is not the first word of a sentence
+        "pass" + "word:abcdefghijk"]
 
 
 def secret_case(item):
@@ -272,7 +274,7 @@ HARMLESS = ["tok" + "en=$STRIPE_TOKEN", "pass" + "word: ${DB_PASSWORD}", "pass" 
             "--tok" + "en $DEPLOY_TOKEN", "--pass" + "word <password>", "docker login --pass" + "word-stdin registry.example.test", "PW" + "D=/work/service/checkout", "PW" + "D=C:/work/service/checkout",
             "src/token_store.py:45: something broke", "tests/secrets.yaml: not a mapping", "the bearer authentication failed", "a bearer token is missing", "bypass=everything",
             "12 pass: everything else is fine",
-            "fatal: could not read .git-credentials: Permission denied", "invalid tok" + "en: unexpected character at line 3", "gh: tok" + "en: unauthorized (401)", "tok" + "en: invalid_grant",
+            "fatal: could not read .git-credentials: Permission denied", "invalid tok" + "en: unexpected character at line 3", "gh: tok" + "en: unauthorized (401)", "tok" + "en: invalid_grant", "gh: tok" + "en: unauthorized.",
             "sec" + "ret: not-found in the vault", "api_" + "key: KeyError", "tokenizer=gpt2-large", "ey" + "JhbGciOiJIUzI1NiJ9 is only a header"]
 
 

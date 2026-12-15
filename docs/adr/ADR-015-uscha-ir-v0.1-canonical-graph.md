@@ -52,7 +52,7 @@ mechanically derived, never hand-edited (sealed with the delta's `_integrity_has
   counted, never dangling.
 - **Deterministic extraction only.** Sources and their typing rules: `ACCEPTANCE.md`
   checkbox + `AC-n` -> AC; `docs/adr/*.md` frontmatter `governs:` + `# ADR-NNN` title ->
-  DECISION, its stated `INV-*` -> INV edges; `CONSTITUTION.md` `INV-*` headings -> INV;
+  DECISION, its stated `INV-*` -> INV edges; `CONSTITUTION.md` rules -> INV (note, 2026-12-14: no longer by headings; read by `_ut_rule_items`, the reader `readiness` uses, ADR-086);
   golden fixtures on disk -> GOLDEN; the ledger's `curation[]` -> CURATION and
   `candidate_delta`/`CANONICAL.json` -> OBS + EVIDENCE. A line that matches a structural slot
   but cannot be typed deterministically lands in `untyped[]` with its source — **visible,
@@ -94,7 +94,7 @@ mechanically derived, never hand-edited (sealed with the delta's `_integrity_has
 - Engine: `ir-extract` (+ strict `_load_ir` with `exit 2` on unknown schema / malformed),
   `ir-render`, `fidelity --ir`; reuse `_obs_id`/`_delta_seal`/`_integrity_hash`, the
   `_parse_acceptance_items` and ADR `governs:` parsers that already exist.
-- Tests: smoke T125+, criteria `AC-IR-01..06`, measured on a real fixture AND on the Uscha
+- Tests: smoke T125+, criteria `AC-IR-01..07`, measured on a real fixture AND on the Uscha
   repo itself (the exit criterion is extraction from the real repo).
 - Docs: this ADR, ACCEPTANCE `AC-IR-*`, CHANGELOG; the site/README stay VISION for everything
   past M1 until M4/M5 (T0 enforces the label).

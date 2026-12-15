@@ -20,7 +20,7 @@ template. A deck built by hand passes every number through the person who typed 
 cannot. Read-only: it writes the datasets and the deck, nothing else.
 
 <!-- uscha:orientation-block:begin -->
-<!-- uscha kit: 2.31.0 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
+<!-- uscha kit: 2.31.1 -- generated region: edit tools/skill-blocks/, then run `python tools/gen-skill-blocks.py` (never this block by hand) -->
 
 ## Orientation markers (non-negotiable)
 
